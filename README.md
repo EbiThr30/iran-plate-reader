@@ -11,7 +11,7 @@ RTSP/multi-camera and PC support are deferred; details of vehicle-list and serve
 integrations remain undecided.
 
 ## Status
-Phase P0 is complete; P1 is in progress with a Persian RTL demo and theme settings. P2 has an initial file picker, metadata reader and frame-counting decoder controls; these remain untested on Android. P3 has dataset validation/splitting tooling. Live camera, recognition and export are not implemented. Recent scope changes and unresolved details are in [docs/SPEC_v1.2.md](docs/SPEC_v1.2.md). Target devices remain undecided; `applicationId` is the temporary `com.example.iranplatereader` and must change before P12. See [PROJECT_STATUS.md](PROJECT_STATUS.md), [ROADMAP.md](ROADMAP.md), [TASKS.md](TASKS.md), [TEST_REPORT.md](TEST_REPORT.md).
+Phase P0 is complete; P1 is in progress with a Persian RTL demo and theme settings. P2 has initial file decoding controls, sampled preview, and an opt-in live camera preview; these remain untested on Android. P3 has dataset validation/splitting tooling. Live recognition and export are not implemented. Recent scope changes and unresolved details are in [docs/SPEC_v1.2.md](docs/SPEC_v1.2.md). Target devices remain undecided; `applicationId` is the temporary `com.example.iranplatereader` and must change before P12. See [PROJECT_STATUS.md](PROJECT_STATUS.md), [ROADMAP.md](ROADMAP.md), [TASKS.md](TASKS.md), [TEST_REPORT.md](TEST_REPORT.md).
 
 ## Build
 Prerequisites: JDK 17 and Android SDK packages `platforms/android-37.1` and

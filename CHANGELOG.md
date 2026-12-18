@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### P2 preview and phone camera in progress
+- Added a sampled, bounded-size video-frame preview and an indeterminate
+  progress indicator. Preview colors are approximate; rotation and Android
+  codec compatibility still need device tests.
+- Added opt-in CameraX preview with runtime permission, lifecycle binding and
+  transient source timestamps. Frames are closed and not saved or recognized.
+  Camera behavior has not been tested on Android devices.
+
 ### P2 frame-counting UI in progress
 - Wired the initial video decoder to in-memory frame counts, pause/resume and
   cancel controls using an activity-scoped ViewModel. Android execution remains
@@ -11,8 +19,8 @@
 
 ### P2/P3 foundations in progress — 2026-12-19
 - Added Android document selection and asynchronous video-track metadata
-  reading. Added a standalone streaming decoder and resume tracker; neither
-  decoder integration nor camera capture is implemented or device-verified.
+  reading. Added a standalone streaming decoder and resume tracker; at that
+  stage decoder integration and camera capture were not implemented.
 - Added a permission-status manifest schema, annotation guidance and
   standard-library dataset validation/splitting tooling, with synthetic tests.
   No authorized labeled dataset has yet been supplied or audited.

@@ -21,8 +21,9 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [ ] SAF / Photo Picker, metadata — picker and metadata reader added; device tests, lasting access and complete workflow remain
 - [ ] MediaExtractor/MediaCodec streaming decode, PTS preserved — initial decoder and UI wired; Android execution remains
 - [ ] Cancel, pause/resume checkpoints, unsupported-codec errors — initial in-memory controls added; device verification, source identity and durable checkpoints remain
+- [ ] Frame preview and progress — sampled preview and frame/PTS progress added; Android color, rotation, performance and long-video verification remain
 - [ ] Tests: metadata, PTS monotonicity, corrupt file, long video, rotation metadata, VFR
-- [ ] Live phone-camera capture; permission, lifecycle, timestamps and device tests
+- [ ] Live phone-camera capture — opt-in CameraX preview and frame timestamps added; live processing and permission/lifecycle/resource tests on devices remain
 
 ## P3 — Data collection & labeling (TOOLING IN PROGRESS)
 - [x] labeling_guide.md, dataset_manifest.csv schema

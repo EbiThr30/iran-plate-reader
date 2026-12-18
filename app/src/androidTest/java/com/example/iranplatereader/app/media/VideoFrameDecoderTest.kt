@@ -56,4 +56,21 @@ class VideoFrameDecoderTest {
         }
         assertEquals(listOf(0L, 200_000L, 600_000L, 800_000L, 1_400_000L), timestamps)
     }
+
+    @Test
+    fun previewRespectsVideoRotationMetadata() = withSyntheticVideo("synthetic-rotated.mp4") { context, uri ->
+        val metadata = VideoMetadataReader(context).read(uri)
+        var checked = false
+        runBlocking {
+            VideoFrameDecoder(context).decode(uri) { image, _ ->
+                if (!checked) {
+                    val preview = videoFramePreview(image, metadata.rotationDegrees)
+                    assertEquals(image.height, preview.width)
+                    assertEquals(image.width, preview.height)
+                    checked = true
+                }
+            }
+        }
+        assertTrue(checked)
+    }
 }

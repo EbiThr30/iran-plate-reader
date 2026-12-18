@@ -1,7 +1,9 @@
 package com.example.iranplatereader.app.media
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
@@ -21,6 +23,8 @@ data class VideoImportState(
     val decodeStatus: DecodeStatus = DecodeStatus.IDLE,
     val decodedFrames: Long = 0,
     val checkpoint: DecodeCheckpoint? = null,
+    val preview: Bitmap? = null,
+    val previewError: String? = null,
     val error: String? = null,
 )
 
@@ -83,16 +87,34 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             decodeStatus = DecodeStatus.RUNNING,
             decodedFrames = if (checkpoint == null) 0 else current.decodedFrames,
             checkpoint = checkpoint,
+            preview = if (checkpoint == null) null else current.preview,
+            previewError = null,
             error = null,
         )
         decodeJob = viewModelScope.launch {
             try {
+                var lastPreviewMs: Long? = null
+                var previewAvailable = true
                 val summary = withContext(Dispatchers.IO) {
-                    decoder.decode(uri, checkpoint) { _, frame ->
+                    decoder.decode(uri, checkpoint) { image, frame ->
+                        val now = SystemClock.elapsedRealtime()
+                        var preview: Bitmap? = null
+                        var previewError: String? = null
+                        if (previewAvailable && (lastPreviewMs?.let { now - it >= 500 } != false)) {
+                            try {
+                                preview = videoFramePreview(image, current.metadata.rotationDegrees)
+                                lastPreviewMs = now
+                            } catch (_: IOException) {
+                                previewAvailable = false
+                                previewError = "پیش‌نمایش این ویدئو پشتیبانی نمی‌شود؛ رمزگشایی ادامه دارد."
+                            }
+                        }
                         withContext(Dispatchers.Main.immediate) {
                             mutableState.value = mutableState.value.copy(
                                 decodedFrames = frame.frameIndex + 1,
                                 checkpoint = frame,
+                                preview = preview ?: mutableState.value.preview,
+                                previewError = previewError ?: mutableState.value.previewError,
                             )
                         }
                     }
@@ -104,7 +126,10 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 }
             } catch (error: CancellationException) {
                 mutableState.value = if (discardOnStop) {
-                    mutableState.value.copy(decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null)
+                    mutableState.value.copy(
+                        decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null,
+                        preview = null, previewError = null,
+                    )
                 } else {
                     mutableState.value.copy(decodeStatus = DecodeStatus.PAUSED)
                 }
@@ -139,6 +164,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         } else if (mutableState.value.decodeStatus != DecodeStatus.STOPPING) {
             mutableState.value = mutableState.value.copy(
                 decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null, error = null,
+                preview = null, previewError = null,
             )
         }
     }

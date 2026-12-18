@@ -9,7 +9,7 @@
 - applicationId: temporary `com.example.iranplatereader` (must change before P12)
 - Data policy: ADR-0003 proposed; encryption choice awaits client approval
 - Placeholders still undecided: accuracy targets, latency, peak RAM
-- Compile API is 37 minor 1 to satisfy Compose 1.13.1; targetSdk remains 37. The app has a Persian RTL demo and a video picker with metadata reading. An initial frame-counting, pause/resume and cancel UI is wired to the streaming decoder, but it has not been executed on Android; no recognition exists. P3 has validation/splitting tools but no authorized labeled dataset. See [TEST_REPORT.md](TEST_REPORT.md).
+- Compile API is 37 minor 1 to satisfy Compose 1.13.1; targetSdk remains 37. The app has a Persian RTL demo, video picker and initial frame-counting, preview and pause/resume controls. An opt-in phone-camera preview and frame timestamps have been added. Neither path has been executed on Android; no recognition exists. P3 has validation/splitting tools but no authorized labeled dataset. See [TEST_REPORT.md](TEST_REPORT.md).
 
 ## What this status means
 
@@ -23,8 +23,8 @@ more product work.
 
 ## Remaining work and gates
 
-- **Next:** execute P1/P2 instrumented tests; complete P2 preview, verified
-  source identity and durable resume, progress and phone-camera capture.
+- **Next:** execute P1/P2 instrumented tests and real-device camera checks;
+  complete verified source identity, durable resume, and live-camera integration.
 - **P3:** complete a permissioned labeled set and audited split/condition
   statistics; tooling and synthetic tests alone do not satisfy acceptance.
 - **P4:** evaluate models, licensing and conversions on that set; the GO/NO-GO

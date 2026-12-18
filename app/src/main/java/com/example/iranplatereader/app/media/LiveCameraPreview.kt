@@ -1,0 +1,162 @@
+package com.example.iranplatereader.app.media
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Observer
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+@Composable
+fun LiveCameraPreview() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var permissionGranted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    var active by remember { mutableStateOf(false) }
+    var permissionRequested by rememberSaveable { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var timestampNs by remember { mutableStateOf<Long?>(null) }
+    val requestPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionGranted = granted
+        active = granted
+        error = if (granted) null else "اجازهٔ دوربین داده نشد؛ در صورت نیاز آن را در تنظیمات برنامه فعال کنید."
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                if (!permissionGranted) active = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Text("دوربین موبایل: فقط پیش‌نمایش زنده؛ تشخیص یا ذخیره انجام نمی‌شود.")
+    Text("با خروج از این صفحه دوربین متوقف می‌شود. زمان فریم، ساعت واقعی نیست.")
+    if (!active) {
+        Button(onClick = {
+            error = null
+            timestampNs = null
+            permissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (permissionGranted) {
+                active = true
+            } else {
+                permissionRequested = true
+                requestPermission.launch(Manifest.permission.CAMERA)
+            }
+        }) { Text("شروع دوربین موبایل") }
+        if (permissionRequested && !permissionGranted) Text("برای پیش‌نمایش، اجازهٔ دوربین لازم است.")
+    } else {
+        OutlinedButton(onClick = { active = false; timestampNs = null }) { Text("توقف دوربین") }
+        val view = remember(context) { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
+        AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(240.dp))
+        CameraBinding(
+            view = view,
+            onTimestamp = { timestampNs = it },
+            onError = { error = it },
+        )
+        timestampNs?.let { Text("زمان فریم دوربین: $it نانوثانیه") }
+    }
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+}
+
+@Composable
+private fun CameraBinding(view: PreviewView, onTimestamp: (Long) -> Unit, onError: (String?) -> Unit) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(view, lifecycleOwner) {
+        val disposed = AtomicBoolean(false)
+        val executor = Executors.newSingleThreadExecutor()
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+        val preview = Preview.Builder().build().apply { setSurfaceProvider(view.surfaceProvider) }
+        val analysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+        var lastUpdate: Long? = null
+        analysis.setAnalyzer(executor) { frame ->
+            try {
+                val now = SystemClock.elapsedRealtime()
+                if (!disposed.get() && (lastUpdate?.let { now - it >= 500 } != false)) {
+                    lastUpdate = now
+                    val timestamp = frame.imageInfo.timestamp
+                    mainExecutor.execute { if (!disposed.get()) onTimestamp(timestamp) }
+                }
+            } finally {
+                frame.close()
+            }
+        }
+        val future = ProcessCameraProvider.getInstance(context)
+        var provider: ProcessCameraProvider? = null
+        var camera: Camera? = null
+        val cameraObserver = Observer<CameraState> { state ->
+            if (!disposed.get()) {
+                if (state.error != null) {
+                    onError("خطای دوربین؛ دسترسی و وضعیت دستگاه را بررسی کنید.")
+                } else if (state.type == CameraState.Type.OPEN) {
+                    onError(null)
+                }
+            }
+        }
+        future.addListener({
+            if (!disposed.get()) {
+                try {
+                    provider = future.get()
+                    camera = provider?.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                    camera?.cameraInfo?.cameraState?.observe(lifecycleOwner, cameraObserver)
+                } catch (_: ExecutionException) {
+                    onError("آماده‌سازی دوربین ممکن نیست.")
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    onError("آماده‌سازی دوربین قطع شد.")
+                } catch (_: IllegalArgumentException) {
+                    onError("دوربین پشت یا ترکیب پیش‌نمایش و فریم روی این دستگاه پشتیبانی نمی‌شود.")
+                } catch (_: IllegalStateException) {
+                    onError("شروع دوربین در وضعیت فعلی دستگاه ممکن نیست.")
+                } catch (_: SecurityException) {
+                    onError("دسترسی به دوربین در دسترس نیست.")
+                }
+            }
+        }, mainExecutor)
+        onDispose {
+            disposed.set(true)
+            camera?.cameraInfo?.cameraState?.removeObserver(cameraObserver)
+            analysis.clearAnalyzer()
+            provider?.unbind(preview, analysis)
+            executor.shutdown()
+        }
+    }
+}

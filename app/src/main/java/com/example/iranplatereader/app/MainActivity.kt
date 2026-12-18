@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -22,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -41,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -56,6 +60,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.iranplatereader.R
 import com.example.iranplatereader.app.media.DecodeStatus
+import com.example.iranplatereader.app.media.LiveCameraPreview
 import com.example.iranplatereader.app.media.VideoImportViewModel
 import com.example.iranplatereader.app.theme.AndroidThemeSettingsStorage
 import com.example.iranplatereader.app.theme.ThemeMode
@@ -233,9 +238,19 @@ private fun ImportScreen(videoImport: VideoImportViewModel, navigate: (Screen) -
         Text("دسترسی به فایل و نقطهٔ ادامه موقت‌اند و پس از بستن برنامه ذخیره نمی‌شوند. فایل نباید تغییر کند؛ تغییر محتوا تشخیص داده نمی‌شود.")
         Text("فریم‌های خوانده‌شده: ${state.decodedFrames}")
         state.checkpoint?.let { checkpoint -> Text("زمان فریم منبع: ${checkpoint.presentationTimeUs} میکروثانیه") }
+        state.preview?.let { preview ->
+            Text("پیش‌نمایش نمونهٔ فریم (رنگ تقریبی)")
+            Image(
+                bitmap = preview.asImageBitmap(),
+                contentDescription = "پیش‌نمایش فریم ویدئو",
+                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+            )
+        }
+        state.previewError?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
         when (state.decodeStatus) {
             DecodeStatus.RUNNING -> {
                 Text("در حال رمزگشایی فریم‌ها؛ تشخیص پلاک انجام نمی‌شود.")
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = videoImport::pause) { Text("توقف موقت") }
                     OutlinedButton(onClick = videoImport::cancel) { Text("لغو") }
@@ -255,13 +270,13 @@ private fun ImportScreen(videoImport: VideoImportViewModel, navigate: (Screen) -
             }
         }
     }
-    DemoCard("دوربین موبایل", "تصویر زنده در مرحله بعد پیاده‌سازی می‌شود.")
+    LiveCameraPreview()
     Button(onClick = { navigate(Screen.PROCESSING) }) { Text("نمایش نمونه پردازش") }
 }
 
 @Composable
 private fun ProcessingScreen(navigate: (Screen) -> Unit) = Page("پردازش نمونه") {
-    DemoCard("وضعیت", "هیچ ویدئو یا تصویر زنده‌ای پردازش نمی‌شود.")
+    DemoCard("وضعیت", "این صفحه نمایشی است؛ تشخیص پلاک انجام نمی‌شود.")
     Button(onClick = { navigate(Screen.RESULTS) }) { Text("نمایش نتایج نمونه") }
 }
 

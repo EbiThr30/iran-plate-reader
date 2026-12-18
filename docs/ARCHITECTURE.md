@@ -15,8 +15,19 @@ content at that URI; the user must keep the source unchanged. Verified immutable
 source identity is required before this checkpoint is used by a real results
 pipeline. The activity-scoped ViewModel survives configuration changes and
 navigation, but it does not persist the URI or checkpoint across process death;
-background execution is not guaranteed. Durable storage and preview are not
-implemented.
+background execution is not guaranteed. Durable storage is not implemented.
+
+The initial file preview samples at most one frame per 500 ms of elapsed time,
+uses bounded-size YUV-to-RGB output and applies track rotation metadata. Its
+BT.601 limited-range colors are approximate, not evidence-quality; unsupported
+image layouts produce an explicit preview error. None of this is device-verified.
+
+The opt-in CameraX preview binds preview and `ImageAnalysis` to the import page
+lifecycle; leaving the page unbinds them. The analyzer closes each frame and
+does not save or perform recognition on it. Camera timestamps are displayed in
+nanoseconds in the camera source timebase, not wall-clock time and not necessarily
+comparable to file PTS. Permission, rotation, lifecycle, concurrency, timestamp
+semantics and frame release still require real-device tests.
 
 Principles (from spec v1.1):
 - Detector, tracker, OCR, fusion and UI are replaceable modules behind interfaces.

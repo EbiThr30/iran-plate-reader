@@ -1,5 +1,21 @@
 # Test report
 
+## Initial P2 decoder controls
+
+- The combined Android build, JVM-test, Android-test-APK and lint command below
+  passed. The 11 JVM tests cover existing checkpoint, metadata and theme logic;
+  they do not execute the new ViewModel or MediaCodec.
+- Added an instrumented synthetic-video test for select, pause, resume, frame
+  count and reset. The test APK compiles, but this test and the other Android
+  tests have **not** run: `adb devices` reported no connected devices and the
+  configured SDK has no emulator executable.
+- Lint passed with nine warnings: the previous seven plus two newer-version
+  suggestions for the newly explicit Lifecycle dependencies. AGP deprecations
+  and the native-library stripping warning remain.
+- Frame counts, cancellation, URI lifetime and configuration-change behavior
+  are therefore not device-verified. The selected URI is held in memory only;
+  replacement of its contents is not detected, so it must remain unchanged.
+
 ## P2/P3 foundations — 2026-12-19
 
 - Android: `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug --no-daemon` passed. Nine JVM tests ran (five theme and four metadata validation). The picker, actual `MediaExtractor` metadata read, navigation and preference persistence still require Android execution; the instrumented test APK built but tests did not run.

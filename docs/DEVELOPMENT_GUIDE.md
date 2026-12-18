@@ -22,8 +22,9 @@ documents whenever implementation changes make them stale.
 - P0 (repository structure, documentation, and build skeleton) is complete.
 - P1 (Persian RTL UI with demo data) is in progress. Independent initial P2 file
   metadata and P3 dataset tooling have started; neither phase is complete.
-- The Android app has a demo UI, theme preferences, video metadata reader and
-  initial frame-counting decoder controls that have not run on Android. It is not a
+- The Android app has a demo UI, theme preferences, video metadata reader,
+  initial frame-counting/preview controls and opt-in camera preview that have
+  not run on Android. It is not a
   usable plate reader; no detection, OCR, project persistence or export exists.
 - `minSdk = 29` and `applicationId = com.example.iranplatereader` are provisional.
   Target devices, final privacy/encryption decision, and model quality/performance
