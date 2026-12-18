@@ -7,7 +7,10 @@ below: phase 0 skeleton; 1 mock RTL UI; 2 video decoding; 3 model evaluation
 and license audit; 4 on-device inference; 5 tracking and fusion; 6 review and
 export; 7 live camera; 8 final QA and release. Execute only one phase per turn,
 run build, lint, unit and available instrumented tests, report results, and
-wait for explicit approval before starting the next phase. Existing work from
+continue sequentially without an approval pause when the user requests it.
+This work is bounded to phase 1; later phases start in subsequent work.
+Use free/public resources where useful; do not introduce paid services, APIs,
+or datasets. Existing work from
 later phases is preserved, not accepted as complete. Model integration remains
 blocked until the evaluation and license gate is satisfied.
 

@@ -2,7 +2,8 @@
 
 This directory provides prompts and scripts for continuing this repository with
 Ollama-compatible local models. The prompts enforce the repository's phase gates
-and must not be used to skip approval or merge multiple roadmap phases.
+and must not skip technical gates or merge multiple roadmap phases. Continue
+sequentially without approval pauses when the user requests continuous work.
 
 ## Recommended models
 

@@ -1,15 +1,16 @@
 # Project status
 
-The current user-requested phase 0 skeleton has been built and checked as
-described in [TEST_REPORT.md](TEST_REPORT.md); Android device tests remain
-blocked by the absence of a device or emulator. Stop for user approval before
-phase 1. The earlier P0–P12 terminology below records historical work and does
+Phase 1 mock UI implementation is in place; Android UI execution and visual
+verification remain blocked by the absence of a device or emulator. See
+[TEST_REPORT.md](TEST_REPORT.md). Continue subsequent phases sequentially
+without an approval pause as requested, subject to technical and license gates.
+The earlier P0–P12 terminology below records historical work and does
 not override the current phase plan in [ROADMAP.md](ROADMAP.md).
 
 - Project: Iranian Plate Reader (Android)
 - Version: 0.1.0 (P1 demo and P2/P3 foundations in progress)
 - Spec basis: v1.0 + v1.1 + v1.2 overrides
-- Current phase: **P0 complete**; P1 in progress; independent P2/P3 work started
+- Current phase: **P1 implemented, device verification pending**; independent P2/P3 work preserved
 - Approved versions: Temurin JDK 17, Gradle 9.6.0, AGP 9.3.1, Kotlin 2.4.21, Compose BOM 2026.12.00, ONNX Runtime 1.32.0, compileSdk API 37 minor 1 / targetSdk 37, minSdk 29 draft
 - Target devices: undecided
 - applicationId: temporary `com.example.iranplatereader` (must change before P12)
@@ -20,7 +21,7 @@ not override the current phase plan in [ROADMAP.md](ROADMAP.md).
 ## What this status means
 
 The project is at the **foundation stage**, not an MVP: P0 is the only completed
-phase (1 of 13); P1 has a demo UI, and initial file metadata and dataset tools
+phase; P1 has a demo UI awaiting device verification, and initial file metadata and dataset tools
 exist, but no real plate-processing workflow is implemented. Navigation,
 Android preference persistence and video metadata reading require device tests.
 A phase count is not a completion percentage:
@@ -43,7 +44,9 @@ more product work.
 
 ## Remaining work and gates
 
-- **Next:** execute P1/P2 instrumented tests and real-device camera checks;
+- **Next:** execute P1 instrumented tests when a device is available, then pursue
+  subsequent phases in the current roadmap order. For existing P2 foundations:
+  execute P2 instrumented tests and real-device camera checks;
   complete verified source identity, durable resume and live-camera processing.
 - **P3:** complete a permissioned labeled set and audited split/condition
   statistics; tooling and synthetic tests alone do not satisfy acceptance.

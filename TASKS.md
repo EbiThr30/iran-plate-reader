@@ -9,13 +9,13 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [x] 0.3 Version proposal approved; AGP changed from 9.5.3 to 9.3.1 based on official Kotlin compatibility matrix
 - [x] 0.4 Gradle Kotlin DSL, version catalog, Compose, navigation, lint, unit-test infra, pinned versions, CI, ADRs, empty app build/test/lint — debug build and lint pass; unit-test task passes with NO-SOURCE. Compile API is 37 minor 1; targetSdk remains 37.
 
-## P1 — Persian RTL UI (mock data) (IN PROGRESS)
+## P1 — Persian RTL UI (mock data) (IMPLEMENTED; DEVICE VERIFICATION PENDING)
 - [x] Compose + Vazirmatn (license in NOTICE)
-- [ ] Screens: Dashboard, Video Import, Processing, Results, Vehicle Detail, Reports/Export, History, Settings (minimal model-info), About
-- [ ] Themes: System / Light / Dark / Scheduled (user-configurable times, no default hours)
-- [ ] Mock repositories marked as demo data
+- [x] Screens: Dashboard, Video Import, Processing, Results, Vehicle Detail, Reports/Export, History, Model Manager, Settings and About
+- [x] Themes implemented: System / Light / Dark / Scheduled (user-configurable times, no default hours); Android persistence verification pending
+- [x] Mock repository and sample content marked as demo data
 - [ ] Tests: navigation, theme persistence and form state across theme changes — instrumented tests written, device execution pending
-- [ ] Demo source selection and officer review / batch-code workflow, clearly mock
+- [x] Demo source selection and officer review / batch-code workflow, clearly mock
 
 ## P2 — Video import + decoder (IN PROGRESS)
 - [ ] SAF / Photo Picker, metadata — picker and metadata reader added; device tests, lasting access and complete workflow remain
@@ -65,7 +65,7 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 
 Each checklist remains subject to its technical prerequisites and acceptance tests.
 
-P0 is complete; P1 is in progress and independent P2/P3 foundations have started.
+P0 is complete; P1 implementation awaits device verification; independent P2/P3 foundations have started.
 The user requested continued development. Agreed changes are in
 [docs/SPEC_v1.2.md](docs/SPEC_v1.2.md); the batch export contract and other
 open questions are tracked in [docs/LEGACY_REFERENCE_REVIEW.md](docs/LEGACY_REFERENCE_REVIEW.md).

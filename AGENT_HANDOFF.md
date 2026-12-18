@@ -3,7 +3,7 @@
 ## PROJECT HANDOFF
 - **Project Name:** Iranian Plate Reader (Android)
 - **Current Version:** 0.1.0 (P1 demo in progress; debug APK built)
-- **Current Status:** Current phase 0 skeleton build and JVM checks passed; Android tests need a device. Stop for user approval before phase 1. Earlier P1 demo, P2 media preview and P3 dataset foundations are preserved but not accepted as complete; see the current phase plan in [ROADMAP.md](ROADMAP.md).
+- **Current Status:** Phase 1 mock UI implemented; Android UI tests need a device. Existing P2 media and P3 dataset foundations are preserved but not accepted as complete; see [ROADMAP.md](ROADMAP.md).
 - **Architecture:** Kotlin/Compose app with planned `core/*` and `feature/*` boundaries. A ViewModel owns the initial video-import state; detector/tracker/OCR/fusion interfaces are planned. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Completed Modules:** Gradle/CI/test/lint infrastructure. P1 demo, P2 picker/metadata, and P3 validation/splitting tooling exist but their phases remain incomplete. No real plate-reading workflow exists.
 - **Pending Modules:** P1 device verification and all real processing modules; see [ROADMAP.md](ROADMAP.md).
@@ -39,5 +39,6 @@ Current unresolved decisions and risks:
 
 Before editing, inspect current repository status and files and preserve all
 pre-existing changes. Add focused tests, run relevant build/test/lint tasks and
-update status/report/handoff documents. Wait for explicit approval between the
-current phases, without bypassing technical gates or unresolved user decisions.
+update status/report/handoff documents. Continue sequentially without approval
+pauses when requested, without bypassing technical or licensing gates. Use no
+paid services, paid APIs or paid datasets.

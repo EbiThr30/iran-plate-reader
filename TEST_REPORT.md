@@ -1,5 +1,24 @@
 # Test report
 
+## Phase 1 mock UI verification — 2026-12-19
+
+From the repository root with process-scoped
+`JAVA_HOME=C:\Users\EbiThr\tools\temurin-17\PFiles64\Eclipse Adoptium\jdk-17.0.21.10002-hotspot`
+and `ANDROID_HOME=C:\Users\EbiThr\tools\android-sdk`:
+
+- `.\gradlew.bat :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest --no-daemon`
+  passed: app and Android-test APKs built, 14 JVM tests passed, lint reported
+  0 errors and 13 warnings. Existing AGP deprecations and native stripping
+  warnings remain. An initial run failed to compile the new time-picker test
+  because Espresso was missing; the free AndroidX test dependency was added.
+- `.\gradlew.bat :app:connectedDebugAndroidTest --no-daemon` failed with
+  `No connected devices!`. `adb devices` listed none and the local SDK has no
+  emulator executable. Navigation, scheduled time-picker interaction, actual
+  preference persistence and visual RTL behavior were **not executed**.
+- The local Vazirmatn fonts and OFL text/NOTICE were reused. The debug APK and
+  Phase 1 demo are not production-ready; existing later-phase media work is not
+  validated or accepted by these checks.
+
 ## Current phase 0 skeleton verification — 2026-12-19
 
 The existing demo and initial media code were preserved. `:core:model` is an
@@ -23,7 +42,7 @@ and `ANDROID_HOME=C:\Users\EbiThr\tools\android-sdk`.
 
 Debug APK: `app/build/outputs/apk/debug/app-debug.apk`. Device execution, visual
 verification, real processing and model/license evaluation remain outstanding.
-The current user-requested phase plan requires approval before phase 1.
+The earlier approval pause was superseded by the user's autonomous phase request.
 
 ## Project audit, file preview and camera foundation
 

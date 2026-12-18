@@ -71,18 +71,24 @@ class DemoNavigationTest {
         compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
         compose.onNodeWithTag("dark-start").performScrollTo().performClick()
         setDialogTime(21, 15)
-        compose.waitUntil(5_000) { repository.load().darkStart == 21 * 60 + 15 }
+        val darkTime = "%02d:%02d".format(21, 15)
+        val lightTime = "%02d:%02d".format(6, 30)
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasText("شروع حالت تیره: $darkTime")).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("light-start").performScrollTo().performClick()
         setDialogTime(6, 30)
-        compose.waitUntil(5_000) { repository.load().lightStart == 6 * 60 + 30 }
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasText("شروع حالت روشن: $lightTime")).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("theme_SCHEDULED").performScrollTo().performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodes(androidx.compose.ui.test.hasText("✓ زمان‌بندی")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.activityRule.scenario.recreate()
         compose.onNodeWithTag("theme_SCHEDULED").assertTextContains("✓ زمان‌بندی")
-        compose.onNodeWithTag("dark-start").performScrollTo().assertTextContains("21:15")
-        compose.onNodeWithTag("light-start").performScrollTo().assertTextContains("06:30")
+        compose.onNodeWithTag("dark-start").performScrollTo().assertTextContains(darkTime)
+        compose.onNodeWithTag("light-start").performScrollTo().assertTextContains(lightTime)
         check(repository.load() == ThemeSettings(ThemeMode.SCHEDULED, 21 * 60 + 15, 6 * 60 + 30))
     }
 

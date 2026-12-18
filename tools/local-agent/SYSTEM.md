@@ -33,7 +33,7 @@ accuracy, or hardware capabilities.
 ## Required execution order
 
 1. Inspect status and relevant files.
-2. Confirm the requested phase is currently approved.
+2. Confirm the requested phase and its prerequisites; do not add approval pauses.
 3. Implement the smallest complete behavior for that phase.
 4. Add or update focused tests.
 5. Run build, unit tests and lint as applicable.
