@@ -4,24 +4,27 @@
 
 Before changing code, read these sources in order:
 
-1. [SPEC_v1.1.md](SPEC_v1.1.md) — product requirements and engineering constraints.
+1. [SPEC_v1.1.md](SPEC_v1.1.md) and its later [v1.2 overrides](SPEC_v1.2.md) — product requirements and engineering constraints.
 2. [PROJECT_STATUS.md](../PROJECT_STATUS.md) and [TASKS.md](../TASKS.md) — current phase and unfinished work.
 3. [ROADMAP.md](../ROADMAP.md) — phase order and approval gates.
 4. The relevant ADRs in [adr/](adr/) — approved decisions and unresolved proposals.
 5. [ARCHITECTURE.md](ARCHITECTURE.md) and [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) — module boundaries and repository layout.
 6. [TEST_REPORT.md](../TEST_REPORT.md) — last verified build, test, and lint results.
+7. [LEGACY_REFERENCE_REVIEW.md](LEGACY_REFERENCE_REVIEW.md) — newer reference
+   material, observed scope conflicts, and decisions pending with the user.
 
-If these documents disagree, `SPEC_v1.1.md` is the requirements source of truth;
+If these documents disagree, `SPEC_v1.2.md` overrides `SPEC_v1.1.md` where stated;
 `PROJECT_STATUS.md` is the latest status snapshot. Update related status and test
 documents whenever implementation changes make them stale.
 
 ## Current starting point
 
 - P0 (repository structure, documentation, and build skeleton) is complete.
-- P1 (Persian RTL UI with demo data) has not started. The roadmap requires client
-  approval before starting a phase; confirm approval before implementing P1.
-- The Android app is an empty Compose/navigation shell, not a usable plate reader.
-  No product workflow, decoder, detection, OCR, persistence, or export is implemented.
+- P1 (Persian RTL UI with demo data) is in progress. Independent initial P2 file
+  metadata and P3 dataset tooling have started; neither phase is complete.
+- The Android app has a demo UI, theme preferences, video metadata reader and
+  initial frame-counting decoder controls that have not run on Android. It is not a
+  usable plate reader; no detection, OCR, project persistence or export exists.
 - `minSdk = 29` and `applicationId = com.example.iranplatereader` are provisional.
   Target devices, final privacy/encryption decision, and model quality/performance
   targets are unresolved. See [PROJECT_STATUS.md](../PROJECT_STATUS.md) and the ADRs.
@@ -38,22 +41,26 @@ From the repository root in PowerShell:
 ```powershell
 $env:JAVA_HOME = 'C:\Path\To\jdk-17'
 $env:ANDROID_HOME = 'C:\Path\To\Android\Sdk'
-.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
 The Gradle wrapper pins Gradle 9.6.0; the version catalog pins Android Gradle
 Plugin 9.3.1 and Kotlin 2.4.21. Do not upgrade pinned versions as incidental
-cleanup. The current unit-test task has no test sources, so a successful
-`testDebugUnitTest` invocation is **not evidence that behavior is tested**.
+cleanup. The JVM tests cover checkpoint logic, metadata validation, theme logic and a fake theme
+storage implementation. To execute navigation, actual metadata reading, decoder,
+import-control and Android theme-persistence tests, connect a device
+or start an emulator, then run `.\gradlew.bat :app:connectedDebugAndroidTest`.
+Building the Android-test APK does not execute those tests.
+Dataset-tool tests are documented in [data-collection/README.md](../data-collection/README.md).
 Record exact commands, outcomes, warnings, and limitations in `TEST_REPORT.md`.
 
 ## Working agreement for agents
 
 - Check `git status` and inspect the target files before editing. Preserve existing
   staged, unstaged, and untracked work; do not reset, clean, or overwrite it.
-- Implement only the currently approved phase, following its checklist in
-  `TASKS.md` and acceptance criteria in `SPEC_v1.1.md`. Stop at the phase gate and
-  request approval before moving to the next phase.
+- Follow `TASKS.md` and acceptance criteria in `SPEC_v1.1.md` with v1.2 overrides.
+  The user requested continuous work; validate and report each phase, and do not
+  bypass technical gates or unresolved decisions.
 - Keep modules replaceable behind interfaces. UI calls use cases; do not put
   inference or processing logic in Activities or Composables.
 - Preserve raw model output and source-video PTS. Keep ambiguous or low-confidence
@@ -73,4 +80,4 @@ product is not complete until P12 acceptance criteria in `SPEC_v1.1.md` are met:
 working end-to-end video-to-reviewed-results-to-export flow, validated and
 appropriately licensed models/data, tested retention behavior, QA on at least two
 real devices, release/privacy/license documentation, and a release candidate.
-The P4 model GO/NO-GO gate and all phase approval gates remain mandatory.
+The P4 model GO/NO-GO gate and unresolved user decisions remain mandatory.

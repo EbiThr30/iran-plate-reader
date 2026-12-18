@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+### P2 frame-counting UI in progress
+- Wired the initial video decoder to in-memory frame counts, pause/resume and
+  cancel controls using an activity-scoped ViewModel. Android execution remains
+  unverified; preview, recognition and durable checkpoints are not implemented.
+- Resume replays the same selected URI, but does not detect replaced content.
+  The selected source must remain unchanged.
+
+### P2/P3 foundations in progress — 2026-12-19
+- Added Android document selection and asynchronous video-track metadata
+  reading. Added a standalone streaming decoder and resume tracker; neither
+  decoder integration nor camera capture is implemented or device-verified.
+- Added a permission-status manifest schema, annotation guidance and
+  standard-library dataset validation/splitting tooling, with synthetic tests.
+  No authorized labeled dataset has yet been supplied or audited.
+
+### P1 in progress — 2026-12-18
+- Added a Persian RTL Compose demo with nine navigation destinations, sample
+  officer review controls, and disabled real export; no recognition is implied.
+- Added system/light/dark/scheduled theme settings, explicitly chosen schedule
+  times, local persistence, Vazirmatn fonts and bundled OFL notice.
+- Added JVM theme tests and Android navigation/persistence tests. Android tests
+  require a device or emulator and have not yet been executed.
+
+### Reference review — 2026-12-18
+- Documented observed legacy-system capabilities and conflicts with the existing
+  specification; platform, integration, and workflow decisions remain pending.
+- Added the review to the agent handoff and development guide; no product feature
+  or revised scope is claimed as implemented.
+- Added v1.2 scope overrides and updated the roadmap for live phone capture and
+  officer-reviewed batch violations; the batch export contract remains open.
+
 ### P0 — 2026-12-18
 - Spec basis recorded: **v1.0 + v1.1 overrides** (v1.1 wins on conflicts).
 - Added folder tree per spec, doc stubs, `docs/SPEC_v1.1.md`, `ROADMAP.md`, `TASKS.md`.

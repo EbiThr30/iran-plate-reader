@@ -1,5 +1,39 @@
 # Test report
 
+## P2/P3 foundations — 2026-12-19
+
+- Android: `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug --no-daemon` passed. Nine JVM tests ran (five theme and four metadata validation). The picker, actual `MediaExtractor` metadata read, navigation and preference persistence still require Android execution; the instrumented test APK built but tests did not run.
+- A synthetic 64×48 video fixture was generated for the instrumented metadata test; no user video or personal data was used.
+- Dataset tooling: `python -m unittest discover -s .\data-collection\tests -v` passed eleven synthetic tests under Python 3.13.3. Checks include recording/split consistency, checksums, path containment, permission status, duplicate images, malformed geometry, deterministic splitting and safe output creation.
+- An oversized-coordinate test initially exposed a numeric overflow; validation was fixed and all tests passed on rerun.
+- Pylance MCP could not initialize; available editor problem diagnostics reported no errors in the new Python files. No actual dataset, model evaluation, live camera or video-frame decoding was tested.
+- A standalone streaming decoder and frame-index/PTS resume tracker were added. Two JVM resume tests passed, including repeated PTS and checkpoint mismatch/truncation. Android decoder, rotation and variable-frame-rate tests were compiled but not executed; synthetic VFR timestamps and the rotation matrix were inspected with FFmpeg.
+
+## P1 in progress — demo UI and theme
+
+On 2026-12-18 the following command was run from the project root using JDK 17
+and the local Android SDK:
+
+```powershell
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug --no-daemon
+```
+
+- Debug app build and Android-test APK build passed.
+- Five JVM theme tests passed. They cover schedule boundaries, invalid equal
+  schedule times, fake-storage persistence and reported storage failure. They
+  do not test Android `SharedPreferences` or the UI.
+- Android UI tests for navigation and preference persistence were compiled but
+  **not executed**: no emulator is installed and no device was connected.
+- Lint passed with seven warnings: four version suggestions, backup extraction
+  rules, missing application icon and the `UseKtx` suggestion for preference
+  editing. Existing AGP/Kotlin compatibility deprecations remain. The build
+  also reported it could not strip `libandroidx.graphics.path.so`.
+- An initial build failed due to a missing generated `R` import; this was fixed
+  and the combined command subsequently passed.
+
+P1 is not complete until device/emulator execution and remaining demo acceptance
+checks are performed. No model or real processing was tested.
+
 ## P0 step 0.4 — build integration
 
 Build commands were run with process-scoped environment values only:

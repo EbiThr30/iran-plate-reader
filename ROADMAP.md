@@ -1,22 +1,24 @@
 # Roadmap
 
-Spec basis: **v1.0 + v1.1 overrides** (see [docs/SPEC_v1.1.md](docs/SPEC_v1.1.md)). Where v1.0 and v1.1 conflict, v1.1 wins.
+Spec basis: v1.0 + [v1.1](docs/SPEC_v1.1.md) + [v1.2 scope changes](docs/SPEC_v1.2.md); later versions override earlier versions where explicitly stated.
 
-After every phase: build + tests + report + STOP for client approval. One phase per turn.
+After every phase: build, tests and report. The user requested continuous work;
+continue when prerequisites are met, but do not bypass the P4 GO/NO-GO gate
+or invent required decisions, data or device results.
 
 | Phase | Name | Main folders | Gate / notes |
 |---|---|---|---|
 | P0 | Repo structure + docs + build | whole tree, `docs/adr/` | Versions proposed (0.3) and approved before any build config (0.4) |
-| P1 | Persian RTL UI (mock data) | `app/.../ui/*` | No Model Manager screen; minimal model-info in settings/about |
-| P2 | Video import + decoder | `core/media`, `tools/video_inspector` | Tests include rotation metadata and VFR; PTS preserved |
+| P1 | Persian RTL UI (mock data) | `app/.../ui/*` | Include mock phone-camera selection and officer/batch review; no Model Manager screen |
+| P2 | Video import + decoder | `core/media`, `tools/video_inspector` | Also live phone camera; file rotation/VFR and PTS, camera permission/lifecycle tests |
 | P3 | Data collection & labeling | `data-collection/` | Permissioned, labeled set; split by video |
 | P4 | Model evaluation + license audit + conversion feasibility | `tools/evaluate`, `tools/export_onnx`, `benchmark/` | **GO / NO-GO gate** |
 | P5 | Vehicle detection + tracking | `core/vision`, `core/tracking` | After GO |
 | P6 | Plate detector integration | `core/vision`, `model-assets/detector` | Only numerically validated conversions |
 | P7 | Persian OCR + plate-type parser | `core/ocr`, `model-assets/recognizer` | Separate formats: passenger / motorcycle / other |
 | P8 | Temporal fusion + best frame | `core/fusion` | Never merge Tracks on OCR equality alone |
-| P9 | Database (Room) + review UI | `core/database`, `feature/review` | Encryption ADR applied |
-| P10 | Export / reports | `core/export`, `feature/export` | CSV (UTF-8 BOM) / XLSX + images |
+| P9 | Database (Room) + review UI | `core/database`, `feature/review` | Officer decisions, batch violation codes, audit trail; encryption ADR applied |
+| P10 | Export / reports | `core/export`, `feature/export` | CSV / XLSX + images; manual batch ZIP with text and images, schema to be agreed |
 | P11 | Android optimization + QA on real devices | all | >= 2 real devices |
 | P12 | Release candidate | all | No certification / guaranteed-recognition claims |
 
@@ -34,6 +36,9 @@ flowchart TD
 ```
 
 Open question for the client: if the fallback is "train own model on permitted data", the loop in the spec returns to P4. That may also require extra P3 data collection first. To be decided at the gate and recorded in an ADR.
+
+After the Android release, external multi-camera support and Windows/Linux are
+intended later; their phases and server integration require separate planning.
 
 ## Placeholders (not decided)
 

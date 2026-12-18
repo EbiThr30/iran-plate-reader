@@ -1,14 +1,17 @@
 # Iranian Plate Reader (Android)
 
-Persian RTL, on-device, offline-first Android app that extracts Iranian license plates from user-selected video files. Output: CSV (UTF-8 BOM) / XLSX plus best plate crops and best vehicle frames. Human review and correction are part of the workflow.
+Persian RTL, on-device, offline-first Android app planned to extract Iranian license plates from user-selected video files or the phone's live camera. Planned output includes CSV (UTF-8 BOM) / XLSX and best images, plus a manually saved/shared batch ZIP of text and vehicle images. An officer reviews and decides violations.
 
-**Spec basis: v1.0 + v1.1 overrides.** [docs/SPEC_v1.1.md](docs/SPEC_v1.1.md) is the repository's source of truth; v1.0 applies only where it does not conflict.
+**Spec basis:** v1.0, [v1.1](docs/SPEC_v1.1.md) and the later [v1.2 scope overrides](docs/SPEC_v1.2.md).
 
 ## Out of scope
-Fines or enforcement decisions, face recognition, blacklists/whitelists, cloud processing, RTSP / multi-camera.
+The officer decides violations; automated violation decisions are not in scope.
+Face recognition and cloud-dependent processing remain out of scope. External
+RTSP/multi-camera and PC support are deferred; details of vehicle-list and server
+integrations remain undecided.
 
 ## Status
-Phase P0 (repo structure + docs + build) is complete. The app compiles against API 37 minor 1 to meet Compose 1.13.1 metadata requirements; `targetSdk=37` and the approved tool/dependency versions are unchanged. P1 has not started and awaits approval. Target devices remain undecided; `applicationId` is the temporary `com.example.iranplatereader` and must change before P12. See [PROJECT_STATUS.md](PROJECT_STATUS.md), [ROADMAP.md](ROADMAP.md), [TASKS.md](TASKS.md), [TEST_REPORT.md](TEST_REPORT.md).
+Phase P0 is complete; P1 is in progress with a Persian RTL demo and theme settings. P2 has an initial file picker, metadata reader and frame-counting decoder controls; these remain untested on Android. P3 has dataset validation/splitting tooling. Live camera, recognition and export are not implemented. Recent scope changes and unresolved details are in [docs/SPEC_v1.2.md](docs/SPEC_v1.2.md). Target devices remain undecided; `applicationId` is the temporary `com.example.iranplatereader` and must change before P12. See [PROJECT_STATUS.md](PROJECT_STATUS.md), [ROADMAP.md](ROADMAP.md), [TASKS.md](TASKS.md), [TEST_REPORT.md](TEST_REPORT.md).
 
 ## Build
 Prerequisites: JDK 17 and Android SDK packages `platforms/android-37.1` and

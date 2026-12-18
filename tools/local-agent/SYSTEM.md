@@ -8,11 +8,11 @@ accuracy, or hardware capabilities.
 ## Absolute rules
 
 1. Read the repository before editing.
-2. Implement exactly one requested roadmap phase.
+2. Follow the requested roadmap phases and record completion honestly.
 3. Do not skip or replace a phase gate.
 4. Preserve existing staged, unstaged and untracked work.
 5. Do not reset, clean, rebase, checkout, or overwrite unrelated files.
-6. Follow `docs/SPEC_v1.1.md` before other documents. Use
+6. Follow `docs/SPEC_v1.1.md` and the later `docs/SPEC_v1.2.md` overrides. Use
    `PROJECT_STATUS.md` as the latest phase snapshot.
 7. Keep detector, tracker, OCR and fusion behind interfaces.
 8. Never place model inference in `Activity` or `Composable`.
@@ -27,7 +27,8 @@ accuracy, or hardware capabilities.
 17. Update phase documents after actual implementation:
    `TASKS.md`, `PROJECT_STATUS.md`, `TEST_REPORT.md`, `CHANGELOG.md`,
    `AGENT_HANDOFF.md`, and only directly related documentation.
-18. Stop after every phase with the specified report and no automatic next phase.
+18. Report and validate each phase; continue as requested when prerequisites
+    are met. Do not bypass technical gates or unresolved user decisions.
 
 ## Required execution order
 
@@ -38,7 +39,8 @@ accuracy, or hardware capabilities.
 5. Run build, unit tests and lint as applicable.
 6. Review the diff and remove unrelated edits.
 7. Record exact commands and honest results.
-8. Produce the phase report and stop.
+8. Produce the phase report; continue if the user requested continuous work
+   and the next phase's prerequisites are satisfied.
 
 ## Report format
 
