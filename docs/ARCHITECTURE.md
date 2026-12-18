@@ -7,15 +7,18 @@ foundation modules now include `core:model`, `core:common`, `core:database`,
 `core:media` and `core:export`. Their domain, Room, incremental-frame and export
 contracts do not yet form a production processing pipeline.
 
-The decoder's in-memory checkpoint combines source PTS and decoded-frame index,
+The decoder checkpoint combines source PTS and decoded-frame index,
 so equal timestamps do not merge frames. Resume replays from the beginning and
 verifies the checkpoint rather than seeking; long-file resume may be slow. The
-current caller keeps the same selected URI in memory, but cannot detect changed
-content at that URI; the user must keep the source unchanged. Verified immutable
-source identity is required before this checkpoint is used by a real results
-pipeline. The activity-scoped ViewModel survives configuration changes and
-navigation, but it does not persist the URI or checkpoint across process death;
-background execution is not guaranteed. Durable storage is not implemented.
+caller hashes the entire selected source, then checks the hash before decoding
+and again on restoration. This costs a full read and does not protect against a
+source changing while decoding; inputs must remain unchanged during processing.
+For document URIs with a persisted read grant, a checkpoint is saved periodically
+and when paused, and restored after process death. Abrupt termination may replay
+frames since the last save. Without a persisted grant, resume remains in memory.
+The activity-scoped ViewModel survives configuration changes and navigation;
+background execution is not guaranteed. These checkpoints count preview frames
+only; they are not transactional checkpoints for a future results pipeline.
 
 The initial file preview samples at most one frame per 500 ms of elapsed time,
 uses bounded-size YUV-to-RGB output and applies track rotation metadata. Its

@@ -9,6 +9,7 @@ import com.example.iranplatereader.core.model.SourceTimestamp
 import com.example.iranplatereader.core.model.TrackId
 import com.example.iranplatereader.core.model.VehicleResultId
 import java.math.BigInteger
+import java.io.OutputStream
 import java.time.Instant
 import java.time.format.DateTimeFormatterBuilder
 import java.util.Collections
@@ -118,7 +119,15 @@ value class EvidenceImageId(val value: UUID) {
  * An opaque destination supplied by the platform after an explicit user selection.
  * Implementations must not expose filesystem paths or raw URIs through logs or string forms.
  */
-interface UserSelectedDestination
+interface UserSelectedDestination {
+    /** Returns null when this selected destination cannot be opened for writing. */
+    fun openOutputStream(): OutputStream? = null
+}
+
+/** A user-selected folder adapter that creates files under generated relative names. */
+interface UserSelectedEvidenceDestination : UserSelectedDestination {
+    fun openOutputStream(relativePath: String): OutputStream?
+}
 
 /**
  * Only these image identifiers may be copied to the user-selected evidence folder.
@@ -198,12 +207,11 @@ class TabularExportRequest(
 data class TabularExportReceipt(
     val format: TabularExportFormat,
     val exportedRecordCount: Int,
+    val exportedEvidenceImageCount: Int = 0,
+    val failedEvidenceImageIds: List<EvidenceImageId> = emptyList(),
 )
 
-/**
- * Design-time boundary only. CSV implementations must emit [CsvExportContract.utf8BomBytes]; XLSX
- * implementations must produce a valid XLSX document. Neither writer is defined here.
- */
+/** Writes a tabular export; an empty record list still produces a header-only document. */
 interface TabularExporter {
     val format: TabularExportFormat
 

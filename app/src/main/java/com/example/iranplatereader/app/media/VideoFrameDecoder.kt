@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.SystemClock
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
@@ -44,12 +45,15 @@ class VideoFrameDecoder(private val context: Context) {
             var outputEnded = false
             var frameCount = 0L
             val resumeTracker = FrameResumeTracker(resumeAfter)
+            val progressGuard = DecodeProgressGuard(STALL_TIMEOUT_MS, SystemClock.elapsedRealtime())
             var lastCheckpoint: DecodeCheckpoint? = null
             while (!outputEnded) {
                 currentCoroutineContext().ensureActive()
+                var progressed = false
                 if (!inputEnded) {
                     val inputIndex = decoder.dequeueInputBuffer(TIMEOUT_US)
                     if (inputIndex >= 0) {
+                        progressed = true
                         val buffer = decoder.getInputBuffer(inputIndex)
                             ?: throw IOException("Decoder did not provide an input buffer")
                         buffer.clear()
@@ -58,6 +62,9 @@ class VideoFrameDecoder(private val context: Context) {
                             decoder.queueInputBuffer(inputIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputEnded = true
                         } else {
+                            if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED != 0) {
+                                throw IOException("Encrypted video is not supported")
+                            }
                             val timestamp = extractor.sampleTime
                             if (timestamp == -1L) throw IOException("Video sample has no presentation timestamp")
                             decoder.queueInputBuffer(inputIndex, 0, size, timestamp, 0)
@@ -67,6 +74,7 @@ class VideoFrameDecoder(private val context: Context) {
                 }
                 val outputIndex = decoder.dequeueOutputBuffer(info, TIMEOUT_US)
                 if (outputIndex >= 0) {
+                    progressed = true
                     try {
                         val isFrame = info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
                         if (isFrame) {
@@ -78,7 +86,10 @@ class VideoFrameDecoder(private val context: Context) {
                                 frameCount += 1
                                 lastCheckpoint = checkpoint
                             }
+                        } else if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                            progressed = true
                         }
+                        progressGuard.check(SystemClock.elapsedRealtime(), progressed)
                         outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                     } finally {
                         decoder.releaseOutputBuffer(outputIndex, false)
@@ -102,5 +113,6 @@ class VideoFrameDecoder(private val context: Context) {
 
     private companion object {
         const val TIMEOUT_US = 10_000L
+        const val STALL_TIMEOUT_MS = 30_000L
     }
 }

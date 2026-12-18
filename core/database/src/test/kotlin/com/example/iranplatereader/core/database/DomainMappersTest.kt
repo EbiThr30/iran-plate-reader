@@ -20,11 +20,51 @@ import com.example.iranplatereader.core.model.VehicleResultId
 import com.example.iranplatereader.core.model.VehicleTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.Instant
 import java.util.UUID
 
 class DomainMappersTest {
+    @Test
+    fun `incomplete or invalid stored optional instants are rejected`() {
+        val project = Project(
+            id = ProjectId.newId(),
+            name = "Review",
+            createdAt = Instant.EPOCH,
+            source = ProjectSource(SourceKind.VIDEO_FILE, "content://provider/video", SourceTimebase(1, 1)),
+        ).toEntity()
+        val result = VehicleResult(
+            id = VehicleResultId.newId(),
+            trackId = TrackId.newId(),
+            selectedObservationId = null,
+            originalOcrText = null,
+            normalizedOcrText = null,
+            plateText = null,
+            confidence = null,
+            status = RecognitionStatus.NEEDS_REVIEW,
+        ).toEntity()
+
+        assertThrows(IllegalArgumentException::class.java) {
+            project.copy(sourceWallClockSeconds = 1, sourceWallClockNanos = null).toDomain()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            project.copy(sourceWallClockSeconds = null, sourceWallClockNanos = 1).toDomain()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            project.copy(sourceWallClockSeconds = 1, sourceWallClockNanos = -1).toDomain()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            result.copy(reviewedAtSeconds = null, reviewedAtNanos = 1).toDomain()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            result.copy(reviewedAtSeconds = 1, reviewedAtNanos = null).toDomain()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            result.copy(reviewedAtSeconds = 1, reviewedAtNanos = 1_000_000_000).toDomain()
+        }
+    }
+
     @Test
     fun `project mapping preserves source timebase metadata and subsecond instants`() {
         val source = Project(

@@ -2,7 +2,12 @@ package com.example.iranplatereader.app.media
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.view.Surface
+import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -106,6 +111,26 @@ private fun CameraBinding(view: PreviewView, onTimestamp: (Long) -> Unit, onErro
         val analysis = ImageAnalysis.Builder()
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
+        fun updateRotation() {
+            val rotation = view.display?.rotation ?: Surface.ROTATION_0
+            preview.targetRotation = rotation
+            analysis.targetRotation = rotation
+        }
+        val displayManager = context.getSystemService(DisplayManager::class.java)
+        val displayListener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                if (view.display?.displayId == displayId) updateRotation()
+            }
+        }
+        val attachListener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = updateRotation()
+            override fun onViewDetachedFromWindow(view: View) = Unit
+        }
+        view.addOnAttachStateChangeListener(attachListener)
+        updateRotation()
+        displayManager.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
         var lastUpdate: Long? = null
         analysis.setAnalyzer(executor) { frame ->
             try {
@@ -153,6 +178,8 @@ private fun CameraBinding(view: PreviewView, onTimestamp: (Long) -> Unit, onErro
         }, mainExecutor)
         onDispose {
             disposed.set(true)
+            displayManager.unregisterDisplayListener(displayListener)
+            view.removeOnAttachStateChangeListener(attachListener)
             camera?.cameraInfo?.cameraState?.removeObserver(cameraObserver)
             analysis.clearAnalyzer()
             provider?.unbind(preview, analysis)

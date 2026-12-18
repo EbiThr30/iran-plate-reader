@@ -25,4 +25,11 @@ class FrameResumeTrackerTest {
         truncated.next(100)
         assertThrows(IOException::class.java) { truncated.finish() }
     }
+
+    @Test
+    fun rejectsOutOfOrderFramesEvenDuringReplay() {
+        val tracker = FrameResumeTracker(DecodeCheckpoint(2, 200))
+        tracker.next(100)
+        assertThrows(IOException::class.java) { tracker.next(99) }
+    }
 }

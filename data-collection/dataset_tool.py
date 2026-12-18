@@ -5,7 +5,6 @@ import csv
 import hashlib
 import json
 import math
-import random
 import re
 import sys
 from collections import Counter
@@ -38,7 +37,7 @@ def _file_under(root, value, row, field):
     try:
         path = (root / value).resolve(strict=True)
         path.relative_to(root)
-    except (OSError, ValueError):
+    except (OSError, RuntimeError, ValueError):
         raise DatasetError(f"row {row}: {field} is missing or outside the dataset root") from None
     if not path.is_file():
         raise DatasetError(f"row {row}: {field} is not a file")
@@ -61,8 +60,13 @@ def _validate_annotation(path, row):
         raise DatasetError(f"row {row}: annotation is not readable JSON") from None
     if not isinstance(data, dict) or not isinstance(data.get("objects"), list):
         raise DatasetError(f"row {row}: annotation requires an objects array")
+    seen_objects = set()
     for item in data["objects"]:
-        if not isinstance(item, dict) or item.get("type") not in {"vehicle", "plate"}:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("type"), str)
+            or item["type"] not in {"vehicle", "plate"}
+        ):
             raise DatasetError(f"row {row}: annotation object type is invalid")
         box = item.get("bbox")
         if not isinstance(box, list) or len(box) != 4 or any(
@@ -77,10 +81,18 @@ def _validate_annotation(path, row):
             or x + width > 1 or y + height > 1
         ):
             raise DatasetError(f"row {row}: annotation bbox is outside the image")
+        object_key = (item["type"], tuple(box))
+        if object_key in seen_objects:
+            raise DatasetError(f"row {row}: annotation contains a duplicate object box")
+        seen_objects.add(object_key)
         if item["type"] == "plate":
             status = item.get("transcription_status")
             text = item.get("text")
-            if status not in {"readable", "partial", "unreadable"} or not isinstance(text, str):
+            if (
+                not isinstance(status, str)
+                or status not in {"readable", "partial", "unreadable"}
+                or not isinstance(text, str)
+            ):
                 raise DatasetError(f"row {row}: plate needs transcription_status and text")
             if (status == "unreadable" and text) or (
                 status in {"readable", "partial"} and not text.strip()
@@ -89,7 +101,10 @@ def _validate_annotation(path, row):
 
 
 def read_and_validate(manifest, root):
-    root = root.resolve(strict=True)
+    try:
+        root = root.resolve(strict=True)
+    except (OSError, RuntimeError):
+        raise DatasetError("dataset root is missing or inaccessible") from None
     if not root.is_dir():
         raise DatasetError("dataset root must be a directory")
     try:
@@ -116,8 +131,13 @@ def read_and_validate(manifest, root):
             raise DatasetError(f"row {number}: incorrect number of columns")
         if any(not row[key].strip() for key in COLUMNS if key != "split"):
             raise DatasetError(f"row {number}: required field is empty")
+        for field in ("recording_id", "video_id", "frame_id"):
+            if row[field] != row[field].strip():
+                raise DatasetError(f"row {number}: {field} must not have surrounding whitespace")
         if row["permission_status"] != "approved":
-            raise DatasetError(f"row {number}: permission status must be approved")
+            raise DatasetError(
+                f"row {number}: permission status is not approved; validation and splitting require approval"
+            )
         for field, values in CONDITIONS.items():
             if row[field] not in values:
                 raise DatasetError(f"row {number}: invalid {field} category")
@@ -173,7 +193,10 @@ def split_by_video(rows, seed):
     recordings = sorted({row["recording_id"] for row in rows})
     if len(recordings) < 3:
         raise DatasetError("at least three distinct recordings are required")
-    random.Random(seed).shuffle(recordings)
+    # Hash ordering makes the split stable across input row order and Python versions.
+    recordings.sort(key=lambda recording: hashlib.sha256(
+        f"{seed}\0{recording}".encode("utf-8")
+    ).digest())
     val_count = max(1, round(len(recordings) * 0.15))
     test_count = max(1, round(len(recordings) * 0.15))
     assignments = {}
@@ -181,7 +204,14 @@ def split_by_video(rows, seed):
         assignments[recording] = "val" if index < val_count else (
             "test" if index < val_count + test_count else "train"
         )
-    return [dict(row, split=assignments[row["recording_id"]]) for row in rows]
+    split_rows = [dict(row, split=assignments[row["recording_id"]]) for row in rows]
+    return sorted(
+        split_rows,
+        key=lambda row: (
+            row["recording_id"], row["video_id"], row["frame_id"],
+            row["image_path"], row["annotation_path"],
+        ),
+    )
 
 
 def main(argv=None):
@@ -199,19 +229,34 @@ def main(argv=None):
                 raise DatasetError("split requires --output")
             rows = split_by_video(rows, args.seed)
             with args.output.open("x", encoding="utf-8", newline="") as stream:
-                writer = csv.DictWriter(stream, fieldnames=COLUMNS)
+                writer = csv.DictWriter(stream, fieldnames=COLUMNS, lineterminator="\n")
                 writer.writeheader()
                 writer.writerows(rows)
         elif args.output is not None:
             raise DatasetError("--output is only valid for split")
-        print(f"Validated {len(rows)} frames from {len({row['video_id'] for row in rows})} videos.")
+        videos = {row["video_id"] for row in rows}
+        recordings = {row["recording_id"] for row in rows}
+        images = {row["image_path"] for row in rows}
+        print(
+            f"Validated {len(rows)} frames, {len(images)} image files, "
+            f"{len(videos)} videos, {len(recordings)} recordings."
+        )
+        approved_count = sum(row["permission_status"] == "approved" for row in rows)
+        print(
+            f"permission_status=approved: {approved_count} rows "
+            "(custodian assertion; not independently verified)"
+        )
         for field in CONDITIONS:
             counts = Counter(row[field] for row in rows)
             print(f"{field}: " + ", ".join(f"{key}={counts[key]}" for key in sorted(counts)))
         if all(row["split"] for row in rows):
             for split in sorted(SPLITS):
                 group = [row for row in rows if row["split"] == split]
-                print(f"{split}: {len(group)} frames, {len({row['video_id'] for row in group})} videos")
+                print(
+                    f"{split}: {len(group)} frames, "
+                    f"{len({row['video_id'] for row in group})} videos, "
+                    f"{len({row['recording_id'] for row in group})} recordings"
+                )
                 for field in CONDITIONS:
                     counts = Counter(row[field] for row in group)
                     print(f"  {field}: " + ", ".join(f"{key}={counts[key]}" for key in sorted(counts)))

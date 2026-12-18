@@ -72,7 +72,11 @@ class DatasetToolTest(unittest.TestCase):
             dataset_tool.read_and_validate(self.manifest, self.root)
 
     def test_rejects_duplicate_image_across_videos(self):
-        self.rows[2]["image_path"] = self.rows[0]["image_path"]
+        duplicate_path = "duplicate-image.bin"
+        (self.root / duplicate_path).write_bytes(
+            (self.root / self.rows[0]["image_path"]).read_bytes()
+        )
+        self.rows[2]["image_path"] = duplicate_path
         self.write_manifest()
         with self.assertRaisesRegex(dataset_tool.DatasetError, "identical image"):
             dataset_tool.read_and_validate(self.manifest, self.root)
@@ -80,7 +84,10 @@ class DatasetToolTest(unittest.TestCase):
     def test_rejects_unapproved_permission(self):
         self.rows[0]["permission_status"] = "pending"
         self.write_manifest()
-        with self.assertRaisesRegex(dataset_tool.DatasetError, "permission status"):
+        with self.assertRaisesRegex(
+            dataset_tool.DatasetError,
+            "permission status is not approved; validation and splitting require approval",
+        ):
             dataset_tool.read_and_validate(self.manifest, self.root)
 
     def test_rejects_assigned_manifest_without_all_three_partitions(self):
@@ -101,6 +108,12 @@ class DatasetToolTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertNotIn(outside.name, error.getvalue())
 
+    def test_rejects_absolute_media_paths_even_when_inside_root(self):
+        self.rows[0]["image_path"] = str(self.root / self.rows[0]["image_path"])
+        self.write_manifest()
+        with self.assertRaisesRegex(dataset_tool.DatasetError, "must be a relative file path"):
+            dataset_tool.read_and_validate(self.manifest, self.root)
+
     def test_rejects_invalid_annotation_without_printing_label(self):
         annotation = self.root / self.rows[0]["annotation_path"]
         annotation.write_text(json.dumps({
@@ -109,6 +122,34 @@ class DatasetToolTest(unittest.TestCase):
         with self.assertRaises(dataset_tool.DatasetError) as error:
             dataset_tool.read_and_validate(self.manifest, self.root)
         self.assertNotIn("PRIVATE", str(error.exception))
+
+    def test_rejects_duplicate_annotation_objects(self):
+        annotation = self.root / self.rows[0]["annotation_path"]
+        annotation.write_text(json.dumps({
+            "objects": [
+                {"type": "vehicle", "bbox": [0.1, 0.1, 0.5, 0.5]},
+                {"type": "vehicle", "bbox": [0.1, 0.1, 0.5, 0.5]},
+            ]
+        }), encoding="utf-8")
+        with self.assertRaisesRegex(dataset_tool.DatasetError, "duplicate object box"):
+            dataset_tool.read_and_validate(self.manifest, self.root)
+
+    def test_rejects_malformed_annotation_type_and_status_values(self):
+        annotation = self.root / self.rows[0]["annotation_path"]
+        annotation.write_text(
+            json.dumps({"objects": [{"type": [], "bbox": [0.1, 0.1, 0.5, 0.5]}]}),
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(dataset_tool.DatasetError, "object type is invalid"):
+            dataset_tool.read_and_validate(self.manifest, self.root)
+        annotation.write_text(json.dumps({
+            "objects": [{
+                "type": "plate", "bbox": [0.1, 0.1, 0.5, 0.5],
+                "transcription_status": [], "text": "ABC",
+            }]
+        }), encoding="utf-8")
+        with self.assertRaisesRegex(dataset_tool.DatasetError, "transcription_status and text"):
+            dataset_tool.read_and_validate(self.manifest, self.root)
 
     def test_rejects_extremely_large_bbox_without_overflow(self):
         annotation = self.root / self.rows[0]["annotation_path"]
@@ -138,6 +179,58 @@ class DatasetToolTest(unittest.TestCase):
         self.assertEqual(0, code)
         rows = dataset_tool.read_and_validate(output, self.root)
         self.assertEqual({"train", "val", "test"}, {row["split"] for row in rows})
+
+    def test_split_output_is_canonical_for_reordered_manifest(self):
+        first_output = Path(self.temporary.name) / "first-split.csv"
+        second_output = Path(self.temporary.name) / "second-split.csv"
+        args = ["split", "--manifest", str(self.manifest), "--root", str(self.root)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                0, dataset_tool.main(args + ["--output", str(first_output), "--seed", "42"])
+            )
+            self.rows.reverse()
+            self.write_manifest()
+            self.assertEqual(
+                0, dataset_tool.main(args + ["--output", str(second_output), "--seed", "42"])
+            )
+        self.assertEqual(first_output.read_bytes(), second_output.read_bytes())
+
+    def test_validate_reports_recording_counts_and_permission_assertion(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = dataset_tool.main([
+                "validate", "--manifest", str(self.manifest), "--root", str(self.root)
+            ])
+        self.assertEqual(0, code)
+        self.assertIn("8 frames, 8 image files, 4 videos, 4 recordings", output.getvalue())
+        self.assertIn("permission_status=approved: 8 rows", output.getvalue())
+        self.assertIn("not independently verified", output.getvalue())
+
+    def test_rejects_same_video_checksum_under_multiple_ids(self):
+        self.rows[2]["video_path"] = self.rows[0]["video_path"]
+        self.rows[2]["video_sha256"] = self.rows[0]["video_sha256"]
+        self.write_manifest()
+        with self.assertRaisesRegex(dataset_tool.DatasetError, "identical video has multiple IDs"):
+            dataset_tool.read_and_validate(self.manifest, self.root)
+
+    def test_rejects_duplicate_frame_ids_and_split_recording_identity(self):
+        self.rows[1]["frame_id"] = self.rows[0]["frame_id"]
+        self.write_manifest()
+        with self.assertRaisesRegex(dataset_tool.DatasetError, "duplicate frame ID"):
+            dataset_tool.read_and_validate(self.manifest, self.root)
+        self.rows[1]["frame_id"] = "1"
+        self.rows[1]["recording_id"] = "different-recording"
+        self.write_manifest()
+        with self.assertRaisesRegex(dataset_tool.DatasetError, "multiple recording IDs"):
+            dataset_tool.read_and_validate(self.manifest, self.root)
+
+    def test_rejects_ambiguous_identifier_whitespace(self):
+        self.rows[0]["recording_id"] = " recording-0 "
+        self.write_manifest()
+        with self.assertRaisesRegex(
+            dataset_tool.DatasetError, "recording_id must not have surrounding whitespace"
+        ):
+            dataset_tool.read_and_validate(self.manifest, self.root)
 
     def test_related_videos_stay_in_one_recording_split(self):
         for row in self.rows:

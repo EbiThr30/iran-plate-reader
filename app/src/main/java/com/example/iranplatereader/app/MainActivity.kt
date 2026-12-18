@@ -242,7 +242,12 @@ private fun ImportScreen(videoImport: VideoImportViewModel, navigate: (Screen) -
     state.metadata?.let {
         Text("فرمت: ${it.mimeType} | اندازه: ${it.width} × ${it.height} | چرخش: ${it.rotationDegrees}°")
         Text("مدت: ${it.durationUs?.let { duration -> "${duration / 1_000_000} ثانیه" } ?: "نامشخص"}")
-        Text("دسترسی به فایل و نقطهٔ ادامه موقت‌اند و پس از بستن برنامه ذخیره نمی‌شوند. فایل نباید تغییر کند؛ تغییر محتوا تشخیص داده نمی‌شود.")
+        if (state.durableResume) {
+            Text("نقطهٔ ادامه دوره‌ای ذخیره می‌شود؛ پیش از ادامه، محتوای فایل بررسی می‌شود. بازخوانی فایل‌های بزرگ ممکن است زمان ببرد.")
+        } else {
+            Text("دسترسی پایدار به فایل در دسترس نیست؛ ادامه فقط تا بسته‌شدن برنامه ممکن است.")
+        }
+        state.resumeWarning?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
         Text("فریم‌های خوانده‌شده: ${state.decodedFrames}")
         state.checkpoint?.let { checkpoint -> Text("زمان فریم منبع: ${checkpoint.presentationTimeUs} میکروثانیه") }
         state.preview?.let { preview ->

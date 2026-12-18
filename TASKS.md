@@ -53,7 +53,7 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [ ] Officer decisions and batch violation codes, evidence and edit audit trail
 - [ ] Run migration, repository, review and process-death tests
 ## P10 — Export / reports
-- [ ] Implement CSV/XLSX and image writers using the initial `core:export` contract, Persian escaping and source timestamps
+- [x] Implement dependency-free CSV/XLSX and selected-image export foundations in `core:export`, including Persian-safe UTF-8 output and source timestamps; Android adapters remain
 - [ ] Agree text syntax and filenames; implement and validate manual ZIP save/share with text and images
 - [ ] Test round trips, empty/ambiguous results, record-image association and partial failures
 ## P11 — Android optimization + QA on real devices

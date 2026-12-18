@@ -1,6 +1,7 @@
 package com.example.iranplatereader.app.media
 
 import android.app.Application
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
@@ -8,8 +9,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -25,19 +28,29 @@ data class VideoImportState(
     val checkpoint: DecodeCheckpoint? = null,
     val preview: Bitmap? = null,
     val previewError: String? = null,
+    val durableResume: Boolean = false,
+    val resumeWarning: String? = null,
     val error: String? = null,
 )
 
 class VideoImportViewModel(application: Application) : AndroidViewModel(application) {
     private val reader = VideoMetadataReader(application)
     private val decoder = VideoFrameDecoder(application)
+    private val resumeStore = DecodeResumeStore(application)
     private val mutableState = MutableStateFlow(VideoImportState())
     val state = mutableState.asStateFlow()
     private var selectedUri: Uri? = null
+    private var selectedFingerprint: String? = null
+    private var durableResume = false
     private var readJob: Job? = null
     private var decodeJob: Job? = null
     private var requestId = 0L
-    private var discardOnStop = false
+    @Volatile private var discardOnStop = false
+
+    init {
+        val saved = resumeStore.load()
+        if (saved != null) restore(saved)
+    }
 
     fun select(uri: Uri) {
         if (mutableState.value.decodeStatus in setOf(DecodeStatus.RUNNING, DecodeStatus.STOPPING)) {
@@ -48,13 +61,21 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         val currentRequest = requestId
         readJob?.cancel()
         selectedUri = null
+        selectedFingerprint = null
+        durableResume = false
+        resumeStore.clear()
         mutableState.value = VideoImportState(reading = true)
+        val persisted = persistReadPermission(uri)
         readJob = viewModelScope.launch {
             try {
-                val metadata = withContext(Dispatchers.IO) { reader.read(uri) }
+                val (metadata, fingerprint) = withContext(Dispatchers.IO) {
+                    reader.read(uri) to fingerprint(uri)
+                }
                 if (currentRequest == requestId) {
                     selectedUri = uri
-                    mutableState.value = VideoImportState(metadata = metadata)
+                    selectedFingerprint = fingerprint
+                    durableResume = persisted
+                    mutableState.value = VideoImportState(metadata = metadata, durableResume = persisted)
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -66,6 +87,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 reportReadError(currentRequest, "اطلاعات ویدئو معتبر یا پشتیبانی‌شده نیست.")
             } catch (_: IllegalStateException) {
                 reportReadError(currentRequest, "خواندن ساختار ویدئو ممکن نیست.")
+            } catch (_: RuntimeException) {
+                reportReadError(currentRequest, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
             }
         }
     }
@@ -73,7 +96,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
     fun startOrResume() {
         val current = mutableState.value
         val uri = selectedUri
-        if (uri == null || current.metadata == null || current.reading) {
+        val fingerprint = selectedFingerprint
+        if (uri == null || fingerprint == null || current.metadata == null || current.reading) {
             mutableState.value = current.copy(error = "ابتدا یک فایل ویدئوی معتبر انتخاب کنید.")
             return
         }
@@ -91,11 +115,13 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             previewError = null,
             error = null,
         )
-        decodeJob = viewModelScope.launch {
+        decodeJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 var lastPreviewMs: Long? = null
+                var lastSaveMs: Long? = null
                 var previewAvailable = true
                 val summary = withContext(Dispatchers.IO) {
+                    requireSameSource(fingerprint, fingerprint(uri))
                     decoder.decode(uri, checkpoint) { image, frame ->
                         val now = SystemClock.elapsedRealtime()
                         var preview: Bitmap? = null
@@ -117,23 +143,46 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                                 previewError = previewError ?: mutableState.value.previewError,
                             )
                         }
+                        if (durableResume && (lastSaveMs?.let { now - it >= SAVE_INTERVAL_MS } != false)) {
+                            val saved = resumeStore.save(SavedDecode(uri, fingerprint, frame))
+                            lastSaveMs = now
+                            if (!saved) withContext(Dispatchers.Main.immediate) {
+                                mutableState.value = mutableState.value.copy(
+                                    resumeWarning = "ذخیرهٔ نقطهٔ ادامه ممکن نیست.",
+                                )
+                            }
+                        }
                     }
                 }
+                withContext(Dispatchers.IO) { resumeStore.clear() }
                 mutableState.value = if (summary.frameCount == 0L && checkpoint == null) {
                     mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, error = "هیچ فریمی در ویدئو یافت نشد.")
                 } else {
                     mutableState.value.copy(decodeStatus = DecodeStatus.COMPLETE)
                 }
             } catch (error: CancellationException) {
+                val saveSucceeded = withContext(NonCancellable + Dispatchers.IO) {
+                    val last = mutableState.value.checkpoint
+                    if (discardOnStop) resumeStore.clear()
+                    else if (durableResume && last != null) resumeStore.save(SavedDecode(uri, fingerprint, last))
+                    else true
+                }
+                if (discardOnStop) withContext(NonCancellable + Dispatchers.IO) { resumeStore.clear() }
                 mutableState.value = if (discardOnStop) {
                     mutableState.value.copy(
                         decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null,
                         preview = null, previewError = null,
                     )
                 } else {
-                    mutableState.value.copy(decodeStatus = DecodeStatus.PAUSED)
+                    mutableState.value.copy(
+                        decodeStatus = DecodeStatus.PAUSED,
+                        resumeWarning = if (saveSucceeded) mutableState.value.resumeWarning
+                            else "ذخیرهٔ نقطهٔ ادامه ممکن نیست.",
+                    )
                 }
                 throw error
+            } catch (_: SourceChangedException) {
+                reportDecodeError("محتوای فایل تغییر کرده است؛ دوباره آن را انتخاب کنید.")
             } catch (_: IOException) {
                 reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
             } catch (_: SecurityException) {
@@ -142,6 +191,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 reportDecodeError("ساختار یا کدک ویدئو پشتیبانی نمی‌شود.")
             } catch (_: IllegalStateException) {
                 reportDecodeError("رمزگشا نتوانست ویدئو را پردازش کند.")
+            } catch (_: RuntimeException) {
+                reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
             }
         }
     }
@@ -161,7 +212,10 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             discardOnStop = true
             mutableState.value = mutableState.value.copy(decodeStatus = DecodeStatus.STOPPING)
             decodeJob?.cancel()
-        } else if (mutableState.value.decodeStatus != DecodeStatus.STOPPING) {
+        } else if (mutableState.value.decodeStatus == DecodeStatus.STOPPING) {
+            discardOnStop = true
+        } else {
+            resumeStore.clear()
             mutableState.value = mutableState.value.copy(
                 decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null, error = null,
                 preview = null, previewError = null,
@@ -174,6 +228,80 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun reportDecodeError(message: String) {
+        resumeStore.clear()
         mutableState.value = mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, error = message)
+    }
+
+    private suspend fun fingerprint(uri: Uri): String =
+        (getApplication<Application>().contentResolver.openInputStream(uri)
+            ?: throw IOException("Unable to open video")).use { sourceFingerprint(it) }
+
+    private fun persistReadPermission(uri: Uri): Boolean {
+        if (uri.scheme != "content") return false
+        val resolver = getApplication<Application>().contentResolver
+        return try {
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    private fun restore(saved: SavedDecode) {
+        val id = ++requestId
+        mutableState.value = VideoImportState(reading = true)
+        readJob = viewModelScope.launch {
+            try {
+                val metadata = withContext(Dispatchers.IO) {
+                    val permissions = getApplication<Application>().contentResolver.persistedUriPermissions
+                    if (permissions.none { it.uri == saved.uri && it.isReadPermission }) {
+                        throw SecurityException("Video permission expired")
+                    }
+                    requireSameSource(saved.fingerprint, fingerprint(saved.uri))
+                    reader.read(saved.uri)
+                }
+                if (id == requestId) {
+                    selectedUri = saved.uri
+                    selectedFingerprint = saved.fingerprint
+                    durableResume = true
+                    mutableState.value = VideoImportState(
+                        metadata = metadata, decodeStatus = DecodeStatus.PAUSED,
+                        checkpoint = saved.checkpoint, decodedFrames = saved.checkpoint.frameIndex + 1,
+                        durableResume = true,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: IOException) {
+                if (id == requestId) {
+                    resumeStore.clear()
+                    reportReadError(id, "فایل ذخیره‌شده تغییر کرده یا قابل خواندن نیست؛ دوباره انتخاب کنید.")
+                }
+            } catch (_: SecurityException) {
+                if (id == requestId) {
+                    resumeStore.clear()
+                    reportReadError(id, "دسترسی به فایل ذخیره‌شده از دست رفته است؛ دوباره انتخاب کنید.")
+                }
+            } catch (_: IllegalArgumentException) {
+                if (id == requestId) {
+                    resumeStore.clear()
+                    reportReadError(id, "فایل ذخیره‌شده معتبر نیست؛ دوباره انتخاب کنید.")
+                }
+            } catch (_: IllegalStateException) {
+                if (id == requestId) {
+                    resumeStore.clear()
+                    reportReadError(id, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
+                }
+            } catch (_: RuntimeException) {
+                if (id == requestId) {
+                    resumeStore.clear()
+                    reportReadError(id, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val SAVE_INTERVAL_MS = 2_000L
     }
 }

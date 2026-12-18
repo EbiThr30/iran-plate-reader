@@ -39,9 +39,7 @@ fun Project.toEntity(): ProjectEntity {
 }
 
 fun ProjectEntity.toDomain(): Project {
-    val wallClock = sourceWallClockSeconds?.let { seconds ->
-        Instant.ofEpochSecond(seconds, requireNotNull(sourceWallClockNanos).toLong())
-    }
+    val wallClock = optionalInstant(sourceWallClockSeconds, sourceWallClockNanos)
     return Project(
         id = ProjectId.parse(id),
         name = name,
@@ -131,10 +129,16 @@ fun VehicleResultEntity.toDomain() = VehicleResult(
     plateText = plateText,
     confidence = confidence,
     status = RecognitionStatus.entries.single { it.wireValue == status },
-    reviewedAt = reviewedAtSeconds?.let { seconds ->
-        Instant.ofEpochSecond(seconds, requireNotNull(reviewedAtNanos).toLong())
-    },
+    reviewedAt = optionalInstant(reviewedAtSeconds, reviewedAtNanos),
 )
+
+private fun optionalInstant(seconds: Long?, nanos: Int?): Instant? {
+    require((seconds == null) == (nanos == null)) { "Incomplete stored instant" }
+    if (seconds == null) return null
+    requireNotNull(nanos)
+    require(nanos in 0..999_999_999) { "Invalid stored instant nanoseconds" }
+    return Instant.ofEpochSecond(seconds, nanos.toLong())
+}
 
 fun ExportJob.toEntity() = ExportJobEntity(
     id = id.toString(),
