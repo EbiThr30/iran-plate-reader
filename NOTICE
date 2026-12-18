@@ -1,0 +1,7 @@
+# Third-party notices
+
+Audit code, model weights, datasets and fonts separately (see [docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md)).
+
+No third-party material is bundled yet.
+
+Planned entries: Vazirmatn font (P1), Gradle/Android/Kotlin dependencies (P0 step 0.4), model weights and datasets (P4+).

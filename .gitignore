@@ -1,0 +1,11 @@
+.env
+local.properties
+.gradle/
+build/
+*.keystore
+*.jks
+*.onnx
+*.tflite
+*.pt
+*.mp4
+*.mov
