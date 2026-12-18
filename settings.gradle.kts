@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "iran-plate-reader"
 include(":app")
 include(":core:model")
+include(":core:common")

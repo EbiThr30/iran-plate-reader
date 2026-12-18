@@ -5,6 +5,7 @@ import android.widget.TimePicker
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -66,6 +67,24 @@ class DemoNavigationTest {
     }
 
     @Test
+    fun demoWorkflowLinksToResultsDetailAndReports() {
+        compose.onNodeWithText("انتخاب ورودی").performClick()
+        compose.onNodeWithTag("page-title").assertTextEquals("انتخاب ورودی")
+        compose.onNodeWithText("نمایش نمونه پردازش").performScrollTo().performClick()
+        compose.onNodeWithTag("page-title").assertTextEquals("پردازش نمونه")
+        compose.onNodeWithText("نمایش نتایج نمونه").performClick()
+        compose.onNodeWithTag("page-title").assertTextEquals("نتایج نمونه")
+        compose.onNodeWithText("جزئیات نمونه").performScrollTo().performClick()
+        compose.onNodeWithTag("page-title").assertTextEquals("جزئیات خودرو نمونه")
+        compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
+        compose.onNodeWithText("گزارش نمونه").performScrollTo().performClick()
+        compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")
+        compose.onNodeWithText("خروجی واقعی هنوز فعال نیست").assertIsNotEnabled()
+        compose.onNodeWithTag("nav_MODELS").performScrollTo().performClick()
+        compose.onNodeWithText("نصب مدل فعال نیست").assertIsNotEnabled()
+    }
+
+    @Test
     fun scheduledThemeAndConfiguredTimesPersistAcrossRecreation() {
         val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(compose.activity))
         compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
@@ -113,6 +132,21 @@ class DemoNavigationTest {
         }
         compose.activityRule.scenario.recreate()
         compose.onNodeWithTag("theme_DARK").assertTextContains("✓ تیره")
+    }
+
+    @Test
+    fun lightAndSystemChoicesPersistAcrossActivityRecreation() {
+        val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(compose.activity))
+        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        for ((mode, label) in listOf(ThemeMode.LIGHT to "روشن", ThemeMode.SYSTEM to "پیروی از سیستم")) {
+            compose.onNodeWithTag("theme_${mode.name}").performScrollTo().performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(androidx.compose.ui.test.hasText("✓ $label")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithTag("theme_${mode.name}").performScrollTo().assertTextContains("✓ $label")
+            check(repository.load().mode == mode)
+        }
     }
 
     @Test

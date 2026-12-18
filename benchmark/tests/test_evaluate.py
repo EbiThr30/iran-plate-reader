@@ -1,0 +1,105 @@
+import copy
+import importlib.util
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "evaluate.py"
+FIXTURE = ROOT / "fixtures" / "synthetic.json"
+spec = importlib.util.spec_from_file_location("evaluate", SCRIPT)
+ev = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ev)
+
+
+class EvaluationTests(unittest.TestCase):
+    def setUp(self):
+        self.data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+    def test_synthetic_end_to_end_and_latency(self):
+        result = ev.evaluate(self.data)
+        self.assertEqual(result["detection"]["vehicle"], {"tp": 1, "fp": 0, "fn": 0, "precision": 1, "recall": 1})
+        self.assertEqual(result["detection"]["plate"], {"tp": 1, "fp": 1, "fn": 1, "precision": 0.5, "recall": 0.5})
+        ocr = result["ocr_end_to_end"]
+        self.assertEqual((ocr["reference_characters"], ocr["edit_distance"], ocr["exact_plates"]), (7, 2, 1))
+        self.assertAlmostEqual(ocr["character_accuracy"], 5 / 7)
+        self.assertEqual(ocr["exact_plate_accuracy"], 0.5)
+        self.assertEqual(result["latency_ms"], {"count": 2, "mean": 15, "p50": 10, "p95": 20})
+
+    def test_duplicate_predictions_and_threshold(self):
+        sample = self.data["samples"][0]
+        duplicate = copy.deepcopy(sample["predictions"][1])
+        duplicate["score"] = 0.95
+        duplicate["text"] = "wrong"
+        sample["predictions"].append(duplicate)
+        result = ev.evaluate(self.data, score_threshold=0.8)
+        self.assertEqual(result["detection"]["plate"]["tp"], 1)
+        self.assertEqual(result["detection"]["plate"]["fp"], 1)
+        self.assertEqual(result["ocr_end_to_end"]["exact_plates"], 0)
+
+    def test_iou_boundaries_and_stable_tie(self):
+        self.assertEqual(ev.iou([0, 0, 2, 2], [1, 0, 3, 2]), 1 / 3)
+        sample = self.data["samples"][0]
+        sample["ground_truth"].append({"class": "plate", "bbox": [10, 10, 30, 20], "text": "ZZ"})
+        result = ev.evaluate(self.data, iou_threshold=1)
+        self.assertEqual(result["ocr_end_to_end"]["exact_plates"], 1)
+
+    def test_empty_classes_and_insertions(self):
+        self.data["samples"] = [self.data["samples"][1]]
+        result = ev.evaluate(self.data)
+        self.assertIsNone(result["detection"]["vehicle"]["precision"])
+        self.assertIsNone(result["detection"]["vehicle"]["recall"])
+        self.assertIsNone(result["detection"]["plate"]["precision"])
+        self.assertEqual(result["ocr_end_to_end"]["character_accuracy"], 0)
+        self.data["samples"][0]["predictions"] = [
+            {"class": "plate", "bbox": [1, 1, 11, 6], "score": 1, "text": "ABCDE"}
+        ]
+        self.assertEqual(ev.evaluate(self.data)["ocr_end_to_end"]["character_accuracy"], -0.5)
+
+    def test_no_reference_plates(self):
+        sample = self.data["samples"][0]
+        sample["ground_truth"] = []
+        self.data["samples"] = [sample]
+        result = ev.evaluate(self.data)
+        self.assertEqual(result["detection"]["plate"]["fp"], 2)
+        self.assertIsNone(result["detection"]["plate"]["recall"])
+        self.assertIsNone(result["ocr_end_to_end"]["character_accuracy"])
+        self.assertIsNone(result["ocr_end_to_end"]["exact_plate_accuracy"])
+
+    def test_normalization_and_edit_distance(self):
+        self.assertEqual(ev.normalize(" ١۲ي ك "), "12ی ک")
+        self.assertEqual(ev.distance("ABC", "AXCD"), 2)
+
+    def test_invalid_inputs_fail_closed(self):
+        for mutate in (
+            lambda d: d["samples"].append(copy.deepcopy(d["samples"][0])),
+            lambda d: d["samples"][0].pop("predictions"),
+            lambda d: d["samples"][0].update(latency_ms=float("nan")),
+            lambda d: d["samples"][0]["ground_truth"][0].update(bbox=[0, 0, 0, 1]),
+            lambda d: d["samples"][0]["ground_truth"][1].update(text=" "),
+            lambda d: d["samples"][0]["predictions"][0].update(score=True),
+        ):
+            data = copy.deepcopy(self.data)
+            mutate(data)
+            with self.assertRaises(ValueError):
+                ev.evaluate(data)
+        for threshold in (0, -0.1, 1.1, float("nan")):
+            with self.assertRaises(ValueError):
+                ev.evaluate(self.data, iou_threshold=threshold)
+
+    def test_cli_is_deterministic_and_reports_input_hash(self):
+        command = [sys.executable, str(SCRIPT), str(FIXTURE)]
+        first = subprocess.check_output(command)
+        self.assertEqual(first, subprocess.check_output(command))
+        self.assertEqual(len(json.loads(first)["input_sha256"]), 64)
+        failed = subprocess.run(command + ["--iou", "0"], capture_output=True)
+        self.assertEqual(failed.returncode, 2)
+        self.assertEqual(failed.stdout, b"")
+        self.assertIn(b"iou_threshold", failed.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

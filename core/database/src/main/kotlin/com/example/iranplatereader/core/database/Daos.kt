@@ -1,0 +1,102 @@
+package com.example.iranplatereader.core.database
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Upsert
+
+@Dao
+interface ProjectDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(project: ProjectEntity)
+
+    @Upsert
+    suspend fun upsert(project: ProjectEntity)
+
+    @Query("SELECT * FROM projects WHERE id = :id")
+    suspend fun findById(id: String): ProjectEntity?
+
+    @Query("SELECT * FROM projects ORDER BY created_at_seconds DESC, created_at_nanos DESC")
+    suspend fun getAll(): List<ProjectEntity>
+
+    @Query("DELETE FROM projects WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+}
+
+@Dao
+interface VehicleTrackDao {
+    @Upsert
+    suspend fun upsert(track: VehicleTrackEntity)
+
+    @Query("SELECT * FROM vehicle_tracks WHERE id = :id")
+    suspend fun findById(id: String): VehicleTrackEntity?
+
+    @Query(
+        """
+        SELECT * FROM vehicle_tracks
+        WHERE project_id = :projectId
+        ORDER BY first_seen_ticks ASC, id ASC
+        """,
+    )
+    suspend fun getByProject(projectId: String): List<VehicleTrackEntity>
+
+    @Query("DELETE FROM vehicle_tracks WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+}
+
+@Dao
+interface PlateObservationDao {
+    @Upsert
+    suspend fun upsert(observation: PlateObservationEntity)
+
+    @Query("SELECT * FROM plate_observations WHERE id = :id")
+    suspend fun findById(id: String): PlateObservationEntity?
+
+    @Query(
+        """
+        SELECT * FROM plate_observations
+        WHERE track_id = :trackId
+        ORDER BY timestamp_ticks ASC, id ASC
+        """,
+    )
+    suspend fun getByTrackInTimestampOrder(trackId: String): List<PlateObservationEntity>
+
+    @Query("DELETE FROM plate_observations WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+}
+
+@Dao
+interface VehicleResultDao {
+    @Upsert
+    suspend fun upsert(result: VehicleResultEntity)
+
+    @Query("SELECT * FROM vehicle_results WHERE id = :id")
+    suspend fun findById(id: String): VehicleResultEntity?
+
+    @Query("SELECT * FROM vehicle_results WHERE track_id = :trackId")
+    suspend fun getByTrack(trackId: String): List<VehicleResultEntity>
+
+    @Query("DELETE FROM vehicle_results WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+}
+
+@Dao
+interface ExportJobDao {
+    @Upsert
+    suspend fun upsert(job: ExportJobEntity)
+
+    @Query("SELECT * FROM export_jobs WHERE id = :id")
+    suspend fun findById(id: String): ExportJobEntity?
+
+    @Query(
+        """
+        SELECT * FROM export_jobs
+        WHERE project_id = :projectId
+        ORDER BY created_at_seconds DESC, created_at_nanos DESC
+        """,
+    )
+    suspend fun getByProject(projectId: String): List<ExportJobEntity>
+
+    @Query("DELETE FROM export_jobs WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+}

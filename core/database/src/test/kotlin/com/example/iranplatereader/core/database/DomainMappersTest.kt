@@ -1,0 +1,137 @@
+package com.example.iranplatereader.core.database
+
+import com.example.iranplatereader.core.model.ExportFormat
+import com.example.iranplatereader.core.model.ExportJob
+import com.example.iranplatereader.core.model.ExportJobId
+import com.example.iranplatereader.core.model.ExportJobStatus
+import com.example.iranplatereader.core.model.ObservationId
+import com.example.iranplatereader.core.model.PlateObservation
+import com.example.iranplatereader.core.model.Project
+import com.example.iranplatereader.core.model.ProjectId
+import com.example.iranplatereader.core.model.ProjectSource
+import com.example.iranplatereader.core.model.RecognitionStatus
+import com.example.iranplatereader.core.model.SourceKind
+import com.example.iranplatereader.core.model.SourceMetadata
+import com.example.iranplatereader.core.model.SourceTimebase
+import com.example.iranplatereader.core.model.SourceTimestamp
+import com.example.iranplatereader.core.model.TrackId
+import com.example.iranplatereader.core.model.VehicleResult
+import com.example.iranplatereader.core.model.VehicleResultId
+import com.example.iranplatereader.core.model.VehicleTrack
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import java.time.Instant
+import java.util.UUID
+
+class DomainMappersTest {
+    @Test
+    fun `project mapping preserves source timebase metadata and subsecond instants`() {
+        val source = Project(
+            id = ProjectId.newId(),
+            name = "Review",
+            createdAt = Instant.parse("2026-03-01T10:20:30.123456789Z"),
+            source = ProjectSource(
+                kind = SourceKind.VIDEO_FILE,
+                locator = "content://provider/video",
+                timebase = SourceTimebase(1001, 30_000),
+                metadata = SourceMetadata(
+                    fields = mapOf("rotation" to "90", "codec\nname" to "h264:main"),
+                    wallClockStart = Instant.parse("2026-03-01T10:00:00.000000321Z"),
+                ),
+            ),
+        )
+
+        assertEquals(source, source.toEntity().toDomain())
+    }
+
+    @Test
+    fun `entity string forms do not disclose source locators or OCR text`() {
+        val locator = "content://private/video"
+        val rawText = "PRIVATE-PLATE-123"
+        val project = Project(
+            id = ProjectId.newId(),
+            name = "Review",
+            createdAt = Instant.EPOCH,
+            source = ProjectSource(
+                SourceKind.VIDEO_FILE,
+                locator,
+                SourceTimebase(1, 1_000),
+            ),
+        )
+        val observation = PlateObservation(
+            id = ObservationId.newId(),
+            trackId = TrackId.newId(),
+            timestamp = SourceTimestamp(1, SourceTimebase(1, 1_000)),
+            rawOcrText = rawText,
+            normalizedOcrText = rawText,
+            confidence = 0.5,
+            status = RecognitionStatus.NEEDS_REVIEW,
+        )
+        val result = VehicleResult(
+            id = VehicleResultId.newId(),
+            trackId = observation.trackId,
+            selectedObservationId = observation.id,
+            originalOcrText = rawText,
+            normalizedOcrText = rawText,
+            plateText = rawText,
+            confidence = 0.5,
+            status = RecognitionStatus.NEEDS_REVIEW,
+        )
+
+        assertFalse(project.toEntity().toString().contains(locator))
+        assertFalse(observation.toEntity().toString().contains(rawText))
+        assertFalse(result.toEntity().toString().contains(rawText))
+    }
+
+    @Test
+    fun `observation mapping retains exact ticks raw OCR review status and confidence`() {
+        val observation = PlateObservation(
+            id = ObservationId.newId(),
+            trackId = TrackId.newId(),
+            timestamp = SourceTimestamp(Long.MAX_VALUE - 3, SourceTimebase(1001, 90_000)),
+            rawOcrText = "  AB-۱۲  ",
+            normalizedOcrText = "AB12",
+            confidence = 0.9375,
+            status = RecognitionStatus.NEEDS_REVIEW,
+        )
+
+        assertEquals(observation, observation.toEntity().toDomain())
+    }
+
+    @Test
+    fun `track result and export mappings preserve links and review values`() {
+        val projectId = ProjectId.newId()
+        val track = VehicleTrack(
+            id = TrackId.newId(),
+            projectId = projectId,
+            firstSeen = SourceTimestamp(4, SourceTimebase(1, 90_000)),
+            lastSeen = SourceTimestamp(9, SourceTimebase(1, 90_000)),
+            observationCount = 3,
+        )
+        val observationId = ObservationId.from(UUID.randomUUID())
+        val result = VehicleResult(
+            id = VehicleResultId.newId(),
+            trackId = track.id,
+            selectedObservationId = observationId,
+            originalOcrText = "raw",
+            normalizedOcrText = "normalized",
+            plateText = "AB12",
+            confidence = 0.8,
+            status = RecognitionStatus.HUMAN_CONFIRMED,
+            reviewedAt = Instant.parse("2026-03-01T10:20:30.123456789Z"),
+        )
+        val job = ExportJob(
+            id = ExportJobId.newId(),
+            projectId = projectId,
+            format = ExportFormat.XLSX,
+            status = ExportJobStatus.RUNNING,
+            createdAt = Instant.parse("2026-03-01T10:20:30.123456789Z"),
+            destinationUri = "content://provider/export",
+        )
+
+        assertEquals(track, track.toEntity().toDomain())
+        assertEquals(result, result.toEntity().toDomain())
+        assertEquals(job, job.toEntity().toDomain())
+    }
+}

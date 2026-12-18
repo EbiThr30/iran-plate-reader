@@ -1,0 +1,46 @@
+package com.example.iranplatereader.core.database
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+@Database(
+    entities = [
+        ProjectEntity::class,
+        VehicleTrackEntity::class,
+        PlateObservationEntity::class,
+        VehicleResultEntity::class,
+        ExportJobEntity::class,
+    ],
+    version = 2,
+    exportSchema = true,
+)
+abstract class PlateReaderDatabase : RoomDatabase() {
+    abstract fun projectDao(): ProjectDao
+    abstract fun vehicleTrackDao(): VehicleTrackDao
+    abstract fun plateObservationDao(): PlateObservationDao
+    abstract fun vehicleResultDao(): VehicleResultDao
+    abstract fun exportJobDao(): ExportJobDao
+
+    companion object {
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    ALTER TABLE projects
+                    ADD COLUMN source_metadata_fields TEXT NOT NULL DEFAULT ''
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "ALTER TABLE projects ADD COLUMN source_wall_clock_seconds INTEGER",
+                )
+                db.execSQL(
+                    "ALTER TABLE projects ADD COLUMN source_wall_clock_nanos INTEGER",
+                )
+            }
+        }
+
+        fun migrations(): Array<Migration> = arrayOf(MIGRATION_1_2)
+    }
+}
