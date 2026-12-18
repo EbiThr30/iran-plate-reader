@@ -162,6 +162,10 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     }
                 }
                 withContext(Dispatchers.IO) { resumeStore.clear() }
+                releasePersistableReadPermission(selectedUri)
+                selectedUri = null
+                selectedFingerprint = null
+                durableResume = false
                 mutableState.value = if (summary.frameCount == 0L && checkpoint == null) {
                     mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, error = "هیچ فریمی در ویدئو یافت نشد.")
                 } else {
@@ -246,6 +250,10 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun reportDecodeError(message: String) {
         resumeStore.clear()
+        releasePersistableReadPermission(selectedUri)
+        selectedUri = null
+        selectedFingerprint = null
+        durableResume = false
         mutableState.value = mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, error = message)
     }
 

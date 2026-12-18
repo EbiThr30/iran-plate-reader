@@ -104,12 +104,24 @@ class TabularExporterTest {
             TabularExportRequest(
                 TabularExportFormat.CSV,
                 csvDestination,
-                listOf(record().copy(sourceVideoName = "=HYPERLINK(\"evil\")")),
+                listOf(
+                    record().copy(sourceVideoName = "=HYPERLINK(\"evil\")"),
+                    record().copy(sourceVideoName = "+SUM(1,1)"),
+                    record().copy(sourceVideoName = "-2+3"),
+                    record().copy(sourceVideoName = "@SUM(1,1)"),
+                    record().copy(sourceVideoName = "\t=SUM(1,1)"),
+                    record().copy(sourceVideoName = "\r=SUM(1,1)"),
+                ),
             ),
         )
         assertTrue(csvResult is DomainResult.Success)
         val csv = String(csvDestination.bytes.toByteArray(), 3, csvDestination.bytes.size() - 3, StandardCharsets.UTF_8)
         assertTrue(csv.contains("\"'=HYPERLINK(\"\"evil\"\")\""))
+        assertTrue(csv.contains("'+SUM(1,1)"))
+        assertTrue(csv.contains("'-2+3"))
+        assertTrue(csv.contains("'@SUM(1,1)"))
+        assertTrue(csv.contains("'\t=SUM(1,1)"))
+        assertTrue(csv.contains("\"'\r=SUM(1,1)\""))
 
         val xlsxDestination = MemoryDestination()
         val xlsxResult = XlsxTabularExporter().export(

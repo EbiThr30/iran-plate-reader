@@ -206,7 +206,9 @@ private fun ExportRecord.values(
 )
 
 private fun csvField(value: String): String {
-    val safeValue = if (value.firstOrNull()?.let { it in "=+-@" } == true) "'$value" else value
+    val prefixIndex = value.indexOfFirst { it > ' ' }
+    val formulaRisk = prefixIndex >= 0 && value[prefixIndex] in "=+-@"
+    val safeValue = if (formulaRisk) "'$value" else value
     return if (safeValue.any { it == ',' || it == '"' || it == '\r' || it == '\n' }) {
         "\"${safeValue.replace("\"", "\"\"")}\""
     } else {
