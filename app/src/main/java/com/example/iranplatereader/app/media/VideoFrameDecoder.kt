@@ -89,12 +89,12 @@ class VideoFrameDecoder(private val context: Context) {
                         } else if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                             progressed = true
                         }
-                        progressGuard.check(SystemClock.elapsedRealtime(), progressed)
                         outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                     } finally {
                         decoder.releaseOutputBuffer(outputIndex, false)
                     }
                 }
+                progressGuard.check(SystemClock.elapsedRealtime(), progressed)
             }
             resumeTracker.finish()
             return DecodeSummary(frameCount, lastCheckpoint)

@@ -205,12 +205,14 @@ private fun ExportRecord.values(
     sourceVideoName,
 )
 
-private fun csvField(value: String): String =
-    if (value.any { it == ',' || it == '"' || it == '\r' || it == '\n' }) {
-        "\"${value.replace("\"", "\"\"")}\""
+private fun csvField(value: String): String {
+    val safeValue = if (value.firstOrNull()?.let { it in "=+-@" } == true) "'$value" else value
+    return if (safeValue.any { it == ',' || it == '"' || it == '\r' || it == '\n' }) {
+        "\"${safeValue.replace("\"", "\"\"")}\""
     } else {
-        value
+        safeValue
     }
+}
 
 private fun ZipOutputStream.writeTextEntry(name: String, text: String) {
     putNextEntry(ZipEntry(name))
@@ -262,7 +264,8 @@ private fun xmlText(value: String): String {
             codePoint == '&'.code -> result.append("&amp;")
             codePoint == '<'.code -> result.append("&lt;")
             codePoint == '>'.code -> result.append("&gt;")
-            codePoint in 0x9..0xD || codePoint in 0x20..0xD7FF ||
+            codePoint == 0x9 || codePoint == 0xA || codePoint == 0xD ||
+                codePoint in 0x20..0xD7FF ||
                 codePoint in 0xE000..0xFFFD || codePoint in 0x10000..0x10FFFF ->
                 result.appendCodePoint(codePoint)
         }

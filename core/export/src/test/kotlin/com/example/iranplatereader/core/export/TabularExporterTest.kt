@@ -98,6 +98,34 @@ class TabularExporterTest {
     }
 
     @Test
+    fun `CSV neutralizes spreadsheet formulas and XLSX strips invalid XML controls`() {
+        val csvDestination = MemoryDestination()
+        val csvResult = CsvTabularExporter().export(
+            TabularExportRequest(
+                TabularExportFormat.CSV,
+                csvDestination,
+                listOf(record().copy(sourceVideoName = "=HYPERLINK(\"evil\")")),
+            ),
+        )
+        assertTrue(csvResult is DomainResult.Success)
+        val csv = String(csvDestination.bytes.toByteArray(), 3, csvDestination.bytes.size() - 3, StandardCharsets.UTF_8)
+        assertTrue(csv.contains("\"'=HYPERLINK(\"\"evil\"\")\""))
+
+        val xlsxDestination = MemoryDestination()
+        val xlsxResult = XlsxTabularExporter().export(
+            TabularExportRequest(
+                TabularExportFormat.XLSX,
+                xlsxDestination,
+                listOf(record().copy(sourceVideoName = "bad\u000bname")),
+            ),
+        )
+        assertTrue(xlsxResult is DomainResult.Success)
+        val sheet = unzip(xlsxDestination.bytes.toByteArray()).getValue("xl/worksheets/sheet1.xml")
+        assertTrue(sheet.contains("badname"))
+        assertFalse(sheet.contains("\u000b"))
+    }
+
+    @Test
     fun `selected evidence is copied once and failed images are reported without failing the table`() {
         val vehicle = EvidenceImageId(UUID.randomUUID())
         val plate = EvidenceImageId(UUID.randomUUID())

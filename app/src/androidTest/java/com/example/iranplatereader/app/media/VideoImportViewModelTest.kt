@@ -65,70 +65,71 @@ class VideoImportViewModelTest {
             assertTrue("Could not remove temporary test video", file.delete())
         }
 
-        @Test
-        fun changedSourceIsRejectedBeforeDecoding() = withSyntheticVideo { context, uri ->
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val model = VideoImportViewModel(context.applicationContext as Application)
-            instrumentation.runOnMainSync { model.select(uri) }
-            assertNotNull(awaitState(model) { !it.reading }.metadata)
-            RandomAccessFile(requireNotNull(uri.path), "rw").use { file ->
-                file.seek(file.length() - 1)
-                val original = file.read()
-                file.seek(file.length() - 1)
-                file.write(original xor 1)
-            }
-            instrumentation.runOnMainSync { model.startOrResume() }
-            val result = awaitState(model) { it.decodeStatus == DecodeStatus.ERROR }
-            assertEquals(0L, result.decodedFrames)
-            assertNotNull(result.error)
-        }
+    }
 
-        @Test
-        fun refusesToRestoreWithoutPersistedReadPermission() {
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val context = instrumentation.targetContext
-            val store = DecodeResumeStore(context)
-            assertTrue(store.save(SavedDecode(Uri.parse("content://missing/video"), "a".repeat(64), DecodeCheckpoint(3, 42))))
-            try {
-                val model = VideoImportViewModel(context.applicationContext as Application)
-                val result = awaitState(model) { !it.reading }
-                assertNull(result.checkpoint)
-                assertNotNull(result.error)
-                assertNull(store.load())
-            } finally {
-                store.clear()
-            }
+    @Test
+    fun changedSourceIsRejectedBeforeDecoding() = withSyntheticVideo { context, uri ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val model = VideoImportViewModel(context.applicationContext as Application)
+        instrumentation.runOnMainSync { model.select(uri) }
+        assertNotNull(awaitState(model) { !it.reading }.metadata)
+        RandomAccessFile(requireNotNull(uri.path), "rw").use { file ->
+            file.seek(file.length() - 1)
+            val original = file.read()
+            file.seek(file.length() - 1)
+            file.write(original xor 1)
         }
+        instrumentation.runOnMainSync { model.startOrResume() }
+        val result = awaitState(model) { it.decodeStatus == DecodeStatus.ERROR }
+        assertEquals(0L, result.decodedFrames)
+        assertNotNull(result.error)
+    }
 
-        @Test
-        fun cancelDuringImmediatePauseDiscardsProgress() = withSyntheticVideo { context, uri ->
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
+    @Test
+    fun refusesToRestoreWithoutPersistedReadPermission() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val store = DecodeResumeStore(context)
+        assertTrue(store.save(SavedDecode(Uri.parse("content://missing/video"), "a".repeat(64), DecodeCheckpoint(3, 42))))
+        try {
             val model = VideoImportViewModel(context.applicationContext as Application)
-            instrumentation.runOnMainSync { model.select(uri) }
-            assertNotNull(awaitState(model) { !it.reading }.metadata)
-            instrumentation.runOnMainSync {
-                model.startOrResume()
-                model.pause()
-                model.cancel()
-            }
-            val result = awaitState(model) { it.decodeStatus != DecodeStatus.STOPPING }
-            assertEquals(DecodeStatus.IDLE, result.decodeStatus)
+            val result = awaitState(model) { !it.reading }
             assertNull(result.checkpoint)
+            assertNotNull(result.error)
+            assertNull(store.load())
+        } finally {
+            store.clear()
         }
+    }
 
-        @Test
-        fun resumeStoreRoundTripsAndRejectsMalformedValues() {
-            val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val store = DecodeResumeStore(context)
-            val saved = SavedDecode(Uri.parse("content://example/video"), "b".repeat(64), DecodeCheckpoint(3, 42))
-            try {
-                assertTrue(store.save(saved))
-                assertEquals(saved, store.load())
-                context.getSharedPreferences("video_decode_resume", 0).edit().putString("index", "bad").commit()
-                assertNull(store.load())
-            } finally {
-                store.clear()
-            }
+    @Test
+    fun cancelDuringImmediatePauseDiscardsProgress() = withSyntheticVideo { context, uri ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val model = VideoImportViewModel(context.applicationContext as Application)
+        instrumentation.runOnMainSync { model.select(uri) }
+        assertNotNull(awaitState(model) { !it.reading }.metadata)
+        instrumentation.runOnMainSync {
+            model.startOrResume()
+            model.pause()
+            model.cancel()
+        }
+        val result = awaitState(model) { it.decodeStatus != DecodeStatus.STOPPING }
+        assertEquals(DecodeStatus.IDLE, result.decodeStatus)
+        assertNull(result.checkpoint)
+    }
+
+    @Test
+    fun resumeStoreRoundTripsAndRejectsMalformedValues() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = DecodeResumeStore(context)
+        val saved = SavedDecode(Uri.parse("content://example/video"), "b".repeat(64), DecodeCheckpoint(3, 42))
+        try {
+            assertTrue(store.save(saved))
+            assertEquals(saved, store.load())
+            context.getSharedPreferences("video_decode_resume", 0).edit().putString("index", "bad").commit()
+            assertNull(store.load())
+        } finally {
+            store.clear()
         }
     }
 

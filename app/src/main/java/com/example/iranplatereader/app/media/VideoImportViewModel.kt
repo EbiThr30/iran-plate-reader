@@ -57,9 +57,11 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             mutableState.value = mutableState.value.copy(error = "ابتدا رمزگشایی جاری را متوقف کنید.")
             return
         }
+        val previousUri = selectedUri
         requestId += 1
         val currentRequest = requestId
         readJob?.cancel()
+        if (previousUri != null && previousUri != uri) releasePersistableReadPermission(previousUri)
         selectedUri = null
         selectedFingerprint = null
         durableResume = false
@@ -80,14 +82,19 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             } catch (error: CancellationException) {
                 throw error
             } catch (_: IOException) {
+                releasePersistableReadPermission(uri)
                 reportReadError(currentRequest, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
             } catch (_: SecurityException) {
+                releasePersistableReadPermission(uri)
                 reportReadError(currentRequest, "اجازه دسترسی به ویدئو در دسترس نیست.")
             } catch (_: IllegalArgumentException) {
+                releasePersistableReadPermission(uri)
                 reportReadError(currentRequest, "اطلاعات ویدئو معتبر یا پشتیبانی‌شده نیست.")
             } catch (_: IllegalStateException) {
+                releasePersistableReadPermission(uri)
                 reportReadError(currentRequest, "خواندن ساختار ویدئو ممکن نیست.")
             } catch (_: RuntimeException) {
+                releasePersistableReadPermission(uri)
                 reportReadError(currentRequest, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
             }
         }
@@ -167,7 +174,13 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     else if (durableResume && last != null) resumeStore.save(SavedDecode(uri, fingerprint, last))
                     else true
                 }
-                if (discardOnStop) withContext(NonCancellable + Dispatchers.IO) { resumeStore.clear() }
+                if (discardOnStop) {
+                    withContext(NonCancellable + Dispatchers.IO) { resumeStore.clear() }
+                    releasePersistableReadPermission(selectedUri)
+                    selectedUri = null
+                    selectedFingerprint = null
+                    durableResume = false
+                }
                 mutableState.value = if (discardOnStop) {
                     mutableState.value.copy(
                         decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null,
@@ -216,6 +229,10 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             discardOnStop = true
         } else {
             resumeStore.clear()
+            releasePersistableReadPermission(selectedUri)
+            selectedUri = null
+            selectedFingerprint = null
+            durableResume = false
             mutableState.value = mutableState.value.copy(
                 decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null, error = null,
                 preview = null, previewError = null,
@@ -244,6 +261,16 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
         } catch (_: SecurityException) {
             false
+        }
+    }
+
+    private fun releasePersistableReadPermission(uri: Uri?) {
+        if (uri?.scheme != "content") return
+        val resolver = getApplication<Application>().contentResolver
+        try {
+            resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // The provider may already have revoked or expired the grant.
         }
     }
 
