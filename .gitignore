@@ -6,6 +6,8 @@ build/
 local.properties
 *.keystore
 *.jks
+__pycache__/
+*.py[cod]
 *.onnx
 *.tflite
 *.pt

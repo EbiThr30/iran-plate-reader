@@ -14,6 +14,13 @@ or datasets. Existing work from
 later phases is preserved, not accepted as complete. Model integration remains
 blocked until the evaluation and license gate is satisfied.
 
+The A–E foundation wave adds domain/common, Room/media, mock UI,
+evaluation/license-screening and export-contract foundations. It does not mark
+the corresponding product phases complete: there is no real evaluation sample,
+inference pipeline, persistent evidence/review flow or export writer.
+That wave is complete; the next wave has not been started, following the
+wave-specific instruction to stop here.
+
 The following P0–P12 table and diagram describe the previous plan and are
 retained for historical context; their phase numbering and sequencing do not
 govern the current execution plan.

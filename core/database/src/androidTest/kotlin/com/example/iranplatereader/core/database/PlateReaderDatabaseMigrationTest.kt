@@ -1,9 +1,8 @@
 package com.example.iranplatereader.core.database
 
-import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.room.testing.MigrationTestHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,8 +15,7 @@ class PlateReaderDatabaseMigrationTest {
     @get:Rule
     val helper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),
-        PlateReaderDatabase::class.java.canonicalName!!,
-        FrameworkSQLiteOpenHelperFactory(),
+        PlateReaderDatabase::class.java,
     )
 
     @Test

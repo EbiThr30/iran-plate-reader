@@ -1,14 +1,34 @@
 # Project status
 
 Phase 1 mock UI implementation is in place; Android UI execution and visual
-verification remain blocked by the absence of a device or emulator. See
-[TEST_REPORT.md](TEST_REPORT.md). Continue subsequent phases sequentially
-without an approval pause as requested, subject to technical and license gates.
-The earlier P0–P12 terminology below records historical work and does
-not override the current phase plan in [ROADMAP.md](ROADMAP.md).
+verification remain blocked by the absence of a device or emulator. The current
+A–E foundation wave is complete; the next wave has not been started, as
+requested. See [TEST_REPORT.md](TEST_REPORT.md). The earlier P0–P12 terminology
+below records historical work and does not override the current phase plan in
+[ROADMAP.md](ROADMAP.md).
+
+## Current foundation wave — Tracks A–E
+
+The requested A–E foundation wave is implemented and its available build,
+lint, JVM and Python checks pass. The next wave has not been started, as
+requested. Android UI and Room migration instrumentation tests compile but
+remain unexecuted because no device or emulator is available.
+
+- **A — Domain/common:** typed project, track, observation, result and export-job
+  models; source timestamps/metadata; result/error and dispatcher contracts;
+  redacting logging.
+- **B — Database/media:** Room v2 entities, DAOs, mappers, v1 schema fixture and
+  1→2 migration; incremental frame-stream and metadata-extractor interfaces.
+- **C — UI:** Persian RTL demo screens, theme preferences and mock data; not a
+  production processing UI.
+- **D — Evaluation/license:** offline metric harness and candidate license
+  screening. Synthetic fixtures only; real evaluation and candidate clearance
+  remain blocked.
+- **E — Export:** fixed CSV/XLSX column, BOM, timestamp and selected-evidence
+  contracts only; no export writer.
 
 - Project: Iranian Plate Reader (Android)
-- Version: 0.1.0 (P1 demo and P2/P3 foundations in progress)
+- Version: 0.1.0 (P1 demo, P2/P3 foundations, A–E contracts in progress)
 - Spec basis: v1.0 + v1.1 + v1.2 overrides
 - Current phase: **P1 implemented, device verification pending**; independent P2/P3 work preserved
 - Approved versions: Temurin JDK 17, Gradle 9.6.0, AGP 9.3.1, Kotlin 2.4.21, Compose BOM 2026.12.00, ONNX Runtime 1.32.0, compileSdk API 37 minor 1 / targetSdk 37, minSdk 29 draft
@@ -20,10 +40,12 @@ not override the current phase plan in [ROADMAP.md](ROADMAP.md).
 
 ## What this status means
 
-The project is at the **foundation stage**, not an MVP: P0 is the only completed
-phase; P1 has a demo UI awaiting device verification, and initial file metadata and dataset tools
-exist, but no real plate-processing workflow is implemented. Navigation,
-Android preference persistence and video metadata reading require device tests.
+The project is at the **foundation stage**, not an MVP: P0 is complete; P1 has
+a demo UI awaiting device verification, and initial file metadata, dataset
+tools, domain/database/media foundations and export contracts exist. No real
+plate-processing workflow is implemented. Navigation, Android preference
+persistence, video metadata reading and the Room migration test require device
+execution.
 A phase count is not a completion percentage:
 the later model, persistence, export, and real-device QA phases carry substantially
 more product work.
@@ -35,25 +57,30 @@ more product work.
   Android execution remains unverified.
 - `data-collection/` contains dataset validation/splitting tools and synthetic
   tests, not an authorized dataset.
-- `core/`, `feature/`, `model-assets/`, `benchmark/` and the model evaluation/
-  conversion tools are mostly empty placeholders. There are no model weights,
-  database, recognition pipeline or real export implementation.
+- `core/model`, `core/common`, `core/database`, `core/media` and `core/export`
+  now contain foundation code/contracts. `benchmark/` contains an offline
+  evaluator tested only with a synthetic fixture. `feature/` and most
+  recognition/conversion tools remain placeholders. No model weights, real
+  recognition pipeline, evidence persistence or export writer exists.
 - [TASKS.md](TASKS.md) lists the outstanding deliverables for every phase;
   [TEST_REPORT.md](TEST_REPORT.md) distinguishes executed checks from test code
   that has only been compiled.
 
 ## Remaining work and gates
 
-- **Next:** execute P1 instrumented tests when a device is available, then pursue
-  subsequent phases in the current roadmap order. For existing P2 foundations:
+- **Device verification:** execute P1 UI and Room migration instrumented tests
+  when a device is available. The current A–E wave is otherwise complete; do not
+  treat APK compilation as device-test acceptance.
+- For existing P2 foundations:
   execute P2 instrumented tests and real-device camera checks;
   complete verified source identity, durable resume and live-camera processing.
 - **P3:** complete a permissioned labeled set and audited split/condition
   statistics; tooling and synthetic tests alone do not satisfy acceptance.
 - **P4:** evaluate models, licensing and conversions on that set; the GO/NO-GO
   gate is mandatory before model integration.
-- **After P4 GO:** P5–P10 detection/tracking, plate OCR, temporal fusion, Room and
-  human review, then export. P4 NO-GO requires a documented fallback decision.
+- **After P4 GO:** P5–P10 detection/tracking, plate OCR, temporal fusion,
+  production Room/review integration, then export. Current Room and export
+  modules are foundations only. P4 NO-GO requires a documented fallback decision.
 - **Release work:** P11 optimization and QA on at least two real devices; P12
   release candidate and privacy/license/user/developer documentation.
 

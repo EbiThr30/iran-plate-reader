@@ -1,5 +1,35 @@
 # Test report
 
+## Foundation wave A–E verification
+
+Commands ran from the repository root in PowerShell with process-scoped
+`JAVA_HOME=C:\Users\EbiThr\tools\temurin-17\PFiles64\Eclipse Adoptium\jdk-17.0.21.10002-hotspot`
+and `ANDROID_HOME=C:\Users\EbiThr\tools\android-sdk`.
+
+- `.\gradlew.bat assembleDebug` — **passed**. Debug APK:
+  `app/build/outputs/apk/debug/app-debug.apk` (44,607,150 bytes).
+- `.\gradlew.bat lint` — **passed**, 0 errors; 14 app warnings and 7
+  `core:database` warnings. AGP legacy API/Kotlin plugin deprecations remain.
+- `.\gradlew.bat testDebugUnitTest` — **passed**.
+- `.\gradlew.bat assembleDebugAndroidTest` and
+  `.\gradlew.bat :core:database:assembleDebugAndroidTest` — **passed**; app UI
+  and Room migration test APKs compile.
+- `.\gradlew.bat :app:testDebugUnitTest :core:model:test :core:common:test :core:database:testDebugUnitTest :core:media:test :core:export:test --rerun-tasks`
+  — **passed: 44 JVM tests, 0 failures** (app 14, model 7, common 3, database
+  4, media 4, export 12).
+- `python -m unittest discover -s benchmark\tests -v` — **passed: 8 tests**.
+- `python benchmark\scripts\evaluate.py benchmark\fixtures\synthetic.json` —
+  **passed as a synthetic smoke test only** (2 invented samples). The resulting
+  metrics are not model accuracy or a real evaluation.
+- `adb devices -l` listed no devices. `.\gradlew.bat connectedDebugAndroidTest`
+  therefore **could not run** and failed with `No connected devices!`. UI
+  navigation/theme-persistence tests and the Room 1→2 migration test were
+  compiled but not executed.
+
+The current wave has no model inference, real permissioned evaluation data,
+export writer, or instrumented-device result. The debug APK is not a production
+or acceptance build.
+
 ## Phase 1 mock UI verification — 2026-12-19
 
 From the repository root with process-scoped

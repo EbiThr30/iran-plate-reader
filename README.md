@@ -13,7 +13,18 @@ RTSP/multi-camera and PC support are deferred; details of vehicle-list and serve
 integrations remain undecided.
 
 ## Status
-Phase P0 is complete; P1 is in progress with a Persian RTL demo and theme settings. P2 has initial file decoding controls, sampled preview, and an opt-in live camera preview; these remain untested on Android. P3 has dataset validation/splitting tooling. Live recognition and export are not implemented. Recent scope changes and unresolved details are in [docs/SPEC_v1.2.md](docs/SPEC_v1.2.md). Target devices remain undecided; `applicationId` is the temporary `com.example.iranplatereader` and must change before P12. See [PROJECT_STATUS.md](PROJECT_STATUS.md), [ROADMAP.md](ROADMAP.md), [TASKS.md](TASKS.md), [TEST_REPORT.md](TEST_REPORT.md).
+The Persian RTL mock UI and theme preferences are implemented; Android UI execution
+still needs a device or emulator. Initial video/camera foundations and the P3
+dataset tools exist, but real recognition and export are not implemented. The
+current foundation wave adds domain/common contracts, Room schema and DAOs,
+incremental media interfaces, an offline evaluation harness, and a design-only
+export contract. None of these foundations is a complete processing pipeline.
+Model evaluation remains blocked on a permissioned real sample and license
+clearance. Recent scope changes and unresolved details are in
+[docs/SPEC_v1.2.md](docs/SPEC_v1.2.md). Target devices remain undecided;
+`applicationId` is the temporary `com.example.iranplatereader` and must change
+before P12. See [PROJECT_STATUS.md](PROJECT_STATUS.md), [ROADMAP.md](ROADMAP.md),
+[TASKS.md](TASKS.md), [TEST_REPORT.md](TEST_REPORT.md).
 
 ## Build
 Prerequisites: JDK 17 and Android SDK packages `platforms/android-37.1` and
@@ -26,9 +37,11 @@ $env:ANDROID_HOME = 'C:\Path\To\Android\Sdk'
 .\gradlew.bat :app:assembleDebug
 ```
 
-The configured Gradle modules are `:app` and the initially empty `:core:model`;
-other planned module directories are placeholders. The Android SDK location is
-machine-specific; do not commit `local.properties`.
+Configured Gradle modules are `:app`, `:core:model`, `:core:common`,
+`:core:database`, `:core:media`, and `:core:export`. The database, media and
+export modules provide foundations/contracts only; inference, tracking,
+review workflows and production export are not implemented. The Android SDK
+location is machine-specific; do not commit `local.properties`.
 No separate Kotlin CLI setup is needed: the Gradle wrapper resolves the pinned Kotlin Gradle and Compose compiler plugins. The optional GitHub Action `fwilhe2/setup-kotlin` installs standalone `kotlinc`, which this Gradle Android build does not use.
 For the agent onboarding order, phase gates, full verification command, and engineering guardrails, see [docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md).
 

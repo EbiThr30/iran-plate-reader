@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Foundation wave A–E
+- Added typed domain IDs/entities, exact source-time/timebase and metadata
+  contracts, typed operation results, dispatcher abstractions and redacting
+  logging in `core:model` and `core:common`.
+- Added Room v2 entities/DAOs/mappers and the 1→2 project-metadata migration;
+  checked in v1/v2 schema snapshots and a migration test. The test compiles but
+  cannot run without an Android device/emulator.
+- Added incremental media stream/metadata interfaces that preserve source PTS
+  and reject out-of-order frames without buffering the full video.
+- Added an offline prediction-metrics harness and candidate license screening.
+  Its tests and fixture are synthetic; no model performance or license clearance
+  is claimed.
+- Added a design-only CSV/XLSX and selected-evidence contract, including exact
+  columns, UTF-8 BOM bytes and ISO-8601 timestamp formatting. No writer is
+  implemented.
+- Updated the data schema, architecture, status, test and handoff documentation
+  to distinguish these foundations from completed product phases.
+
 ### Current phase 0 skeleton
 - Configured an initially empty `:core:model` Kotlin/JVM module and connected it
   to the existing app. Documented the current phase and approval gates.

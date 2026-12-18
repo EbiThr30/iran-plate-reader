@@ -20,12 +20,15 @@ documents whenever implementation changes make them stale.
 ## Current starting point
 
 - P0 (repository structure, documentation, and build skeleton) is complete.
-- P1 (Persian RTL UI with demo data) is in progress. Independent initial P2 file
-  metadata and P3 dataset tooling have started; neither phase is complete.
+- P1 (Persian RTL UI with demo data) is implemented but awaits device tests.
+  Initial P2 media and P3 dataset foundations exist; neither phase is complete.
 - The Android app has a demo UI, theme preferences, video metadata reader,
   initial frame-counting/preview controls and opt-in camera preview that have
-  not run on Android. It is not a
-  usable plate reader; no detection, OCR, project persistence or export exists.
+  not run on Android. Foundation modules now provide domain/common contracts,
+  Room schema/DAOs/migration, incremental media interfaces, an offline
+  synthetic-tested evaluation harness and export contracts. There is still no
+  usable plate reader: detection, OCR, production persistence/review and export
+  writers are not implemented.
 - `minSdk = 29` and `applicationId = com.example.iranplatereader` are provisional.
   Target devices, final privacy/encryption decision, and model quality/performance
   targets are unresolved. See [PROJECT_STATUS.md](../PROJECT_STATUS.md) and the ADRs.
@@ -42,13 +45,19 @@ From the repository root in PowerShell:
 ```powershell
 $env:JAVA_HOME = 'C:\Path\To\jdk-17'
 $env:ANDROID_HOME = 'C:\Path\To\Android\Sdk'
-.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
+.\gradlew.bat assembleDebug
+.\gradlew.bat lint
+.\gradlew.bat testDebugUnitTest
+.\gradlew.bat assembleDebugAndroidTest
+.\gradlew.bat :core:database:assembleDebugAndroidTest
+.\gradlew.bat :core:model:test :core:common:test :core:media:test :core:export:test
 ```
 
 The Gradle wrapper pins Gradle 9.6.0; the version catalog pins Android Gradle
 Plugin 9.3.1 and Kotlin 2.4.21. Do not upgrade pinned versions as incidental
-cleanup. The JVM tests cover checkpoint logic, metadata validation, theme logic and a fake theme
-storage implementation. To execute navigation, actual metadata reading, decoder,
+cleanup. The JVM tests cover domain invariants, redaction, media timestamp order,
+export contracts, database mappers, checkpoint logic, metadata validation and
+theme logic. To execute navigation, actual metadata reading, decoder,
 import-control and Android theme-persistence tests, connect a device
 or start an emulator, then run `.\gradlew.bat :app:connectedDebugAndroidTest`.
 Building the Android-test APK does not execute those tests.

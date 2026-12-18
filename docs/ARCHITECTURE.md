@@ -1,11 +1,11 @@
 # Architecture
 
-Status: partial. The app contains the P1 demo and an initial P2 Android
-`MediaExtractor` metadata reader and initial `MediaCodec` streaming decoder under
-`app/.../media`; `core/media` is still a placeholder, not a configured Gradle
-module. A ViewModel connects it to initial frame-counting and pause/resume/cancel
-controls; this path has not been tested on Android. The
-remaining pipeline below is planned, not implemented.
+Status: partial. The app contains the P1 demo and initial P2 Android
+`MediaExtractor` metadata reader, `MediaCodec` streaming decoder and preview
+controls under `app/.../media`; these are not device-verified. Configured
+foundation modules now include `core:model`, `core:common`, `core:database`,
+`core:media` and `core:export`. Their domain, Room, incremental-frame and export
+contracts do not yet form a production processing pipeline.
 
 The decoder's in-memory checkpoint combines source PTS and decoded-frame index,
 so equal timestamps do not merge frames. Resume replays from the beginning and
@@ -40,13 +40,15 @@ video (SAF) -> decode (PTS, rotation, VFR) -> frame sampler -> vehicle detector 
 
 The [v1.2 scope changes](SPEC_v1.2.md) add a live phone-camera source and an
 officer-reviewed batch violation workflow. File and live sources must preserve
-their own timing semantics; the mapping from capture time to exported wall-clock
-time is not yet designed. The officer, not the model, decides violations.
-Manual ZIP export must link each text record to its corresponding vehicle image.
-The detailed source, batch and export interfaces remain to be designed in their
-respective phases; none are implemented yet.
+their own timing semantics; the current domain can represent source timebases
+and optional wall-clock anchors, but the live capture-to-export mapping still
+needs device verification. The officer, not the model, decides violations.
+Manual ZIP export must link each text record to its corresponding vehicle
+image. Initial CSV/XLSX and evidence-selection interfaces exist in `core/export`;
+batch workflow, ZIP output, serializers and image persistence remain unimplemented.
 
-Module map: `core/{common,model,database,media,vision,tracking,ocr,fusion,export,security}`, `feature/{project,processing,review,export}`, `app`.
-Only `app` and the currently empty Kotlin/JVM `core:model` skeleton are
-configured as Gradle modules. The app depends on `core:model`; the other
-directories and processing interfaces remain planned rather than implemented.
+Configured Gradle modules: `:app`, `:core:model`, `:core:common`,
+`:core:database`, `:core:media` and `:core:export`. Remaining planned modules
+include `core/{vision,tracking,ocr,fusion,security}` and
+`feature/{project,processing,review,export}`. The offline benchmark harness is
+separate under `benchmark/`; synthetic metrics do not establish model accuracy.

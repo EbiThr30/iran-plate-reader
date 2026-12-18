@@ -31,7 +31,7 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [ ] Permissioned labeled set and audited stats per condition
 
 ## P4 — Model evaluation + license audit + conversion feasibility  (GO/NO-GO gate)
-- [ ] 4.1 License audit (code, weights, datasets, fonts)
+- [ ] 4.1 License audit (candidate screening documented; full audit and clearance remain)
 - [ ] 4.2 Detector / OCR / end-to-end evaluation
 - [ ] 4.3 ONNX/TFLite conversion check (strings + logits, documented tolerance)
 - [ ] 4.4 GO/NO-GO recommendation (+ fallback plan if needed)
@@ -49,11 +49,11 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [ ] Fuse per-track observations, detect conflicts and select distinct best vehicle/plate evidence
 - [ ] Test repeated/contradictory observations and distinct vehicles with identical OCR
 ## P9 — Database (Room) + review UI
-- [ ] Approve and apply retention/encryption ADR; implement entities, migrations, deletion and recovery
+- [ ] Approve and apply retention/encryption ADR; initial entities, DAOs and 1→2 migration exist; production integration, deletion and recovery remain
 - [ ] Officer decisions and batch violation codes, evidence and edit audit trail
 - [ ] Run migration, repository, review and process-death tests
 ## P10 — Export / reports
-- [ ] Implement agreed CSV/XLSX and image exports with Persian escaping and source timestamps
+- [ ] Implement CSV/XLSX and image writers using the initial `core:export` contract, Persian escaping and source timestamps
 - [ ] Agree text syntax and filenames; implement and validate manual ZIP save/share with text and images
 - [ ] Test round trips, empty/ambiguous results, record-image association and partial failures
 ## P11 — Android optimization + QA on real devices
@@ -65,7 +65,9 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 
 Each checklist remains subject to its technical prerequisites and acceptance tests.
 
-P0 is complete; P1 implementation awaits device verification; independent P2/P3 foundations have started.
+The A–E foundation wave added core contracts and evaluation tooling without
+completing P2, P4, P9 or P10. P0 is complete; P1 implementation awaits device
+verification; P2/P3 foundations remain incomplete.
 The user requested continued development. Agreed changes are in
 [docs/SPEC_v1.2.md](docs/SPEC_v1.2.md); the batch export contract and other
 open questions are tracked in [docs/LEGACY_REFERENCE_REVIEW.md](docs/LEGACY_REFERENCE_REVIEW.md).
