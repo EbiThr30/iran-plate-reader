@@ -19,7 +19,7 @@ iran-plate-reader/
   benchmark/   scripts/   reports/
   tools/       export_onnx/   evaluate/   video_inspector/
   docs/
-    adr/  ARCHITECTURE.md  PROJECT_STRUCTURE.md  DATA_SCHEMA.md
+    adr/  ARCHITECTURE.md  DEVELOPMENT_GUIDE.md  PROJECT_STRUCTURE.md  DATA_SCHEMA.md
     MODEL_CARD.md  LICENSE_AUDIT.md  TEST_PLAN.md  SPEC_v1.1.md
   README.md ROADMAP.md TASKS.md CHANGELOG.md AGENT_HANDOFF.md
   PROJECT_STATUS.md TEST_REPORT.md NOTICE

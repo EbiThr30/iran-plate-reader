@@ -6,7 +6,7 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md) and [docs/SPEC_v1.1.md](d
 - [x] 0.1 Inspect repo and environment
 - [x] 0.2 Create folder tree and doc stubs (no dependencies)
 - [x] 0.3 Version proposal approved; AGP changed from 9.5.3 to 9.3.1 based on official Kotlin compatibility matrix
-- [ ] 0.4 Gradle Kotlin DSL, version catalog, Compose, navigation, lint, unit-test infra, pinned versions, CI, ADRs, empty app build/test/lint — **in progress**
+- [x] 0.4 Gradle Kotlin DSL, version catalog, Compose, navigation, lint, unit-test infra, pinned versions, CI, ADRs, empty app build/test/lint — debug build and lint pass; unit-test task passes with NO-SOURCE. Compile API is 37 minor 1; targetSdk remains 37.
 
 ## P1 — Persian RTL UI (mock data)
 - [ ] Compose + Vazirmatn (license in NOTICE)
@@ -42,3 +42,5 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md) and [docs/SPEC_v1.1.md](d
 ## P12 — Release candidate
 
 (Detailed checklists for P5–P12 are filled in when each phase starts.)
+
+P0 is complete. P1 has not started and awaits approval to proceed.
