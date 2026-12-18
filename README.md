@@ -3,6 +3,8 @@
 Persian RTL, on-device, offline-first Android app planned to extract Iranian license plates from user-selected video files or the phone's live camera. Planned output includes CSV (UTF-8 BOM) / XLSX and best images, plus a manually saved/shared batch ZIP of text and vehicle images. An officer reviews and decides violations.
 
 **Spec basis:** v1.0, [v1.1](docs/SPEC_v1.1.md) and the later [v1.2 scope overrides](docs/SPEC_v1.2.md).
+The current user-requested phase plan and approval gates supersede conflicting
+older phase numbering and sequencing; see [ROADMAP.md](ROADMAP.md).
 
 ## Out of scope
 The officer decides violations; automated violation decisions are not in scope.
@@ -24,7 +26,9 @@ $env:ANDROID_HOME = 'C:\Path\To\Android\Sdk'
 .\gradlew.bat :app:assembleDebug
 ```
 
-The Android SDK location is machine-specific; do not commit `local.properties`.
+The configured Gradle modules are `:app` and the initially empty `:core:model`;
+other planned module directories are placeholders. The Android SDK location is
+machine-specific; do not commit `local.properties`.
 No separate Kotlin CLI setup is needed: the Gradle wrapper resolves the pinned Kotlin Gradle and Compose compiler plugins. The optional GitHub Action `fwilhe2/setup-kotlin` installs standalone `kotlinc`, which this Gradle Android build does not use.
 For the agent onboarding order, phase gates, full verification command, and engineering guardrails, see [docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md).
 

@@ -77,7 +77,9 @@ embedding model aliases:
 The primary model default is `qwen3-coder-instruct:30b`. The script injects the
 current specifications, reference review, handoff and phase prompt; it avoids
 sending the entire repository into the model context. Verify prompt assembly
-without invoking a model with `.\tools\local-agent\test-run-phase.ps1`.
+without invoking a model with `.\tools\local-agent\test-run-phase.ps1`. Verify
+model definitions and temporary-file cleanup without creating models using
+`.\tools\local-agent\test-create-models.ps1`.
 
 ## Practical loop
 

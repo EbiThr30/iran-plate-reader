@@ -14,7 +14,7 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [ ] Screens: Dashboard, Video Import, Processing, Results, Vehicle Detail, Reports/Export, History, Settings (minimal model-info), About
 - [ ] Themes: System / Light / Dark / Scheduled (user-configurable times, no default hours)
 - [ ] Mock repositories marked as demo data
-- [ ] Tests: navigation, theme persistence
+- [ ] Tests: navigation, theme persistence and form state across theme changes — instrumented tests written, device execution pending
 - [ ] Demo source selection and officer review / batch-code workflow, clearly mock
 
 ## P2 — Video import + decoder (IN PROGRESS)
@@ -22,7 +22,7 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [ ] MediaExtractor/MediaCodec streaming decode, PTS preserved — initial decoder and UI wired; Android execution remains
 - [ ] Cancel, pause/resume checkpoints, unsupported-codec errors — initial in-memory controls added; device verification, source identity and durable checkpoints remain
 - [ ] Frame preview and progress — sampled preview and frame/PTS progress added; Android color, rotation, performance and long-video verification remain
-- [ ] Tests: metadata, PTS monotonicity, corrupt file, long video, rotation metadata, VFR
+- [ ] Tests: metadata, PTS monotonicity, corrupt file, 1-minute long video, rotation metadata, VFR — regression tests added and compiled; device execution remains
 - [ ] Live phone-camera capture — opt-in CameraX preview and frame timestamps added; live processing and permission/lifecycle/resource tests on devices remain
 
 ## P3 — Data collection & labeling (TOOLING IN PROGRESS)
@@ -37,17 +37,33 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [ ] 4.4 GO/NO-GO recommendation (+ fallback plan if needed)
 
 ## P5 — Vehicle detection + tracking
+- [ ] After P4 GO, add replaceable detector/tracker and independent tracks with source PTS
+- [ ] Measure ID switches and fragmentation; run multi-vehicle and occlusion tests
 ## P6 — Plate detector integration
+- [ ] Integrate only numerically validated plate detector; implement preprocessing, NMS and ROI/full-frame association with ambiguity review
+- [ ] Test coordinate mapping and golden images; benchmark CPU fallback on devices
 ## P7 — Persian OCR + plate-type parser
+- [ ] Integrate validated recognizer; preserve raw output and N-best readings
+- [ ] Implement separate passenger/motorcycle/other grammars and normalization without coercing invalid results; test and benchmark
 ## P8 — Temporal fusion + best frame
+- [ ] Fuse per-track observations, detect conflicts and select distinct best vehicle/plate evidence
+- [ ] Test repeated/contradictory observations and distinct vehicles with identical OCR
 ## P9 — Database (Room) + review UI
+- [ ] Approve and apply retention/encryption ADR; implement entities, migrations, deletion and recovery
 - [ ] Officer decisions and batch violation codes, evidence and edit audit trail
+- [ ] Run migration, repository, review and process-death tests
 ## P10 — Export / reports
+- [ ] Implement agreed CSV/XLSX and image exports with Persian escaping and source timestamps
 - [ ] Agree text syntax and filenames; implement and validate manual ZIP save/share with text and images
+- [ ] Test round trips, empty/ambiguous results, record-image association and partial failures
 ## P11 — Android optimization + QA on real devices
+- [ ] Measure speed, RAM, battery/thermal behavior, app size and crash rate on at least two real devices
+- [ ] Test offline use, low storage, backgrounding, process death, rotation and interrupted export
 ## P12 — Release candidate
+- [ ] Complete end-to-end acceptance, privacy/user/developer documentation, notices and model cards
+- [ ] Replace temporary applicationId; document signing, review package contents and release checklist
 
-(Detailed checklists for P5–P12 are filled in when each phase starts.)
+Each checklist remains subject to its technical prerequisites and acceptance tests.
 
 P0 is complete; P1 is in progress and independent P2/P3 foundations have started.
 The user requested continued development. Agreed changes are in

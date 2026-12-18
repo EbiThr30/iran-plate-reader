@@ -1,5 +1,7 @@
 package com.example.iranplatereader.app
 
+import android.view.View
+import android.widget.TimePicker
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsDisplayed
@@ -8,15 +10,40 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.UiController
+import androidx.test.espresso.ViewAction
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.test.espresso.matcher.ViewMatchers.withText
+import com.example.iranplatereader.app.theme.AndroidThemeSettingsStorage
+import com.example.iranplatereader.app.theme.ThemeMode
+import com.example.iranplatereader.app.theme.ThemeSettings
+import com.example.iranplatereader.app.theme.ThemeSettingsRepository
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.hamcrest.Matcher
 
 @RunWith(AndroidJUnit4::class)
 class DemoNavigationTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun resetTheme() {
+        check(AndroidThemeSettingsStorage(compose.activity).write(emptyMap()))
+        compose.activityRule.scenario.recreate()
+    }
+
+    @After
+    fun clearTheme() {
+        check(AndroidThemeSettingsStorage(compose.activity).write(emptyMap()))
+    }
 
     @Test
     fun navigationOpensDemoPages() {
@@ -27,6 +54,7 @@ class DemoNavigationTest {
             "VEHICLE" to "جزئیات خودرو نمونه",
             "REPORTS" to "گزارش و خروجی",
             "HISTORY" to "تاریخچه",
+            "MODELS" to "مدیریت مدل",
             "SETTINGS" to "تنظیمات",
             "ABOUT" to "درباره",
             "DASHBOARD" to "داشبورد",
@@ -35,6 +63,39 @@ class DemoNavigationTest {
             compose.onNodeWithTag("nav_$route").performScrollTo().performClick()
             compose.onNodeWithTag("page-title").assertTextEquals(title)
         }
+    }
+
+    @Test
+    fun scheduledThemeAndConfiguredTimesPersistAcrossRecreation() {
+        val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(compose.activity))
+        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        compose.onNodeWithTag("dark-start").performScrollTo().performClick()
+        setDialogTime(21, 15)
+        compose.waitUntil(5_000) { repository.load().darkStart == 21 * 60 + 15 }
+        compose.onNodeWithTag("light-start").performScrollTo().performClick()
+        setDialogTime(6, 30)
+        compose.waitUntil(5_000) { repository.load().lightStart == 6 * 60 + 30 }
+        compose.onNodeWithTag("theme_SCHEDULED").performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasText("✓ زمان‌بندی")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("theme_SCHEDULED").assertTextContains("✓ زمان‌بندی")
+        compose.onNodeWithTag("dark-start").performScrollTo().assertTextContains("21:15")
+        compose.onNodeWithTag("light-start").performScrollTo().assertTextContains("06:30")
+        check(repository.load() == ThemeSettings(ThemeMode.SCHEDULED, 21 * 60 + 15, 6 * 60 + 30))
+    }
+
+    private fun setDialogTime(hour: Int, minute: Int) {
+        onView(isAssignableFrom(TimePicker::class.java)).perform(object : ViewAction {
+            override fun getConstraints(): Matcher<View> = isAssignableFrom(TimePicker::class.java)
+            override fun getDescription(): String = "set schedule time"
+            override fun perform(uiController: UiController, view: View) {
+                (view as TimePicker).hour = hour
+                view.minute = minute
+            }
+        })
+        onView(withText(android.R.string.ok)).perform(click())
     }
 
     @Test
@@ -52,5 +113,18 @@ class DemoNavigationTest {
     fun cameraIsOptInOnImportPage() {
         compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
         compose.onNodeWithText("شروع دوربین موبایل").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun importFormSurvivesNavigationAndThemeChange() {
+        compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
+        compose.onNodeWithTag("project-name").performTextInput("نمونه")
+        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasText("✓ تیره")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
+        compose.onNodeWithTag("project-name").assertTextContains("نمونه")
     }
 }

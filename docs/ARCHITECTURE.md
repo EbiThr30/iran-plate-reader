@@ -47,3 +47,6 @@ The detailed source, batch and export interfaces remain to be designed in their
 respective phases; none are implemented yet.
 
 Module map: `core/{common,model,database,media,vision,tracking,ocr,fusion,export,security}`, `feature/{project,processing,review,export}`, `app`.
+Only `app` and the currently empty Kotlin/JVM `core:model` skeleton are
+configured as Gradle modules. The app depends on `core:model`; the other
+directories and processing interfaces remain planned rather than implemented.

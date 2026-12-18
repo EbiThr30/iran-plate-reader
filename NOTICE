@@ -2,7 +2,7 @@
 
 Audit code, model weights, datasets and fonts separately (see [docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md)).
 
-No model weights or datasets are bundled yet. The app build resolves AndroidX Compose, Activity Compose and Navigation Compose libraries from Google's Maven repository; JUnit is test-only. Review and include their applicable notices in release artifacts during P12.
+No model weights or datasets are bundled yet. The app build resolves AndroidX Compose, Activity, Navigation, Lifecycle and CameraX libraries from Google's Maven repository; JUnit is test-only. The CameraX 1.6.2 direct artifacts declare Apache License 2.0. Review their transitive dependencies and include applicable notices in release artifacts during P12.
 
 Vazirmatn Regular and Bold: Copyright 2015 The Vazirmatn Project Authors.
 Licensed under the SIL Open Font License 1.1. The complete copyright and license

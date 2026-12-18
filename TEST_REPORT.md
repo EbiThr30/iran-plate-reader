@@ -1,5 +1,59 @@
 # Test report
 
+## Current phase 0 skeleton verification — 2026-12-19
+
+The existing demo and initial media code were preserved. `:core:model` is an
+empty Kotlin/JVM module consumed by `:app`; it has no source or tests yet.
+Commands below ran in PowerShell from the repository root with process-scoped
+`JAVA_HOME=C:\Users\EbiThr\tools\temurin-17\PFiles64\Eclipse Adoptium\jdk-17.0.21.10002-hotspot`
+and `ANDROID_HOME=C:\Users\EbiThr\tools\android-sdk`.
+
+- `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :core:model:test :app:assembleDebugAndroidTest :app:lintDebug --no-daemon --offline`
+  failed because the newly configured Kotlin/JVM plugin marker was not cached.
+- The same command without `--offline` passed. The debug and Android-test APKs
+  built; all 14 app JVM tests passed; `:core:model:test` was `NO-SOURCE`. Lint
+  reported 0 errors and 13 warnings. Existing AGP deprecations and native
+  library stripping warnings remain.
+- `.\gradlew.bat :app:connectedDebugAndroidTest --no-daemon --offline` failed
+  because an Android test-platform dependency was not cached.
+- `.\gradlew.bat :app:connectedDebugAndroidTest --no-daemon` failed with
+  `No connected devices!`. No instrumented or UI tests ran; the SDK has no
+  emulator executable and `adb devices` listed no devices.
+- `git --no-pager diff --check` passed.
+
+Debug APK: `app/build/outputs/apk/debug/app-debug.apk`. Device execution, visual
+verification, real processing and model/license evaluation remain outstanding.
+The current user-requested phase plan requires approval before phase 1.
+
+## Project audit, file preview and camera foundation
+
+- `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug --no-daemon`
+  passed. Fourteen JVM tests passed, including three sampled-YUV preview tests;
+  Android test code compiled but was not run. The separate rotation-metadata
+  test had previously been nested inside another function and was not
+  discoverable; it is now a JUnit test method, pending Android execution.
+- A navigation/form-preservation test was added for switching theme and returning
+  to the import screen; it also requires Android execution.
+- A corrupt-file import regression test was added. The command
+  `.\gradlew.bat :app:assembleDebugAndroidTest :app:lintDebug --no-daemon`
+  passed after the addition. The test was compiled, not executed.
+- A one-minute, 600-frame synthetic H.264 fixture and streaming PTS/frame-count
+  test were added. The final instrumentation APK build compiles this test but
+  does not run it. The fixture contains generated imagery only and no audio.
+- Lint passed with twelve warnings: prior warnings plus three suggestions to
+  upgrade the newly added CameraX 1.6.2 artifacts. AGP deprecations and native
+  library stripping warnings remain. CI now compiles the test APK and includes
+  dataset/local-agent test jobs, but has not run on GitHub and does not execute
+  instrumentation tests. Its YAML and expected job commands were checked locally.
+- The camera permission flow, preview, timestamp semantics, rotation, lifecycle,
+  failure recovery and frame release, and actual video preview/decoder behavior
+  remain unverified on Android. No device was connected.
+- `python -m unittest discover -s .\data-collection\tests -v` passed eleven
+  synthetic tests. `.\tools\local-agent\test-run-phase.ps1` and
+  `.\tools\local-agent\test-create-models.ps1` passed with a fake local model
+  runner; no model was invoked or created. A 52,004-character UTF-8 stdin
+  round trip to a native process also passed.
+
 ## Initial P2 decoder controls
 
 - The combined Android build, JVM-test, Android-test-APK and lint command below

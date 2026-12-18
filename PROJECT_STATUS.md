@@ -1,5 +1,11 @@
 # Project status
 
+The current user-requested phase 0 skeleton has been built and checked as
+described in [TEST_REPORT.md](TEST_REPORT.md); Android device tests remain
+blocked by the absence of a device or emulator. Stop for user approval before
+phase 1. The earlier P0–P12 terminology below records historical work and does
+not override the current phase plan in [ROADMAP.md](ROADMAP.md).
+
 - Project: Iranian Plate Reader (Android)
 - Version: 0.1.0 (P1 demo and P2/P3 foundations in progress)
 - Spec basis: v1.0 + v1.1 + v1.2 overrides
@@ -21,10 +27,24 @@ A phase count is not a completion percentage:
 the later model, persistence, export, and real-device QA phases carry substantially
 more product work.
 
+## Implemented code and placeholders
+
+- `app/.../media` contains initial video import/decoding and camera-preview code;
+  `app/.../theme` and `MainActivity.kt` contain the demo theme and screens.
+  Android execution remains unverified.
+- `data-collection/` contains dataset validation/splitting tools and synthetic
+  tests, not an authorized dataset.
+- `core/`, `feature/`, `model-assets/`, `benchmark/` and the model evaluation/
+  conversion tools are mostly empty placeholders. There are no model weights,
+  database, recognition pipeline or real export implementation.
+- [TASKS.md](TASKS.md) lists the outstanding deliverables for every phase;
+  [TEST_REPORT.md](TEST_REPORT.md) distinguishes executed checks from test code
+  that has only been compiled.
+
 ## Remaining work and gates
 
 - **Next:** execute P1/P2 instrumented tests and real-device camera checks;
-  complete verified source identity, durable resume, and live-camera integration.
+  complete verified source identity, durable resume and live-camera processing.
 - **P3:** complete a permissioned labeled set and audited split/condition
   statistics; tooling and synthetic tests alone do not satisfy acceptance.
 - **P4:** evaluate models, licensing and conversions on that set; the GO/NO-GO

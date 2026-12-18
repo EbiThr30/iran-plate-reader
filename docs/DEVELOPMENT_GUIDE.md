@@ -59,9 +59,10 @@ Record exact commands, outcomes, warnings, and limitations in `TEST_REPORT.md`.
 
 - Check `git status` and inspect the target files before editing. Preserve existing
   staged, unstaged, and untracked work; do not reset, clean, or overwrite it.
-- Follow `TASKS.md` and acceptance criteria in `SPEC_v1.1.md` with v1.2 overrides.
-  The user requested continuous work; validate and report each phase, and do not
-  bypass technical gates or unresolved decisions.
+- Follow the current user-requested phase plan described in `ROADMAP.md`, with
+  explicit approval between phases. Older task and spec documents are historical
+  where they conflict with the current request; do not bypass technical gates or
+  unresolved decisions.
 - Keep modules replaceable behind interfaces. UI calls use cases; do not put
   inference or processing logic in Activities or Composables.
 - Preserve raw model output and source-video PTS. Keep ambiguous or low-confidence

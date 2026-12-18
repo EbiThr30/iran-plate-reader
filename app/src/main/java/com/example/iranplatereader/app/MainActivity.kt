@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -88,6 +89,7 @@ private enum class Screen(val title: String) {
     VEHICLE("جزئیات خودرو"),
     REPORTS("گزارش و خروجی"),
     HISTORY("تاریخچه"),
+    MODELS("مدیریت مدل"),
     SETTINGS("تنظیمات"),
     ABOUT("درباره"),
 }
@@ -159,7 +161,11 @@ private fun DemoNavigation(
     val current by navController.currentBackStackEntryAsState()
     val navigate: (Screen) -> Unit = { screen ->
         navController.navigate(screen.name) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
             launchSingleTop = true
+            restoreState = true
         }
     }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -189,6 +195,7 @@ private fun DemoNavigation(
             composable(Screen.VEHICLE.name) { VehicleScreen() }
             composable(Screen.REPORTS.name) { ReportsScreen() }
             composable(Screen.HISTORY.name) { HistoryScreen(navigate) }
+            composable(Screen.MODELS.name) { ModelManagerScreen() }
             composable(Screen.SETTINGS.name) { SettingsScreen(settings, saving, saveSettings) }
             composable(Screen.ABOUT.name) { AboutScreen() }
         }
@@ -225,7 +232,7 @@ private fun ImportScreen(videoImport: VideoImportViewModel, navigate: (Screen) -
         value = projectName,
         onValueChange = { projectName = it },
         label = { Text("نام پروژه نمونه") },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("project-name"),
     )
     DemoCard("فایل ویدئو", "فایل را انتخاب کنید؛ می‌توانید رمزگشایی فریم‌ها را بدون تشخیص پلاک بررسی کنید.")
     val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
@@ -286,11 +293,11 @@ private fun ResultsScreen(navigate: (Screen) -> Unit) = Page("نتایج نمو�
     var selectedFirst by rememberSaveable { mutableStateOf(false) }
     var selectedSecond by rememberSaveable { mutableStateOf(false) }
     var outcome by rememberSaveable { mutableStateOf("") }
-    DemoCard("خودرو نمونه ۱", "پلاک، تصویر و میزان اطمینان واقعی وجود ندارد.")
+    DemoRepository.vehicles[0].let { DemoCard(it.title, it.description) }
     OutlinedButton(onClick = { selectedFirst = !selectedFirst }) {
         Text(if (selectedFirst) "حذف خودرو نمونه ۱ از انتخاب" else "انتخاب خودرو نمونه ۱")
     }
-    DemoCard("خودرو نمونه ۲", "این مورد نیز داده نمایشی است.")
+    DemoRepository.vehicles[1].let { DemoCard(it.title, it.description) }
     OutlinedButton(onClick = { selectedSecond = !selectedSecond }) {
         Text(if (selectedSecond) "حذف خودرو نمونه ۲ از انتخاب" else "انتخاب خودرو نمونه ۲")
     }
@@ -333,8 +340,14 @@ private fun ReportsScreen() = Page("گزارش و خروجی") {
 
 @Composable
 private fun HistoryScreen(navigate: (Screen) -> Unit) = Page("تاریخچه") {
-    DemoCard("تاریخچه نمونه", "پروژه‌ای ذخیره نشده است.")
+    DemoCard("تاریخچه نمونه", DemoRepository.history)
     OutlinedButton(onClick = { navigate(Screen.IMPORT) }) { Text("پروژه نمونه جدید") }
+}
+
+@Composable
+private fun ModelManagerScreen() = Page("مدیریت مدل") {
+    DemoCard("مدیریت مدل — نمایشی", DemoRepository.models)
+    Button(onClick = {}, enabled = false) { Text("نصب مدل فعال نیست") }
 }
 
 @Composable
@@ -382,8 +395,8 @@ private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (Them
             true,
         ).show()
     }
-    OutlinedButton(onClick = { chooseTime(true) }, enabled = !saving) { Text("شروع حالت تیره: ${formatTime(settings.darkStart)}") }
-    OutlinedButton(onClick = { chooseTime(false) }, enabled = !saving) { Text("شروع حالت روشن: ${formatTime(settings.lightStart)}") }
+    OutlinedButton(onClick = { chooseTime(true) }, enabled = !saving, modifier = Modifier.testTag("dark-start")) { Text("شروع حالت تیره: ${formatTime(settings.darkStart)}") }
+    OutlinedButton(onClick = { chooseTime(false) }, enabled = !saving, modifier = Modifier.testTag("light-start")) { Text("شروع حالت روشن: ${formatTime(settings.lightStart)}") }
     DemoCard("اطلاعات مدل", "هنوز مدلی نصب یا ارزیابی نشده است.")
 }
 

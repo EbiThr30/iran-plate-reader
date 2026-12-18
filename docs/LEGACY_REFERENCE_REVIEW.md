@@ -11,6 +11,9 @@ existing requirements. Agreed changes to the earlier exclusions are recorded in
 - Reviewed sampled visual frames from the supplied approximately one-minute video,
   including the review dialog. Video audio and every intervening frame were not
   reviewed. Text in some photographs is obscured or not reliably legible.
+- The reference video has an audio stream. It was not played or transcribed;
+  audio behavior is not a stated product requirement, and the track may contain
+  personal information.
 - Visible screens demonstrate interface elements, not necessarily their actual
   behavior, APIs, accuracy, authorization model, or successful operation.
 - The reference media contain sensitive information. Do not copy actual plate

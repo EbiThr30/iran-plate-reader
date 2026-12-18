@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Current phase 0 skeleton
+- Configured an initially empty `:core:model` Kotlin/JVM module and connected it
+  to the existing app. Documented the current phase and approval gates.
+- Built both APKs, passed 14 JVM tests and lint; device tests could not run
+  because no Android device or emulator was available.
+
+### Project audit and agent handoff
+- Preserve top-level navigation state so demo form values can be restored after
+  visiting settings; the new navigation/theme test requires Android execution.
+- Corrected a rotation metadata test that was nested inside another test and
+  therefore not discoverable by JUnit; device execution is still required.
+- Updated local-agent prompts to include v1.2 and legacy requirements, use
+  UTF-8 stdin for long prompts, and produce valid multiline model definitions
+  in uniquely named temporary files. Added offline script tests.
+- CI now builds the Android instrumentation-test APK and runs dataset and
+  local-agent script tests; it does not run device tests.
+- Added an Android regression test for corrupt video import; execution remains
+  pending a device or emulator.
+- Added a one-minute, 600-frame synthetic video fixture and streaming decoder
+  regression test; Android execution remains pending.
+
 ### P2 preview and phone camera in progress
 - Added a sampled, bounded-size video-frame preview and an indeterminate
   progress indicator. Preview colors are approximate; rotation and Android
@@ -12,8 +33,8 @@
 
 ### P2 frame-counting UI in progress
 - Wired the initial video decoder to in-memory frame counts, pause/resume and
-  cancel controls using an activity-scoped ViewModel. Android execution remains
-  unverified; preview, recognition and durable checkpoints are not implemented.
+  cancel controls using an activity-scoped ViewModel. At that stage preview,
+  recognition and durable checkpoints were not implemented.
 - Resume replays the same selected URI, but does not detect replaced content.
   The selected source must remain unchanged.
 

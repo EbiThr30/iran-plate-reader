@@ -1,15 +1,15 @@
 # ADR-0002: Runtime and replaceable module boundaries
 
-- **Status:** Accepted for architecture; runtime remains provisional until P4.3/P11
+- **Status:** Accepted for architecture; runtime remains provisional until evaluation and Android benchmarking
 - **Scope:** P0
 
 ## Decision
 
 Keep Android UI, use cases, and processing engines separate. The `app` module owns the Activity, navigation, UI and composition root. `core` contains platform-independent models and replaceable media, detector, tracker, OCR, fusion, database, export and security interfaces/adapters. `feature` groups project, processing, review and export flows. UI calls use cases; no inference runs in Activity or Composable code.
 
-Use ONNX Runtime as the initial mobile inference candidate because it shares a model format with the Python evaluation harness and supports the P4.3 converted-vs-reference comparison. Preserve a replaceable runtime boundary so LiteRT/TFLite can be evaluated without changing domain interfaces. Final selection depends on P4.3 numerical parity and P11 real-device benchmarks.
+Use ONNX Runtime as an initial mobile inference candidate because it can share a model format with a Python evaluation harness. Preserve a replaceable runtime boundary so LiteRT/TFLite can be evaluated without changing domain interfaces. Final selection requires numerical parity and real-device benchmarks; no runtime is integrated or selected yet.
 
-Do not add a dependency injection framework for the empty P0 app. A small manual composition root is sufficient until real modules and dependencies justify a DI container.
+Do not add a dependency injection framework to the skeleton. A small manual composition root is sufficient until real modules and dependencies justify a DI container. `core:model` is the first configured shared module; it contains no domain models yet.
 
 ## Consequences
 

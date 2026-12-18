@@ -2,9 +2,18 @@
 
 Spec basis: v1.0 + [v1.1](docs/SPEC_v1.1.md) + [v1.2 scope changes](docs/SPEC_v1.2.md); later versions override earlier versions where explicitly stated.
 
-After every phase: build, tests and report. The user requested continuous work;
-continue when prerequisites are met, but do not bypass the P4 GO/NO-GO gate
-or invent required decisions, data or device results.
+The current user-requested execution plan supersedes the older P0–P12 schedule
+below: phase 0 skeleton; 1 mock RTL UI; 2 video decoding; 3 model evaluation
+and license audit; 4 on-device inference; 5 tracking and fusion; 6 review and
+export; 7 live camera; 8 final QA and release. Execute only one phase per turn,
+run build, lint, unit and available instrumented tests, report results, and
+wait for explicit approval before starting the next phase. Existing work from
+later phases is preserved, not accepted as complete. Model integration remains
+blocked until the evaluation and license gate is satisfied.
+
+The following P0–P12 table and diagram describe the previous plan and are
+retained for historical context; their phase numbering and sequencing do not
+govern the current execution plan.
 
 | Phase | Name | Main folders | Gate / notes |
 |---|---|---|---|

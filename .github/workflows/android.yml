@@ -33,4 +33,30 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build, test, and lint
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug --no-daemon
+
+  dataset-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Test synthetic dataset tooling
+        run: python -m unittest discover -s data-collection/tests -v
+
+  local-agent-tests:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Test local-agent scripts without models
+        shell: pwsh
+        run: |
+          .\tools\local-agent\test-run-phase.ps1
+          .\tools\local-agent\test-create-models.ps1

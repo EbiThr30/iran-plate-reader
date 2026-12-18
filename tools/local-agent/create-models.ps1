@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $promptDir = $PSScriptRoot
-$systemPrompt = (Get-Content (Join-Path $promptDir "SYSTEM.md") -Raw).Trim()
+$systemPrompt = (Get-Content (Join-Path $promptDir "SYSTEM.md") -Raw -Encoding UTF8).Trim()
 
 $profiles = @(
     @{ Name = "pelak-primary"; From = "qwen3-coder-instruct:30b"; Temperature = "0.15" },
@@ -21,25 +21,31 @@ if ($CreateEmbeddingModels) {
 }
 
 foreach ($profile in $profiles) {
-    $modelFile = Join-Path $env:TEMP "pelak-$($profile.Name).Modelfile"
-    $lines = [System.Collections.Generic.List[string]]::new()
-    $lines.Add("FROM $($profile.From)")
+    $modelFile = (New-TemporaryFile).FullName
+    try {
+        $lines = [System.Collections.Generic.List[string]]::new()
+        $lines.Add("FROM $($profile.From)")
 
-    if ($profile.Name -notlike "*embed*") {
+        if ($profile.Name -notlike "*embed*") {
+            $lines.Add("")
+            $lines.Add('SYSTEM """' + "`n" + $systemPrompt + "`n" + '"""')
+        }
+
         $lines.Add("")
-        $lines.Add("SYSTEM """ + $systemPrompt + """" )
+        $lines.Add("PARAMETER temperature $($profile.Temperature)")
+        $lines.Add("PARAMETER num_ctx 32768")
+        [System.IO.File]::WriteAllText(
+            $modelFile,
+            [string]::Join([Environment]::NewLine, $lines),
+            [System.Text.UTF8Encoding]::new($false)
+        )
+
+        Write-Host "Creating $($profile.Name) from $($profile.From)"
+        & ollama create $profile.Name -f $modelFile
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to create $($profile.Name)"
+        }
+    } finally {
+        Remove-Item -LiteralPath $modelFile -Force
     }
-
-    $lines.Add("")
-    $lines.Add("PARAMETER temperature $($profile.Temperature)")
-    $lines.Add("PARAMETER num_ctx 32768")
-    $lines | Set-Content -Encoding utf8 $modelFile
-
-    Write-Host "Creating $($profile.Name) from $($profile.From)"
-    & ollama create $profile.Name -f $modelFile
-    if ($LASTEXITCODE -ne 0) {
-        throw "Failed to create $($profile.Name)"
-    }
-
-    Remove-Item -LiteralPath $modelFile -Force
 }

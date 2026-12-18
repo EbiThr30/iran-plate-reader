@@ -14,4 +14,5 @@ local.properties
 !app/src/androidTest/assets/synthetic-video.mp4
 !app/src/androidTest/assets/synthetic-vfr.mp4
 !app/src/androidTest/assets/synthetic-rotated.mp4
+!app/src/androidTest/assets/synthetic-long-video.mp4
 /data-collection/private/

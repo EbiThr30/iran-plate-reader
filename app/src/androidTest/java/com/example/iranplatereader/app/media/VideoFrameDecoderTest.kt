@@ -73,4 +73,18 @@ class VideoFrameDecoderTest {
         }
         assertTrue(checked)
     }
+
+    @Test
+    fun streamsOneMinuteSyntheticVideoWithoutLoadingWholeFile() =
+        withSyntheticVideo("synthetic-long-video.mp4") { context, uri ->
+            val timestamps = mutableListOf<Long>()
+            val summary = runBlocking {
+                VideoFrameDecoder(context).decode(uri) { _, checkpoint ->
+                    timestamps.add(checkpoint.presentationTimeUs)
+                }
+            }
+            assertEquals(600L, summary.frameCount)
+            assertEquals(600, timestamps.size)
+            assertTrue(timestamps.zipWithNext().all { (left, right) -> left < right })
+        }
 }
