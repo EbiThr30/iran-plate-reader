@@ -1,5 +1,22 @@
 # Test report
 
+## Autonomous implementation and review verification — 2026-12-19
+
+- `.\gradlew.bat lintDebug assembleDebug testDebugUnitTest --rerun-tasks --no-daemon --offline`
+  — **passed**. Debug APK and app/database lint/build tasks completed.
+- `.\gradlew.bat :app:testDebugUnitTest :core:export:test --rerun-tasks --no-daemon --offline`
+  — **passed** after independent-review fixes.
+- `.\gradlew.bat :app:assembleDebugAndroidTest :app:testDebugUnitTest :core:export:test --no-daemon --offline`
+  — **passed**; the updated app instrumentation APK compiled.
+- `python -m unittest discover -s data-collection\tests -v` — **19 tests passed**.
+- Engineering platform: **40 unittest cases passed**.
+- `adb devices -l` — no devices. All instrumentation tests, including the new
+  persistable content-URI grant lifecycle test, remain unexecuted.
+- Independent review corrected decoder stall timeout, undiscoverable instrumentation
+  tests, CSV formula injection, invalid XML controls, URI grant accumulation,
+  leading-control-character formulas, terminal URI grant release, and test coverage
+  gaps. A final grant-lifecycle test and test provider now compile.
+
 ## Foundation wave A–E verification
 
 Commands ran from the repository root in PowerShell with process-scoped

@@ -18,7 +18,7 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [x] Demo source selection and officer review / batch-code workflow, clearly mock
 
 ## P2 — Video import + decoder (IN PROGRESS)
-- [ ] SAF / Photo Picker, metadata — picker and metadata reader added; device tests, lasting access and complete workflow remain
+- [ ] SAF / Photo Picker, metadata — picker and metadata reader added; persistent URI grant lifecycle, source fingerprints and device tests remain
 - [ ] MediaExtractor/MediaCodec streaming decode, PTS preserved — initial decoder and UI wired; Android execution remains
 - [ ] Cancel, pause/resume checkpoints, unsupported-codec errors — initial in-memory controls added; device verification, source identity and durable checkpoints remain
 - [ ] Frame preview and progress — sampled preview and frame/PTS progress added; Android color, rotation, performance and long-video verification remain

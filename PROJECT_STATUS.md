@@ -62,6 +62,14 @@ more product work.
   evaluator tested only with a synthetic fixture. `feature/` and most
   recognition/conversion tools remain placeholders. No model weights, real
   recognition pipeline, evidence persistence or export writer exists.
+- P2 media code now includes source fingerprints, stall guards, resume stores,
+  checkpoint guards and lifecycle changes, but remains device-unverified.
+- P3 dataset tooling passes synthetic validation and split tests; no authorized
+  labeled dataset exists.
+- P9 mapper and migration foundations advanced, while production officer-review
+  persistence remains incomplete.
+- P10 dependency-free CSV/XLSX foundations and evidence association exist, but
+  they are not integrated with a complete project/review/export workflow.
 - [TASKS.md](TASKS.md) lists the outstanding deliverables for every phase;
   [TEST_REPORT.md](TEST_REPORT.md) distinguishes executed checks from test code
   that has only been compiled.

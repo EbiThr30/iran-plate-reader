@@ -1,6 +1,7 @@
 package com.example.iranplatereader.app.media
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -131,6 +133,43 @@ class VideoImportViewModelTest {
         } finally {
             store.clear()
         }
+    }
+
+    @Test
+    fun terminalDecodeStatesReleasePersistableContentUriPermission() = withSyntheticVideo { context, uri ->
+        val file = requireNotNull(uri.path).let(::File)
+        TestVideoProvider.sourceFile = file
+        val contentUri = Uri.parse("content://com.example.iranplatereader.test.video/synthetic.mp4")
+        val resolver = context.contentResolver
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        context.grantUriPermission(
+            context.packageName,
+            contentUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+        )
+        resolver.takePersistableUriPermission(contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+        val model = VideoImportViewModel(context.applicationContext as Application)
+        instrumentation.runOnMainSync { model.select(contentUri) }
+        val loaded = awaitState(model) { !it.reading }
+        assertNotNull(loaded.metadata)
+        assertTrue(resolver.persistedUriPermissions.any {
+            it.uri == contentUri && it.isReadPermission
+        })
+
+        instrumentation.runOnMainSync { model.startOrResume() }
+        val terminal = awaitState(model) {
+            it.decodeStatus == DecodeStatus.COMPLETE || it.decodeStatus == DecodeStatus.ERROR
+        }
+        assertEquals(DecodeStatus.COMPLETE, terminal.decodeStatus)
+        assertFalse(resolver.persistedUriPermissions.any {
+            it.uri == contentUri && it.isReadPermission
+        })
+        context.revokeUriPermission(
+            contentUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+        )
+        TestVideoProvider.sourceFile = null
     }
 
     private fun awaitState(
