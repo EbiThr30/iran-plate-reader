@@ -1,7 +1,9 @@
 .env
 local.properties
 .gradle/
+.kotlin/
 build/
+local.properties
 *.keystore
 *.jks
 *.onnx

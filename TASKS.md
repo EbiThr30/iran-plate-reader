@@ -5,8 +5,8 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md) and [docs/SPEC_v1.1.md](d
 ## P0 — Repo structure + docs + build  (IN PROGRESS)
 - [x] 0.1 Inspect repo and environment
 - [x] 0.2 Create folder tree and doc stubs (no dependencies)
-- [x] 0.3 Version / minSdk / device / runtime proposal written (docs/adr/PROPOSAL-0.3-versions.md) — **awaiting client approval**
-- [ ] 0.4 Gradle Kotlin DSL, Compose, navigation, lint, unit-test infra, pinned versions, CI, ADRs (incl. data policy + encryption), build empty app — **blocked on 0.3 approval and toolchain install**
+- [x] 0.3 Version proposal approved; AGP changed from 9.5.3 to 9.3.1 based on official Kotlin compatibility matrix
+- [ ] 0.4 Gradle Kotlin DSL, version catalog, Compose, navigation, lint, unit-test infra, pinned versions, CI, ADRs, empty app build/test/lint — **in progress**
 
 ## P1 — Persian RTL UI (mock data)
 - [ ] Compose + Vazirmatn (license in NOTICE)

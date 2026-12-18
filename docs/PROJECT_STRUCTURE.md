@@ -4,10 +4,9 @@ Authoritative tree: [SPEC_v1.1.md](SPEC_v1.1.md) ("REPO STRUCTURE"). Names and P
 
 ```
 iran-plate-reader/
-  app/src/main/java/        # package subtree created in 0.4 once applicationId is approved
-                            #   app/{MainActivity.kt, navigation/, di/,
-                            #        ui/{dashboard,importvideo,processing,results,
-                            #            vehicledetail,reports,history,settings,about}/}
+  app/src/main/java/com/example/iranplatereader/app/
+    MainActivity.kt  navigation/  di/
+    ui/{dashboard,importvideo,processing,results,vehicledetail,reports,history,settings,about}/
   core/
     common/    model/    database/    media/    vision/
     tracking/  ocr/      fusion/      export/   security/
