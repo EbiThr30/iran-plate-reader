@@ -18,3 +18,6 @@ rootProject.name = "iran-plate-reader"
 include(":app")
 include(":core:model")
 include(":core:common")
+include(":core:export")
+include(":core:database")
+include(":core:media")

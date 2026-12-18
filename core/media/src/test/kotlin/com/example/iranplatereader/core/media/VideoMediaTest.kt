@@ -22,11 +22,14 @@ class VideoMediaTest {
         val stream = MonotonicFrameStream(input)
 
         frames.forEach { expected ->
-            val result = stream.nextFrame() as DomainResult.Success
+            val result = stream.nextFrame() as DomainResult.Success<DecodedVideoFrame?>
             assertEquals(expected.timestamp, result.value?.timestamp)
             assertFalse(input.closed)
         }
-        assertEquals(null, (stream.nextFrame() as DomainResult.Success).value)
+        assertEquals(
+            null,
+            (stream.nextFrame() as DomainResult.Success<DecodedVideoFrame?>).value,
+        )
         assertTrue(input.closed.not())
         stream.close()
         assertTrue(input.closed)
@@ -38,8 +41,14 @@ class VideoMediaTest {
         val later = TestFrame(SourceTimestamp(1_001, SourceTimebase(1, 1_000)))
         val stream = MonotonicFrameStream(TestStream(listOf(early, later)))
 
-        assertEquals(early, (stream.nextFrame() as DomainResult.Success).value)
-        assertEquals(later, (stream.nextFrame() as DomainResult.Success).value)
+        assertEquals(
+            early,
+            (stream.nextFrame() as DomainResult.Success<DecodedVideoFrame?>).value,
+        )
+        assertEquals(
+            later,
+            (stream.nextFrame() as DomainResult.Success<DecodedVideoFrame?>).value,
+        )
     }
 
     @Test
@@ -48,8 +57,11 @@ class VideoMediaTest {
         val invalid = TestFrame(SourceTimestamp(19, SourceTimebase(1, 1_000)))
         val stream = MonotonicFrameStream(TestStream(listOf(valid, invalid)))
 
-        assertEquals(valid, (stream.nextFrame() as DomainResult.Success).value)
-        val failure = stream.nextFrame() as DomainResult.Failure
+        assertEquals(
+            valid,
+            (stream.nextFrame() as DomainResult.Success<DecodedVideoFrame?>).value,
+        )
+        val failure = stream.nextFrame() as DomainResult.Failure<MediaFailure>
 
         assertEquals(MediaFailureKind.INVALID_TIMESTAMP_ORDER, failure.error.kind)
         assertTrue(invalid.closed)
@@ -58,6 +70,7 @@ class VideoMediaTest {
 
     @Test
     fun `unavailable and corrupt media errors pass through without fabricating frames`() {
+        val source = MediaSource("content://provider/video")
         listOf(
             MediaFailureKind.SOURCE_UNAVAILABLE,
             MediaFailureKind.CORRUPT_MEDIA,
@@ -66,6 +79,14 @@ class VideoMediaTest {
             val result = MonotonicFrameStream(TestStream(failure = failure)).nextFrame()
 
             assertEquals(failure, result)
+            assertEquals(
+                failure,
+                VideoMetadataExtractor { failure }.extract(source),
+            )
+            assertEquals(
+                failure,
+                VideoFrameDecoder { failure }.open(source),
+            )
         }
     }
 

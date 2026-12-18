@@ -1,6 +1,8 @@
 package com.example.iranplatereader.core.database
 
+import android.content.Context
 import androidx.room.Database
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -24,6 +26,14 @@ abstract class PlateReaderDatabase : RoomDatabase() {
     abstract fun exportJobDao(): ExportJobDao
 
     companion object {
+        fun create(
+            context: Context,
+            name: String = "plate-reader.db",
+        ): PlateReaderDatabase =
+            Room.databaseBuilder(context, PlateReaderDatabase::class.java, name)
+                .addMigrations(*migrations())
+                .build()
+
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(

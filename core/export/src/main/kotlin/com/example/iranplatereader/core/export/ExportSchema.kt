@@ -10,7 +10,7 @@ import com.example.iranplatereader.core.model.TrackId
 import com.example.iranplatereader.core.model.VehicleResultId
 import java.math.BigInteger
 import java.time.Instant
-import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.util.Collections
 import java.util.UUID
 
@@ -37,45 +37,63 @@ object ExportSchema {
     val headers: List<String> = Collections.unmodifiableList(columns.map(ExportColumn::header))
 }
 
-private val NANOS_PER_SECOND = BigInteger.valueOf(1_000_000_000)
+object CsvExportContract {
+    /** Required initial bytes of a CSV export, returned as a fresh array. */
+    val utf8BomBytes: ByteArray
+        get() = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+}
 
-private fun SourceTimestamp.toRoundedNanoseconds(): BigInteger {
-    val numerator = BigInteger.valueOf(ticks)
-        .multiply(BigInteger.valueOf(timebase.secondsPerTickNumerator))
+private val NANOS_PER_SECOND = BigInteger.valueOf(1_000_000_000)
+private val NANOS_PER_MILLISECOND = BigInteger.valueOf(1_000_000)
+private val MILLIS_PER_SECOND = BigInteger.valueOf(1_000)
+private val MILLIS_INSTANT_FORMATTER = DateTimeFormatterBuilder().appendInstant(3).toFormatter()
+
+private fun SourceTimestamp.toRoundedInstant(anchor: Instant): Instant {
+    val timebaseDenominator = BigInteger.valueOf(timebase.secondsPerTickDenominator)
+    val anchorNanos = BigInteger.valueOf(anchor.epochSecond)
         .multiply(NANOS_PER_SECOND)
-    val denominator = BigInteger.valueOf(timebase.secondsPerTickDenominator)
-    val parts = numerator.abs().divideAndRemainder(denominator)
-    val roundedMagnitude = if (parts[1].shiftLeft(1) >= denominator) {
-        parts[0].add(BigInteger.ONE)
-    } else {
-        parts[0]
+        .add(BigInteger.valueOf(anchor.nano.toLong()))
+    val numerator = anchorNanos.multiply(timebaseDenominator)
+        .add(
+            BigInteger.valueOf(ticks)
+                .multiply(BigInteger.valueOf(timebase.secondsPerTickNumerator))
+                .multiply(NANOS_PER_SECOND),
+        )
+    val denominator = timebaseDenominator.multiply(NANOS_PER_MILLISECOND)
+    val parts = numerator.divideAndRemainder(denominator)
+    var millis = parts[0]
+    var remainder = parts[1]
+    if (remainder.signum() < 0) {
+        millis = millis.subtract(BigInteger.ONE)
+        remainder = remainder.add(denominator)
     }
-    return if (numerator.signum() < 0) roundedMagnitude.negate() else roundedMagnitude
+    if (remainder.shiftLeft(1) >= denominator) {
+        millis = millis.add(BigInteger.ONE)
+    }
+    val secondsAndMillis = millis.divideAndRemainder(MILLIS_PER_SECOND)
+    return Instant.ofEpochSecond(
+        secondsAndMillis[0].longValueExact(),
+        secondsAndMillis[1].longValueExact() * 1_000_000,
+    )
 }
 
 /**
  * Keeps exact source PTS and timebase alongside the ISO-8601 representation.
- * Relative timestamps are elapsed durations; a wall-clock value is emitted only
- * when the source provides a wall-clock start in its metadata.
+ * Values are formatted to milliseconds. Relative timestamps use the domain's
+ * duration rounding; anchored instants round to the nearest millisecond, with
+ * ties toward the later instant. Wall-clock values require a source-provided anchor.
  */
 class ExportTimestamp private constructor(
     val sourceTimestamp: SourceTimestamp,
     private val sourceWallClockStart: Instant?,
 ) {
     fun toIso8601Value(): String {
-        val offsetNanos = sourceTimestamp.toRoundedNanoseconds()
         val wallClockStart = sourceWallClockStart
         if (wallClockStart == null) {
-            val sign = if (offsetNanos.signum() < 0) "-" else ""
-            val parts = offsetNanos.abs().divideAndRemainder(NANOS_PER_SECOND)
-            return "$sign" + "PT${parts[0]}.${parts[1].toString().padStart(9, '0')}S"
+            return sourceTimestamp.toIso8601Duration()
         }
 
-        val parts = offsetNanos.divideAndRemainder(NANOS_PER_SECOND)
-        val instant = wallClockStart
-            .plusSeconds(parts[0].longValueExact())
-            .plusNanos(parts[1].longValueExact())
-        return DateTimeFormatter.ISO_INSTANT.format(instant)
+        return MILLIS_INSTANT_FORMATTER.format(sourceTimestamp.toRoundedInstant(wallClockStart))
     }
 
     override fun toString(): String =
@@ -150,6 +168,10 @@ enum class TabularExportFormat {
     XLSX,
 }
 
+/**
+ * Without an evidence folder, image references remain valid but no images are exported.
+ * When a folder is supplied, its selected IDs must cover all referenced images.
+ */
 class TabularExportRequest(
     val format: TabularExportFormat,
     val destination: UserSelectedDestination,
@@ -159,12 +181,13 @@ class TabularExportRequest(
     val records: List<ExportRecord> = Collections.unmodifiableList(records.toList())
 
     init {
-        val selectedEvidence = evidenceFolder?.imageIds.orEmpty()
-        require(this.records.all { record ->
-            listOfNotNull(record.bestVehicleImage, record.bestPlateCrop)
-                .all(selectedEvidence::contains)
-        }) {
-            "Record image references must be included in the selected evidence set"
+        if (evidenceFolder != null) {
+            require(this.records.all { record ->
+                listOfNotNull(record.bestVehicleImage, record.bestPlateCrop)
+                    .all(evidenceFolder.imageIds::contains)
+            }) {
+                "Record image references must be included in the selected evidence set"
+            }
         }
     }
 
@@ -178,7 +201,7 @@ data class TabularExportReceipt(
 )
 
 /**
- * Design-time boundary only. CSV implementations must emit a UTF-8 BOM; XLSX
+ * Design-time boundary only. CSV implementations must emit [CsvExportContract.utf8BomBytes]; XLSX
  * implementations must produce a valid XLSX document. Neither writer is defined here.
  */
 interface TabularExporter {

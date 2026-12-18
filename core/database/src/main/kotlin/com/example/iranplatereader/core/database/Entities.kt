@@ -56,7 +56,7 @@ data class VehicleTrackEntity(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("track_id"), Index(value = ["track_id", "timestamp_ticks"])],
+    indices = [Index(value = ["track_id", "timestamp_ticks"])],
 )
 data class PlateObservationEntity(
     @PrimaryKey val id: String,
