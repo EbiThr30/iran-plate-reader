@@ -19,10 +19,11 @@ class VideoMetadataReaderTest {
             assertTrue(requireNotNull(metadata.durationUs) > 0)
         }
 
-        @Test
-        fun readsClockwiseRotationMetadata() = withSyntheticVideo("synthetic-rotated.mp4") { context, uri ->
-            val metadata = VideoMetadataReader(context).read(uri)
-            assertEquals(90, metadata.rotationDegrees)
-        }
+    }
+
+    @Test
+    fun readsClockwiseRotationMetadata() = withSyntheticVideo("synthetic-rotated.mp4") { context, uri ->
+        val metadata = VideoMetadataReader(context).read(uri)
+        assertEquals(90, metadata.rotationDegrees)
     }
 }

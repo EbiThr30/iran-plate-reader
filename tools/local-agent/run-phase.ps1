@@ -16,7 +16,10 @@ $promptDir = $PSScriptRoot
 $phasePrompt = Join-Path $promptDir "phases\$Phase.md"
 $requiredFiles = @(
     "docs\SPEC_v1.1.md",
+    "docs\SPEC_v1.2.md",
+    "docs\LEGACY_REFERENCE_REVIEW.md",
     "PROJECT_STATUS.md",
+    "AGENT_HANDOFF.md",
     "TASKS.md",
     "ROADMAP.md",
     "docs\DEVELOPMENT_GUIDE.md",
@@ -38,15 +41,15 @@ foreach ($relativePath in $requiredFiles) {
     }
 }
 
-$systemPrompt = Get-Content (Join-Path $promptDir "SYSTEM.md") -Raw
-$phaseText = Get-Content $phasePrompt -Raw
+$systemPrompt = Get-Content (Join-Path $promptDir "SYSTEM.md") -Raw -Encoding UTF8
+$phaseText = Get-Content $phasePrompt -Raw -Encoding UTF8
 $parts = [System.Collections.Generic.List[string]]::new()
 $parts.Add($systemPrompt)
 
 foreach ($relativePath in ($requiredFiles | Where-Object { $_ -ne "phasePrompt" })) {
     $path = Join-Path $repoRoot $relativePath
     $parts.Add("`n===== $relativePath =====`n")
-    $parts.Add((Get-Content $path -Raw))
+    $parts.Add((Get-Content $path -Raw -Encoding UTF8))
 }
 
 $parts.Add("`n===== PHASE TASK: $Phase =====`n")
@@ -57,7 +60,8 @@ $prompt = [string]::Join("", $parts)
 Write-Host "Running $Phase with $Model"
 Write-Host "Prompt length: $($prompt.Length) characters"
 
-& ollama run $Model $prompt
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$prompt | & ollama run $Model
 if ($LASTEXITCODE -ne 0) {
     throw "Ollama returned exit code $LASTEXITCODE"
 }

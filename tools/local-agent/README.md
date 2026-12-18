@@ -74,9 +74,10 @@ embedding model aliases:
 .\tools\local-agent\create-models.ps1 -CreateEmbeddingModels
 ```
 
-The primary model default is `qwen3-coder-instruct:30b`. The script injects only
-the relevant spec documents and phase prompt; it avoids sending the entire
-repository into the model context.
+The primary model default is `qwen3-coder-instruct:30b`. The script injects the
+current specifications, reference review, handoff and phase prompt; it avoids
+sending the entire repository into the model context. Verify prompt assembly
+without invoking a model with `.\tools\local-agent\test-run-phase.ps1`.
 
 ## Practical loop
 
@@ -86,8 +87,8 @@ repository into the model context.
    the narrow verification command.
 4. Review the diff yourself.
 5. Commit only approved changes.
-6. Stop and wait for a user/phase gate.
-7. Run the next script only after approval.
+6. Continue when requested and when prerequisites are met; do not bypass the
+   P4 GO/NO-GO gate or unresolved decisions.
 
 The script does not approve a phase and does not move to P5 after P4. P4 must
 produce evidence and remain a GO/NO-GO decision; P11 requires real devices.
