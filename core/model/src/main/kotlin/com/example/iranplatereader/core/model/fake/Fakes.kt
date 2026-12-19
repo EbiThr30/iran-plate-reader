@@ -42,7 +42,14 @@ object FakeFusion : Fusion {
     override fun merge(observations: List<PlateObservation>): FusionResult =
         merge(observations, draftReviewThreshold = null)
 
-    /** The threshold controls the draft review label only; it never approves or persists a result. */
+    /**
+     * The threshold controls the draft review label only; it never approves or persists a result.
+     * Observations must belong to one track and use one timebase; mixed tracks or timebases are
+     * programmer errors.
+     *
+     * @throws IllegalArgumentException if the threshold is invalid or observations have mixed
+     * tracks or timebases.
+     */
     fun merge(
         observations: List<PlateObservation>,
         draftReviewThreshold: Double?,
@@ -55,6 +62,9 @@ object FakeFusion : Fusion {
         }
         require(observations.map { it.trackId }.distinct().size <= 1) {
             "Fusion observations must belong to one track"
+        }
+        require(observations.map { it.timestamp.timebase }.distinct().size <= 1) {
+            "Fusion observations must use one timebase"
         }
         val selected = observations.maxWithOrNull(
             compareBy<PlateObservation> { it.confidence }
