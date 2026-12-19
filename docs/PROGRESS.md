@@ -57,8 +57,10 @@
   Motorcycle and other grammars require explicit configuration; the default
   passenger grammar is not authoritative. Fusion remains empty on main,
   database changes are isolated, and no synthetic workflow is integrated.
-- The existing AVD has ownership locks, so it was not altered. A separate
-  task-owned emulator is being investigated; no device readiness is claimed.
+- The existing AVD has ownership locks, so it was not altered. An isolated
+  task-owned Pixel 7 emulator was created and the agent reported boot completion
+  on `emulator-5580`. The B0 device proof is now being attempted under the
+  shared lock; boot completion alone does not establish app or test readiness.
 
 ## Next
 
