@@ -24,7 +24,7 @@ For brevity, `UI` means `app\src\main\java\com\example\iranplatereader\app\MainA
 | Projects | History shows static empty-project text and links to import (`UI:346-350`; `app\src\main\java\com\example\iranplatereader\app\DemoRepository.kt:11`). | No Projects route/screen, populated project list or project creation (`UI:84-95,186-200,227-235`); loading/error/success states absent. |
 | Settings / about | Four theme choices, explicit schedule times, saving state, validation toast and model information (`UI:359-405`); font license and demo disclaimer (`UI:408-425`). | Save errors and invalid times are toast-only (`UI:136-140,370-375,390-395`); persistence and form retention have test *source* (`app\src\androidTest\java\com\example\iranplatereader\app\DemoNavigationTest.kt:86-116,127-150,159-170`) but were not executed here. |
 
-Existing camera preview, violation/batch controls and mock model manager are visible at `UI:285,296-323,353-356` and `CAM:46-99`; they are parked, not current requirements.
+Existing camera preview, violation/batch controls and mock model manager are visible at `UI:285,296-323,353-356` and `CAM:46-99`; the request requires them to be parked, but that parking has not yet been implemented.
 
 ### Per-screen state coverage
 

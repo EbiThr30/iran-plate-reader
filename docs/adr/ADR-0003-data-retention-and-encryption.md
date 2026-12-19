@@ -1,6 +1,6 @@
 # ADR-0003: Data retention and local encryption
 
-- **Status:** Proposed — client approval required before implementing persistence in P9
+- **Status:** Accepted for demo implementation by the user's delegated decision authority; release verification remains open
 - **Scope:** Data policy, Room database, derived image files
 
 ## Requirements and threat model
@@ -19,11 +19,11 @@
 | (b) Android Keystore-backed file encryption | Adds app-managed encryption for each file; keys are hardware-backed where available and protected by Android Keystore. | Medium/high implementation effort; per-file encryption/decryption, streaming and key lifecycle/recovery work; can add I/O and processing latency. | Stronger defense-in-depth for exported/copied files or a broader threat model, but not currently required if originals remain app-private and device-locked. |
 | (c) SQLCipher for Room | Encrypts Room database pages at rest with a database key that must be securely managed (preferably wrapped by Keystore). Does not encrypt image files by itself. | Highest ongoing dependency, migration, key-management and possible database-performance cost; separate file protection still needed. | More database-specific protection, but does not independently solve derived-file encryption and may exceed the current threat model. |
 
-## Recommendation (not yet a final decision)
+## Decision for the demo
 
-Prefer (a), app-private storage under Android credential-encrypted storage, as the simplest option matching the stated threat model. Keep `allowBackup` and export behavior explicitly reviewed so private evidence is not unintentionally copied to shared/cloud destinations. This is not a substitute for a user-selected strong screen lock.
+Use (a), app-private credential-encrypted storage, for demo project data and derived files. Keep `allowBackup` disabled and make exports explicitly user-selected. This relies on the device's platform protection and a suitable screen lock; it is not app-managed database or file encryption.
 
-**No encryption implementation choice is approved yet.** Confirm the recommendation with the client before P9. If accepted, record the final decision by changing this ADR's status and decision section.
+This decision does not establish that the current repositories enforce the storage location, cleanup or backup policy. Those behaviors require implementation and tests. This is not a release-security approval or permission to use real private footage without authorization.
 
 ## Retention lifecycle
 

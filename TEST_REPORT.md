@@ -36,6 +36,17 @@ common 3, media 4, export 20, and review 2. Screenshot tests include the
 incorrectly labelled empty-results capture described below; passing them does
 not validate that screen.
 
+After each of the four W1 audit-report merges, the integrator ran:
+
+```powershell
+. .\scripts\env.ps1
+& 'C:\Users\EbiThr\tools\gradle\gradle-9.6.0\bin\gradle.bat' :app:testDebugUnitTest :core:database:testDebugUnitTest :core:model:test :core:common:test :core:media:test :core:export:test :feature:review:test lint assembleDebug --offline --no-daemon
+```
+
+All four commands returned **BUILD SUCCESSFUL**, each with 119 actionable tasks:
+2 executed and 117 up-to-date. These reused the previous test results and are
+not four fresh executions of the suite.
+
 `adb devices -l` reported no connected devices. The installed AVD is
 `Pixel_7_API_36`. The theme-persistence and video pause/cancel B0 regression
 proofs require Android instrumentation and remain unverified in this session.
