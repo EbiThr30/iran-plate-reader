@@ -55,8 +55,11 @@
   and 15 independently rerun tests passed. It never substitutes an alternative
   for the raw primary reading, marks disagreement and always requires review.
   Motorcycle and other grammars require explicit configuration; the default
-  passenger grammar is not authoritative. Fusion remains empty on main,
-  database changes are isolated, and no synthetic workflow is integrated.
+  passenger grammar is not authoritative.
+- Temporal fusion was merged at `919f62c` after independent review and 13
+  independently rerun tests passed. It is not wired to the app; its confidence
+  value is an uncalibrated heuristic and it does not approve or persist results.
+  Database changes are isolated, and no synthetic workflow is integrated.
 - The existing AVD has ownership locks, so it was not altered. An isolated
   task-owned Pixel 7 emulator was created and the agent reported boot completion
   on `emulator-5580`. The B0 device proof is now being attempted under the

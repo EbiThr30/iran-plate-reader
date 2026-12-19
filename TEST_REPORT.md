@@ -30,6 +30,15 @@ in `wt\wp-parser` passed 15 tests, with zero failures, errors or skips:
 & 'C:\Users\EbiThr\tools\gradle\gradle-9.6.0\bin\gradle.bat' :core:ocr:test --rerun-tasks --offline --no-daemon
 ```
 
+The same full regression succeeded after the fusion merge (6 tasks executed,
+121 up-to-date). An independent fusion run in `wt\wp-fusion` passed 13 tests
+with zero failures, errors or skips:
+
+```powershell
+. .\scripts\env.ps1
+& 'C:\Users\EbiThr\tools\gradle\gradle-9.6.0\bin\gradle.bat' :core:fusion:test --rerun-tasks --offline --no-daemon
+```
+
 In `wt\wp-demo-scope`, the following command
 passed one new Robolectric test and built the instrumented test APK, without
 executing instrumented tests:
