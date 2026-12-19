@@ -1,0 +1,261 @@
+package com.example.iranplatereader.core.fusion
+
+import com.example.iranplatereader.core.model.FusionResult
+import com.example.iranplatereader.core.model.ObservationId
+import com.example.iranplatereader.core.model.PlateObservation
+import com.example.iranplatereader.core.model.RecognitionStatus
+import com.example.iranplatereader.core.model.SourceTimebase
+import com.example.iranplatereader.core.model.SourceTimestamp
+import com.example.iranplatereader.core.model.TrackId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class TemporalFusionTest {
+    private val trackId = track("00000000-0000-0000-0000-000000000001")
+    private val reviewThresholdConfig = TemporalFusionConfig(draftReviewThreshold = 0.0)
+
+    @Test
+    fun `repeated frames vote by confidence while preserving conflict for review`() {
+        val observations = listOf(
+            temporal(trackId, 10, "A", 0.75),
+            temporal(trackId, 20, "A", 0.75),
+            temporal(trackId, 30, "A", 0.75),
+            temporal(trackId, 40, "B", 0.9),
+        )
+
+        val outcome = TemporalFusion().fuse(observations)
+
+        assertEquals("A", outcome.result.selectedText)
+        assertTrue(outcome.result.disagreement)
+        assertTrue(outcome.result.needsReview)
+        assertEquals(0.75f * (2.25f / 3.15f), outcome.result.confidence, 0.0001f)
+        assertEquals(observations.last().observation.id, outcome.bestPlateObservationId)
+        assertNull(outcome.bestVehicleFrame)
+    }
+
+    @Test
+    fun `contradictory OCR selects weighted leader but always requests review`() {
+        val outcome = TemporalFusion(reviewThresholdConfig).fuse(
+            listOf(
+                temporal(trackId, 10, "FIRST", 0.8),
+                temporal(trackId, 20, "SECOND", 0.9),
+            ),
+        )
+
+        assertEquals("SECOND", outcome.result.selectedText)
+        assertTrue(outcome.result.disagreement)
+        assertTrue(outcome.result.needsReview)
+    }
+
+    @Test
+    fun `Fusion contract returns a draft result without automatic approval`() {
+        val source = observation(trackId, timestamp(10), "A", 0.9)
+
+        val result = TemporalFusion().merge(listOf(source))
+
+        assertEquals("A", result.selectedText)
+        assertEquals(0.9f, result.confidence, 0.0001f)
+        assertTrue(result.needsReview)
+        assertFalse(result.disagreement)
+    }
+
+    @Test
+    fun `quality weighted votes and independent best evidence selectors`() {
+        val config = TemporalFusionConfig(
+            confidenceWeight = 1.0,
+            qualityWeight = 1.0,
+            qualityWeights = QualityWeights(
+                sharpness = 1.0,
+                size = 0.0,
+                blur = 0.0,
+                exposure = 0.0,
+                occlusion = 0.0,
+                perspective = 0.0,
+            ),
+            draftReviewThreshold = 0.0,
+        )
+        val plateA = temporal(trackId, 100, "A", 0.8, sharpness = 0.0)
+        val plateB = temporal(trackId, 110, "B", 0.6, sharpness = 1.0)
+        val vehicleFrame = VehicleFrameEvidence(
+            trackId = trackId,
+            timestamp = timestamp(200),
+            evidenceId = uuid("10000000-0000-0000-0000-000000000001"),
+            quality = QualitySignals(sharpness = 1.0),
+        )
+        val lowerQualityFrame = VehicleFrameEvidence(
+            trackId = trackId,
+            timestamp = timestamp(300),
+            evidenceId = uuid("10000000-0000-0000-0000-000000000002"),
+            quality = QualitySignals(sharpness = 0.5),
+        )
+
+        val outcome = TemporalFusion(config).fuse(
+            listOf(plateA, plateB),
+            listOf(lowerQualityFrame, vehicleFrame),
+        )
+
+        assertEquals("B", outcome.result.selectedText)
+        assertEquals(plateB.observation.id, outcome.bestPlateObservationId)
+        assertEquals(plateB.observation.timestamp, outcome.bestPlateTimestamp)
+        assertEquals(vehicleFrame.evidenceId, outcome.bestVehicleFrame?.evidenceId)
+        assertEquals(vehicleFrame.timestamp, outcome.bestVehicleFrame?.timestamp)
+    }
+
+    @Test
+    fun `identical readings on different tracks remain separate`() {
+        val firstTrack = track("00000000-0000-0000-0000-000000000010")
+        val secondTrack = track("00000000-0000-0000-0000-000000000020")
+        val first = TemporalFusion(reviewThresholdConfig).fuse(
+            listOf(temporal(firstTrack, 10, "SAME", 0.9)),
+        )
+        val second = TemporalFusion(reviewThresholdConfig).fuse(
+            listOf(temporal(secondTrack, 10, "SAME", 0.9)),
+        )
+
+        assertEquals("SAME", first.result.selectedText)
+        assertEquals("SAME", second.result.selectedText)
+        assertEquals(firstTrack, first.trackId)
+        assertEquals(secondTrack, second.trackId)
+        assertThrows(IllegalArgumentException::class.java) {
+            TemporalFusion().fuse(
+                listOf(
+                    temporal(firstTrack, 10, "SAME", 0.9),
+                    temporal(secondTrack, 10, "SAME", 0.9),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `ties and empty input have no selected reading and remain in review`() {
+        val tied = TemporalFusion(reviewThresholdConfig).fuse(
+            listOf(
+                temporal(trackId, 10, "A", 0.8),
+                temporal(trackId, 20, "B", 0.8),
+            ),
+        )
+        val empty = TemporalFusion().fuse(emptyList())
+
+        assertNull(tied.result.selectedText)
+        assertEquals(0f, tied.result.confidence)
+        assertTrue(tied.result.disagreement)
+        assertTrue(tied.result.needsReview)
+        assertNull(tied.bestPlateObservationId)
+
+        assertEquals(FusionResult(null, 0f, true, false), empty.result)
+        assertNull(empty.trackId)
+        assertNull(empty.sourceTimebase)
+        assertNull(empty.bestPlateObservationId)
+        assertNull(empty.bestVehicleFrame)
+    }
+
+    @Test
+    fun `invalid readings and rejected observations cannot silently produce a clean result`() {
+        val invalid = listOf(
+            temporal(trackId, 10, null, 0.99),
+            temporal(trackId, 20, "   ", 0.99),
+            temporal(trackId, 30, "REJECTED", 0.99, status = RecognitionStatus.REJECTED),
+        )
+
+        val outcome = TemporalFusion(reviewThresholdConfig).fuse(invalid)
+
+        assertNull(outcome.result.selectedText)
+        assertEquals(0f, outcome.result.confidence)
+        assertTrue(outcome.result.needsReview)
+        assertFalse(outcome.result.disagreement)
+    }
+
+    @Test
+    fun `mixed tracks timebases duplicate IDs and invalid quality are rejected`() {
+        val first = temporal(trackId, 10, "A", 0.9)
+        val secondTrack = temporal(
+            track("00000000-0000-0000-0000-000000000030"),
+            20,
+            "B",
+            0.9,
+        )
+        val differentTimebase = temporal(
+            trackId,
+            20,
+            "B",
+            0.9,
+        ).copy(
+            observation = observation(
+                trackId,
+                timestamp(20, SourceTimebase(1, 1_000)),
+                "B",
+                0.9,
+            ),
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            TemporalFusion().fuse(listOf(first, secondTrack))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TemporalFusion().fuse(listOf(first, differentTimebase))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TemporalFusion().fuse(listOf(first, first))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            QualitySignals(blur = Double.NaN)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TemporalFusionConfig(draftReviewThreshold = Double.POSITIVE_INFINITY)
+        }
+    }
+
+    @Test
+    fun `same-timebase source timestamps and observations are not rewritten`() {
+        val source = listOf(temporal(trackId, 1234, "ORIGINAL", 0.9))
+        val originalObservation = source.single().observation
+        val outcome = TemporalFusion().fuse(source)
+
+        assertEquals(originalObservation, source.single().observation)
+        assertEquals(originalObservation.timestamp, outcome.bestPlateTimestamp)
+        assertEquals(originalObservation.timestamp, source.single().observation.timestamp)
+    }
+
+    private fun temporal(
+        trackId: TrackId,
+        ticks: Long,
+        text: String?,
+        confidence: Double,
+        sharpness: Double? = null,
+        status: RecognitionStatus = RecognitionStatus.NEEDS_REVIEW,
+    ) = TemporalObservation(
+        observation = observation(trackId, timestamp(ticks), text, confidence, status),
+        quality = sharpness?.let { QualitySignals(sharpness = it) },
+    )
+
+    private fun observation(
+        trackId: TrackId,
+        timestamp: SourceTimestamp,
+        text: String?,
+        confidence: Double,
+        status: RecognitionStatus = RecognitionStatus.NEEDS_REVIEW,
+    ) = PlateObservation(
+        id = ObservationId.newId(),
+        trackId = trackId,
+        timestamp = timestamp,
+        rawOcrText = text ?: "",
+        normalizedOcrText = text,
+        confidence = confidence,
+        status = status,
+    )
+
+    private fun timestamp(
+        ticks: Long,
+        timebase: SourceTimebase = SourceTimebase.NANOSECONDS,
+    ) =
+        SourceTimestamp(ticks, timebase)
+
+    private fun track(value: String) = TrackId.parse(value)
+
+    private fun uuid(value: String) = UUID.fromString(value)
+}
