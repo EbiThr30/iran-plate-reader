@@ -1,5 +1,52 @@
 # Test report
 
+## Master-orchestrator W0 baseline — 2026-12-20
+
+The following command was run from the repository root in PowerShell with
+process-scoped `JAVA_HOME` pointing to the installed Temurin 17 and
+`ANDROID_HOME` to the installed Android SDK:
+
+```powershell
+& 'C:\Users\EbiThr\tools\gradle\gradle-9.6.0\bin\gradle.bat' testDebugUnitTest lint assembleDebug --offline --no-daemon
+```
+
+Result: **BUILD SUCCESSFUL**, 107 Gradle tasks (40 executed, 67 up-to-date).
+The app JVM test task was up-to-date; this command did not run the pure Kotlin
+modules' `test` tasks. It is not evidence that the full JVM suite was executed.
+AGP legacy DSL/Kotlin and variant API deprecation warnings remain. The current
+SARIF reports contain 0 errors and 20 warnings for `app`, and 0 errors and 7
+warnings for `core:database`; severities were read from each rule's default
+configuration when a result did not specify its own level. The debug APK is
+44,915,814 bytes; assembly was up-to-date rather than a fresh rebuild.
+App warning categories: `AndroidGradlePluginVersion` 3, `DataExtractionRules`
+1, `GradleDependency` 7, `MissingApplicationIcon` 1, `NewerVersionAvailable`
+3, `UseKtx` 4, and `UseTomlInstead` 1. The database warnings are all
+`UseTomlInstead` (7).
+
+A fresh full configured JVM test run used:
+
+```powershell
+. .\scripts\env.ps1
+& 'C:\Users\EbiThr\tools\gradle\gradle-9.6.0\bin\gradle.bat' :app:testDebugUnitTest :core:database:testDebugUnitTest :core:model:test :core:common:test :core:media:test :core:export:test :feature:review:test --rerun-tasks --offline --no-daemon
+```
+
+Result: **BUILD SUCCESSFUL**, 66 tasks executed. Fresh JUnit XML reports contain
+77 tests, 0 failures, 0 errors and 0 skipped: app 28, database 5, model 15,
+common 3, media 4, export 20, and review 2. Screenshot tests include the
+incorrectly labelled empty-results capture described below; passing them does
+not validate that screen.
+
+`adb devices -l` reported no connected devices. The installed AVD is
+`Pixel_7_API_36`. The theme-persistence and video pause/cancel B0 regression
+proofs require Android instrumentation and remain unverified in this session.
+The installed tool locations and missing-path handling of `scripts/env.ps1`
+were checked in separate PowerShell processes; no user or machine environment
+variables were modified.
+
+The screenshot named `results_empty.png` was inspected and shows the import
+screen. The emulator image named `emulator_wave0_app_dashboard.png` shows a
+splash screen. Neither image establishes its stated screen.
+
 ## Wave 0 screenshot foundation — 2026-12-19
 
 - Android SDK emulator package and API 36.1 Google APIs system image are installed.

@@ -43,8 +43,7 @@ on the current machine; do not copy another contributor's absolute paths or comm
 From the repository root in PowerShell:
 
 ```powershell
-$env:JAVA_HOME = 'C:\Path\To\jdk-17'
-$env:ANDROID_HOME = 'C:\Path\To\Android\Sdk'
+. .\scripts\env.ps1
 .\gradlew.bat assembleDebug
 .\gradlew.bat lint
 .\gradlew.bat testDebugUnitTest
@@ -52,6 +51,11 @@ $env:ANDROID_HOME = 'C:\Path\To\Android\Sdk'
 .\gradlew.bat :core:database:assembleDebugAndroidTest
 .\gradlew.bat :core:model:test :core:common:test :core:media:test :core:export:test
 ```
+
+The script affects only the current PowerShell process. It defaults to the
+existing tool locations under the user's `tools` directory; pass `-JavaHome` and
+`-AndroidHome` for other installations. It validates both paths before changing
+either environment variable.
 
 The Gradle wrapper pins Gradle 9.6.0; the version catalog pins Android Gradle
 Plugin 9.3.1 and Kotlin 2.4.21. Do not upgrade pinned versions as incidental

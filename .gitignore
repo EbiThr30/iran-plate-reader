@@ -3,6 +3,11 @@ local.properties
 .gradle/
 .kotlin/
 build/
+bin/
+/screenshots/audit/
+/screenshots/current/
+/screenshots/diff/
+/tools/emulator/.emu-lock
 local.properties
 *.keystore
 *.jks

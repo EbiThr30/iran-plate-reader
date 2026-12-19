@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### W0 hygiene in progress
+- Removed generated `bin` copies and audit/current/diff captures from the Git
+  index while retaining the working files; ignored subsequent generated output.
+- Identified that the `results_empty` screenshot actually shows the import
+  page and the claimed emulator dashboard screenshot shows a splash screen.
+  Neither is evidence for its stated screen.
+
 ### Foundation wave A–E
 - Added typed domain IDs/entities, exact source-time/timebase and metadata
   contracts, typed operation results, dispatcher abstractions and redacting
