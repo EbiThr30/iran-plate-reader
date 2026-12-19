@@ -132,17 +132,31 @@ data class TemporalFusionOutcome(
     val bestPlateObservationId: ObservationId?,
     val bestPlateTimestamp: SourceTimestamp?,
     val bestVehicleFrame: VehicleFrameSelection?,
-)
+) {
+    override fun toString(): String =
+        "TemporalFusionOutcome(hasTrack=${trackId != null}, " +
+            "hasSourceTimebase=${sourceTimebase != null}, " +
+            "needsReview=${result.needsReview}, disagreement=${result.disagreement}, " +
+            "hasBestPlateObservation=${bestPlateObservationId != null}, " +
+            "hasBestVehicleFrame=${bestVehicleFrame != null})"
+}
 
 /**
  * Deterministic voting for exactly one track and one source timebase.
  *
  * [PlateObservation] currently exposes OCR confidence and timestamps, but no crop reference,
  * vehicle-frame reference, or image-quality measurements. In that case voting uses confidence
- * alone; best-plate selection returns an observation ID for caller-side crop lookup, and a best
- * vehicle frame is returned only when the caller supplies explicit frame evidence and quality.
- * The implementation does not infer unavailable quality values, merge tracks, rewrite source
- * observations, or approve/persist results.
+ * alone. Best-plate selection is independent of the winning OCR vote and can therefore reference
+ * an observation with a different reading; it considers only observations eligible to vote.
+ * It returns an observation ID for caller-side crop lookup, not a crop ID. A best vehicle frame
+ * is returned only when the caller supplies explicit frame evidence and quality, and the caller
+ * remains responsible for associating that evidence with the correct track and time span.
+ *
+ * Track-local timestamps must use exactly equal [SourceTimebase] representations; equivalent
+ * rates expressed by different numerator/denominator pairs are not compared. Missing quality
+ * signals are not inferred. The returned confidence is an uncalibrated heuristic, not a
+ * probability. The implementation does not merge tracks, rewrite source observations, or
+ * approve/persist results.
  */
 class TemporalFusion(
     private val config: TemporalFusionConfig = TemporalFusionConfig(),
@@ -206,15 +220,17 @@ class TemporalFusion(
                 observedReadings += reading
             }
 
-            if (observation.status == RecognitionStatus.REJECTED) {
-                invalidOrRejectedInput = true
-            } else if (!reading.isNullOrBlank() && observation.rawOcrText.isNotBlank()) {
-                val voteWeight = effectiveWeight(observation.confidence, item.quality)
-                if (voteWeight > 0.0) {
-                    val tally = tallies.getOrPut(reading) { Tally() }
+            when {
+                observation.status == RecognitionStatus.REJECTED -> {
+                    invalidOrRejectedInput = true
+                }
+                isEligibleObservation(item) -> {
+                    val voteWeight = effectiveWeight(observation.confidence, item.quality)
+                    val tally = tallies.getOrPut(requireNotNull(reading)) { Tally() }
                     tally.weight += voteWeight
                     tally.weightedConfidence += voteWeight * observation.confidence
-                } else {
+                }
+                else -> {
                     invalidOrRejectedInput = true
                 }
             }
@@ -272,11 +288,20 @@ class TemporalFusion(
         return if (availableWeight == 0.0) 0.0 else weightedTotal / availableWeight
     }
 
+    private fun isEligibleObservation(item: TemporalObservation): Boolean {
+        val observation = item.observation
+        return observation.status != RecognitionStatus.REJECTED &&
+            !observation.normalizedOcrText.isNullOrBlank() &&
+            observation.rawOcrText.isNotBlank() &&
+            effectiveWeight(observation.confidence, item.quality) > 0.0
+    }
+
     private fun selectBestPlateObservation(
         observations: List<TemporalObservation>,
     ): TemporalObservation? {
-        val ranked = observations.map { it to effectiveWeight(it.observation.confidence, it.quality) }
-            .filter { it.second > 0.0 }
+        val ranked = observations
+            .filter(::isEligibleObservation)
+            .map { it to effectiveWeight(it.observation.confidence, it.quality) }
             .sortedWith(
                 compareByDescending<Pair<TemporalObservation, Double>> { it.second }
                     .thenBy { it.first.observation.timestamp.ticks }

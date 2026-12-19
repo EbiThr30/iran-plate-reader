@@ -35,6 +35,9 @@ class TemporalFusionTest {
         assertTrue(outcome.result.needsReview)
         assertEquals(0.75f * (2.25f / 3.15f), outcome.result.confidence, 0.0001f)
         assertEquals(observations.last().observation.id, outcome.bestPlateObservationId)
+        assertTrue(
+            observations.last().observation.normalizedOcrText != outcome.result.selectedText,
+        )
         assertNull(outcome.bestVehicleFrame)
     }
 
@@ -107,6 +110,27 @@ class TemporalFusionTest {
     }
 
     @Test
+    fun `best plate selection excludes rejected and blank OCR observations`() {
+        val rejected = temporal(
+            trackId,
+            10,
+            "REJECTED-READING",
+            0.99,
+            status = RecognitionStatus.REJECTED,
+        )
+        val blank = temporal(trackId, 20, "   ", 0.98)
+        val eligible = temporal(trackId, 30, "ELIGIBLE", 0.5)
+
+        val outcome = TemporalFusion(reviewThresholdConfig).fuse(
+            listOf(rejected, blank, eligible),
+        )
+
+        assertEquals("ELIGIBLE", outcome.result.selectedText)
+        assertEquals(eligible.observation.id, outcome.bestPlateObservationId)
+        assertTrue(outcome.result.needsReview)
+    }
+
+    @Test
     fun `identical readings on different tracks remain separate`() {
         val firstTrack = track("00000000-0000-0000-0000-000000000010")
         val secondTrack = track("00000000-0000-0000-0000-000000000020")
@@ -168,6 +192,68 @@ class TemporalFusionTest {
         assertEquals(0f, outcome.result.confidence)
         assertTrue(outcome.result.needsReview)
         assertFalse(outcome.result.disagreement)
+        assertNull(outcome.bestPlateObservationId)
+        assertNull(outcome.bestPlateTimestamp)
+    }
+
+    @Test
+    fun `zero vote weight yields no selected reading or best plate evidence`() {
+        val engine = TemporalFusion(
+            TemporalFusionConfig(
+                confidenceWeight = 0.0,
+                qualityWeight = 1.0,
+                draftReviewThreshold = 0.0,
+            ),
+        )
+        val candidate = TemporalObservation(
+            observation = observation(trackId, timestamp(10), "ZERO-WEIGHT", 0.99),
+            quality = QualitySignals(sharpness = 0.0),
+        )
+
+        val outcome = engine.fuse(listOf(candidate))
+
+        assertNull(outcome.result.selectedText)
+        assertTrue(outcome.result.needsReview)
+        assertNull(outcome.bestPlateObservationId)
+    }
+
+    @Test
+    fun `input permutations produce the same fusion and evidence selections`() {
+        val observations = listOf(
+            temporal(trackId, 10, "A", 0.8, sharpness = 0.7),
+            temporal(trackId, 20, "A", 0.75, sharpness = 0.8),
+            temporal(trackId, 30, "B", 0.9, sharpness = 0.2),
+        )
+        val vehicleFrames = listOf(
+            VehicleFrameEvidence(
+                trackId,
+                timestamp(100),
+                uuid("20000000-0000-0000-0000-000000000001"),
+                QualitySignals(sharpness = 0.6),
+            ),
+            VehicleFrameEvidence(
+                trackId,
+                timestamp(200),
+                uuid("20000000-0000-0000-0000-000000000002"),
+                QualitySignals(sharpness = 0.9),
+            ),
+        )
+        val engine = TemporalFusion()
+
+        val forward = engine.fuse(observations, vehicleFrames)
+        val reversed = engine.fuse(observations.reversed(), vehicleFrames.reversed())
+
+        assertEquals(forward, reversed)
+    }
+
+    @Test
+    fun `outcome string representation does not expose selected plate text`() {
+        val privateReading = "PRIVATE-PLATE-991"
+        val outcome = TemporalFusion().fuse(
+            listOf(temporal(trackId, 10, privateReading, 0.9)),
+        )
+
+        assertFalse(outcome.toString().contains(privateReading))
     }
 
     @Test
