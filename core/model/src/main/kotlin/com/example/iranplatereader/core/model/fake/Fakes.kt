@@ -39,18 +39,35 @@ object FakeOcr : Ocr {
 }
 
 object FakeFusion : Fusion {
-    override fun merge(observations: List<PlateObservation>): FusionResult {
-        if (observations.isEmpty()) return FusionResult(null, 0f, true, false)
+    override fun merge(observations: List<PlateObservation>): FusionResult =
+        merge(observations, draftReviewThreshold = null)
+
+    /** The threshold controls the draft review label only; it never approves or persists a result. */
+    fun merge(
+        observations: List<PlateObservation>,
+        draftReviewThreshold: Double?,
+    ): FusionResult {
+        require(
+            draftReviewThreshold == null ||
+                draftReviewThreshold.isFinite() && draftReviewThreshold in 0.0..1.0,
+        ) {
+            "Draft review threshold must be finite and between 0 and 1"
+        }
+        require(observations.map { it.trackId }.distinct().size <= 1) {
+            "Fusion observations must belong to one track"
+        }
         val selected = observations.maxWithOrNull(
             compareBy<PlateObservation> { it.confidence }
                 .thenBy { it.timestamp.ticks },
-        )
+        ) ?: return FusionResult(null, 0f, true, false)
         val disagreement = observations.map { it.normalizedOcrText }.toSet().size > 1
-        val confidence = selected?.confidence?.toFloat() ?: 0f
         return FusionResult(
-            selectedText = selected?.normalizedOcrText,
-            confidence = confidence,
-            needsReview = disagreement || confidence < 0.7f,
+            selectedText = selected.normalizedOcrText,
+            confidence = selected.confidence.toFloat(),
+            needsReview = disagreement ||
+                selected.normalizedOcrText.isNullOrBlank() ||
+                draftReviewThreshold == null ||
+                selected.confidence < draftReviewThreshold,
             disagreement = disagreement,
         )
     }
