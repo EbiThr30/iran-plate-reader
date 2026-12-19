@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VehicleResultEntity::class,
         ExportJobEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class PlateReaderDatabase : RoomDatabase() {
@@ -51,6 +51,15 @@ abstract class PlateReaderDatabase : RoomDatabase() {
             }
         }
 
-        fun migrations(): Array<Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE vehicle_results ADD COLUMN violation TEXT")
+                db.execSQL("ALTER TABLE vehicle_results ADD COLUMN address TEXT")
+                db.execSQL("ALTER TABLE vehicle_results ADD COLUMN gps_lat REAL")
+                db.execSQL("ALTER TABLE vehicle_results ADD COLUMN gps_lon REAL")
+            }
+        }
+
+        fun migrations(): Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }

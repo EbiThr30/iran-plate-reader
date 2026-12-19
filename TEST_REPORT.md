@@ -1,5 +1,48 @@
 # Test report
 
+## Fresh audit baseline — 2026-12-19
+
+## Wave 1 implementation verification — 2026-12-19
+
+- Engineering platform full suite: 95 tests passed, 1 skipped.
+- Android focused modules:
+  `:core:model:test :core:database:testDebugUnitTest :core:export:test :feature:review:test :app:testDebugUnitTest`
+  — **BUILD SUCCESSFUL** after 55 executable Gradle actions.
+- Added and executed:
+  - pure domain recognition contracts and deterministic fake implementations;
+  - batch selection/filter/count tests;
+  - review ViewModel tests;
+  - CSV/JSON/ZIP evidence export tests.
+- P4 gate verdict: **NO-GO**. The synthetic benchmark is not real Iranian-plate
+  accuracy evidence. Real model/dataset/device gates remain blocked.
+
+## Wave 2 integration verification — 2026-12-19
+
+- Platform integration suite: 19 worker/reviewer/approval tests passed.
+- Android review/export integration suite passed:
+  `:app:testDebugUnitTest :core:export:test :feature:review:test --rerun-tasks --no-daemon --offline`
+  — **BUILD SUCCESSFUL**.
+- A persisted platform demo now verifies worker -> reviewer -> human approval.
+- An Android JVM demo verifies plate/violation/address edit -> approval -> ZIP
+  reports and evidence entry creation.
+- `docs/DEVICE_TEST_PLAN.md` defines manual device checks; no device/execution
+  claim is made.
+
+- Android build, JVM tests and lint ran with JDK 17 and the local Android SDK:
+  `testDebugUnitTest lint assembleDebug --no-daemon --offline` — **passed**
+  (97 Gradle actions; 10 executed, 87 up-to-date).
+- Android SDK: no connected devices or emulators were detected.
+- Dataset tooling: 19 Python tests passed.
+- Synthetic benchmark: passed as a synthetic smoke test only; the reported metrics
+  are not real model accuracy.
+- Engineering platform: 77 unittest cases passed, 1 skipped; the full suite
+  includes three new safe-execution tests.
+- Ollama discovery found `qwen3-embedding:0.6b` and `qwen2.5-coder:1.5b`.
+- Actual local inference was verified through the platform CLI with
+  `qwen2.5-coder:1.5b`; it returned `LOCAL_OK`. This is generation evidence,
+  not engineering-task acceptance or model quality evaluation.
+- Model assets and the permissioned labeled dataset required by P4 remain absent.
+
 ## Autonomous implementation and review verification — 2026-12-19
 
 - `.\gradlew.bat lintDebug assembleDebug testDebugUnitTest --rerun-tasks --no-daemon --offline`

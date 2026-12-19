@@ -102,6 +102,10 @@ data class VehicleResultEntity(
     val status: String,
     @ColumnInfo(name = "reviewed_at_seconds") val reviewedAtSeconds: Long?,
     @ColumnInfo(name = "reviewed_at_nanos") val reviewedAtNanos: Int?,
+    val violation: String? = null,
+    val address: String? = null,
+    val gps_lat: Double? = null,
+    val gps_lon: Double? = null,
 ) {
     override fun toString(): String =
         "VehicleResultEntity(id=$id, trackId=$trackId, confidence=$confidence, status=$status)"

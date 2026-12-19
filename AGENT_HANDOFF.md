@@ -15,6 +15,29 @@
 - **Files Created/Modified:** Earlier P1/P2/P3 files remain; the current wave adds `core/model`, `core/common`, `core/database`, `core/media`, `core/export`, `benchmark`, schema snapshots and related tests/docs. See [CHANGELOG.md](CHANGELOG.md).
 - **Acceptance Criteria (P1):** demo screens, theme and tests exist; UI navigation and actual Android preference persistence require device execution. P1 is not yet declared complete.
 
+## Fresh audit handoff — 2026-12-19
+
+- Wave 1 implementation now includes domain contracts/fakes, approval, review,
+  batch and ZIP foundations.
+- P4 gate document exists with verdict NO-GO.
+- Android focused Gradle suite passes.
+- Engineering platform suite passes 95 tests with 1 skipped.
+- Wave 2 integration tests pass for platform approval flow and Android
+  review/export flow.
+
+- JDK 17 is now confirmed for the Android baseline; `testDebugUnitTest`, `lint`
+  and `assembleDebug` pass under the documented local JDK/SDK paths.
+- No Android device or emulator is connected; UI and Room instrumentation remain
+  compiled-only.
+- The synthetic benchmark and 19 dataset-tool tests pass, but P4 remains blocked
+  by absent authorized data and model assets.
+- Engineering platform Ollama discovery and actual local generation both work.
+  The platform now has bounded allowlisted subprocess execution, explicit
+  human approval gates and isolated Git worktree foundations, with 77 passing
+  unittest cases.
+- Do not infer real recognition accuracy, Git approval or device behavior from
+  the current evidence.
+
 ## Next-agent entry point
 
 Start with [docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md), then read

@@ -118,6 +118,10 @@ fun VehicleResult.toEntity() = VehicleResultEntity(
     status = status.wireValue,
     reviewedAtSeconds = reviewedAt?.epochSecond,
     reviewedAtNanos = reviewedAt?.nano,
+    violation = violation,
+    address = address,
+    gps_lat = gpsLat,
+    gps_lon = gpsLon,
 )
 
 fun VehicleResultEntity.toDomain() = VehicleResult(
@@ -130,6 +134,10 @@ fun VehicleResultEntity.toDomain() = VehicleResult(
     confidence = confidence,
     status = RecognitionStatus.entries.single { it.wireValue == status },
     reviewedAt = optionalInstant(reviewedAtSeconds, reviewedAtNanos),
+    violation = violation,
+    address = address,
+    gpsLat = gps_lat,
+    gpsLon = gps_lon,
 )
 
 private fun optionalInstant(seconds: Long?, nanos: Int?): Instant? {

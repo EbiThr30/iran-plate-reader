@@ -1,5 +1,24 @@
 # Tasks
 
+## Wave 1 progress — 2026-12-19
+
+- [x] A0 — domain recognition contracts and deterministic fakes
+- [x] P1 — bounded worker foundation
+- [x] P2 — independent reviewer foundation
+- [x] P3 — persisted human approval workflow
+- [x] A1 — Room review fields and repository adapters
+- [x] A2 — review ViewModel and independent record editing
+- [x] A3 — batch selection, filters and counts
+- [x] A4 — ZIP, CSV, JSON, evidence and session metadata foundation
+- [x] R1 — P4 model gate decision: NO-GO
+
+## Wave 2 progress — 2026-12-19
+
+- [x] I1 — platform worker/reviewer/approval persisted demo
+- [x] I2 — Android review/edit/export integration test
+- [x] I3 — device test plan
+- [x] P5' — NO-GO fallback remains an explicitly labeled demo recognizer
+
 Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 [v1.1](docs/SPEC_v1.1.md) with [v1.2 overrides](docs/SPEC_v1.2.md).
 

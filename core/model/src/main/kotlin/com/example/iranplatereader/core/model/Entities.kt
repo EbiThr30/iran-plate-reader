@@ -7,6 +7,14 @@ enum class SourceKind {
     LIVE_CAMERA,
 }
 
+enum class VehicleClass {
+    CAR,
+    MOTORCYCLE,
+    BUS,
+    TRUCK,
+    OTHER,
+}
+
 data class ProjectSource(
     val kind: SourceKind,
     val locator: String?,
@@ -91,10 +99,18 @@ data class VehicleResult(
     val confidence: Double?,
     val status: RecognitionStatus,
     val reviewedAt: Instant? = null,
+    val violation: String? = null,
+    val address: String? = null,
+    val gpsLat: Double? = null,
+    val gpsLon: Double? = null,
 ) {
     init {
         require(confidence == null || confidence.isFinite() && confidence in 0.0..1.0) {
             "Confidence must be finite and between 0 and 1"
+        }
+        require(status != RecognitionStatus.AUTO_CONFIRMED ||
+            confidence != null && confidence >= 0.7) {
+            "AUTO_CONFIRMED requires confidence of at least 0.7"
         }
     }
 

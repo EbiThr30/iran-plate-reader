@@ -1,5 +1,40 @@
 # Project status
 
+## Wave 1 implementation — 2026-12-19
+
+- Implemented domain recognition contracts and fake implementations for demo use.
+- Implemented bounded engineering worker, independent reviewer and persisted
+  human approval workflow.
+- Extended Room entities to include violation, address and GPS review fields.
+- Added pure batch selection/filter/count logic and review ViewModel foundations.
+- Added a real ZIP archive writer with CSV, JSON, XLSX, README, session metadata
+  and per-record evidence placeholders.
+- P4 remains NO-GO: no authorized dataset or license-cleared model weights.
+- Device verification remains blocked by no connected device or emulator.
+
+## Wave 2 integration — 2026-12-19
+
+- Platform worker, independent reviewer and human approval flow pass one
+  persisted end-to-end integration test.
+- Android review edits, approval and ZIP report/evidence creation pass an
+  integration test.
+- Device test plan is documented but not executable without Android hardware
+  or an emulator.
+
+## Fresh audit — 2026-12-19
+
+- Android JDK 17 baseline build, unit tests and lint pass with JDK 17 and the
+  local Android SDK.
+- No Android device or emulator is connected; instrumented and live-device
+  behavior remain unexecuted.
+- The repository is on `main`, 11 commits ahead of `origin/main`, with no
+  uncommitted source changes at audit start.
+- 19 dataset-tool tests pass on synthetic fixtures; no authorized labeled
+  dataset is present.
+- The synthetic benchmark passes but is not model evaluation.
+- Ollama is available with two small local models and actual local generation
+  was verified. This does not satisfy P4.
+
 Phase 1 mock UI implementation is in place; Android UI execution and visual
 verification remain blocked by the absence of a device or emulator. The current
 A–E foundation wave is complete; the next wave has not been started, as

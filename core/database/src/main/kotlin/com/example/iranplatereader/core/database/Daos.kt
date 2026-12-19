@@ -41,6 +41,9 @@ interface VehicleTrackDao {
     )
     suspend fun getByProject(projectId: String): List<VehicleTrackEntity>
 
+    @Query("SELECT COUNT(*) FROM vehicle_tracks WHERE project_id = :projectId")
+    suspend fun countByProject(projectId: String): Int
+
     @Query("DELETE FROM vehicle_tracks WHERE id = :id")
     suspend fun deleteById(id: String): Int
 }
@@ -62,6 +65,15 @@ interface PlateObservationDao {
     )
     suspend fun getByTrackInTimestampOrder(trackId: String): List<PlateObservationEntity>
 
+    @Query("SELECT * FROM plate_observations WHERE track_id = :trackId")
+    suspend fun getByTrack(trackId: String): List<PlateObservationEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(observations: List<PlateObservationEntity>)
+
+    @Query("SELECT COUNT(*) FROM plate_observations WHERE track_id = :trackId")
+    suspend fun countByTrack(trackId: String): Int
+
     @Query("DELETE FROM plate_observations WHERE id = :id")
     suspend fun deleteById(id: String): Int
 }
@@ -76,6 +88,21 @@ interface VehicleResultDao {
 
     @Query("SELECT * FROM vehicle_results WHERE track_id = :trackId")
     suspend fun getByTrack(trackId: String): List<VehicleResultEntity>
+
+    @Query(
+        """
+        SELECT vr.* FROM vehicle_results vr
+        JOIN vehicle_tracks vt ON vt.id = vr.track_id
+        WHERE vt.project_id = :projectId
+        """,
+    )
+    suspend fun listByProject(projectId: String): List<VehicleResultEntity>
+
+    @Query("SELECT * FROM vehicle_results WHERE status = :status")
+    suspend fun listByStatus(status: String): List<VehicleResultEntity>
+
+    @Query("SELECT * FROM vehicle_results WHERE status = 'needs_review'")
+    suspend fun listNeedsReview(): List<VehicleResultEntity>
 
     @Query("DELETE FROM vehicle_results WHERE id = :id")
     suspend fun deleteById(id: String): Int
