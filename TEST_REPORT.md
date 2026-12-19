@@ -1,5 +1,33 @@
 # Test report
 
+## Demo foundations and scope
+
+The independently rerun domain test command, in `wt\wp-domain`, was:
+
+```powershell
+. .\scripts\env.ps1
+& 'C:\Users\EbiThr\tools\gradle\gradle-9.6.0\bin\gradle.bat' :core:model:test --rerun-tasks --offline --no-daemon
+```
+
+Result: 22 tests, zero failures, errors or skips. The four UI-system component
+tests also passed independently in `wt\wp-ui-system`.
+After each of the domain and UI-system merges, the following command succeeded:
+
+```powershell
+. .\scripts\env.ps1
+& 'C:\Users\EbiThr\tools\gradle\gradle-9.6.0\bin\gradle.bat' :app:testDebugUnitTest :core:database:testDebugUnitTest :core:model:test :core:common:test :core:media:test :core:ocr:test :core:fusion:test :core:export:test :feature:review:test lint assembleDebug --offline --no-daemon
+```
+
+Some tasks were up-to-date. Both OCR and fusion reported `NO-SOURCE`; no parser
+or fusion tests were run on main. In `wt\wp-demo-scope`, the following command
+passed one new Robolectric test and built the instrumented test APK, without
+executing instrumented tests:
+
+```powershell
+. .\scripts\env.ps1
+& 'C:\Users\EbiThr\tools\gradle\gradle-9.6.0\bin\gradle.bat' :app:testDebugUnitTest --tests '*DemoScopeTest' :app:assembleDebugAndroidTest --offline --no-daemon
+```
+
 ## Master-orchestrator W0 baseline — 2026-12-20
 
 The following command was run from the repository root in PowerShell with

@@ -42,9 +42,20 @@
   Their 15 focused tests passed when rerun by the integrator. A locked health
   check returned `no-device` (exit 1). A hung ADB command has no timeout;
   instrumentation retry and the stability acceptance test are not implemented.
-- Isolated domain and UI-system work packages are being corrected and checked
-  before integration. The first UI-system compile failed on an invalid import;
-  the author is fixing it, so it is not counted as integrated or passing.
+- Domain foundation was merged at `af6b5d5` after 22 independent model tests
+  passed. It rejects mixed tracks and timebases in fake fusion; review remains
+  conservative. The post-merge JVM, lint and debug assembly command succeeded.
+- The UI-system foundation was merged at `aed56a2`; its four focused tests
+  passed independently, followed by a successful full configured regression.
+  Tokens and a visible demo banner were subsequently wired into the app; default
+  navigation now parks camera, Model Manager and sample violation batch controls.
+  One targeted Robolectric navigation test passed, and the Android test APK
+  compiled; device execution and screenshot inspection are still outstanding.
+- The parser and database changes remain isolated and under review; neither
+  is integrated. OCR and fusion module build files exist, but fusion remains
+  empty and there is no integrated synthetic recognition workflow.
+- The existing AVD has ownership locks, so it was not altered. A separate
+  task-owned emulator is being investigated; no device readiness is claimed.
 
 ## Next
 

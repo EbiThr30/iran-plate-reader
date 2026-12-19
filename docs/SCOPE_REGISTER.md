@@ -6,12 +6,12 @@ inaccessible from normal navigation.
 
 | Item | Current evidence | Status |
 |---|---|---|
-| Live camera | `MainActivity.kt` invokes `LiveCameraPreview()` on import | NOT PARKED |
-| Model Manager screen | `Screen.MODELS` and `ModelManagerScreen()` are in navigation | NOT PARKED |
-| Violation and address batch workflow | `app/ui/batch/BatchManagement.kt`; later scope in `SPEC_v1.2.md` | NOT VERIFIED |
+| Live camera | `MainActivity.kt` calls `LiveCameraPreview()` only when the default-off policy is enabled | PARKED IN DEFAULT UI |
+| Model Manager screen | Navigation entry and route require the default-off policy | PARKED IN DEFAULT UI |
+| Violation and address batch workflow | Sample batch controls require the default-off policy; `app/ui/batch/BatchManagement.kt` remains present | PARTIAL: default UI parked, other entry points unverified |
 | Violation, address and GPS persistence | Room and review foundations include later-scope fields | NOT VERIFIED |
 | Additional ZIP JSON/session metadata | `core/export/ZipExporter.kt` implements the later export foundation | NOT VERIFIED |
-| Fixed 0.7 review threshold | `FakeFusion` compares confidence with `0.7f`; `Entities.kt` has an AUTO_CONFIRMED invariant | NOT PARKED |
+| Fixed 0.7 review threshold | `FakeFusion` now takes an optional draft threshold and otherwise requires review; `Entities.kt` retains an AUTO_CONFIRMED invariant | PARTIAL: settings and historical invariant unresolved |
 
 These are not permissions to process sensitive data. Parking, its feature flags,
 navigation and export behavior need implementation and tests.

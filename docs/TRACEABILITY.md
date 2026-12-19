@@ -13,7 +13,7 @@ Status is OK, PARTIAL, MISSING, BROKEN, PARKED or BLOCKED.
 | FR-04 | Background, pause, cancel and recovery | PARTIAL | Import ViewModel implements controls; background processing and durable end-to-end recovery incomplete |
 | FR-05 | Detector, tracker and OCR contracts | PARTIAL | `core/model/RecognitionContracts.kt` and `fake/Fakes.kt`; no real validated models |
 | FR-06 | Multiple independent vehicle tracks | PARTIAL | Domain and fake tracker foundations; integrated multi-vehicle pipeline missing |
-| FR-07 | Separate plate-type parsing and N-best | MISSING | No configured parser module |
+| FR-07 | Separate plate-type parsing and N-best | MISSING | OCR module is configured but has no integrated parser |
 | FR-08 | Per-track temporal fusion and best evidence | PARTIAL | Fake fusion only; quality scoring and persisted best images missing |
 | FR-09 | Persist projects, tracks and observations | PARTIAL | Room entities and repositories exist; integrated transactional lifecycle incomplete |
 | FR-10 | Human review and edit audit | PARTIAL | Review ViewModel exists; current screen is mock and edit audit incomplete |
@@ -29,7 +29,7 @@ Status is OK, PARTIAL, MISSING, BROKEN, PARKED or BLOCKED.
 |---|---|---|
 | RTL, Persian resources and bidi-safe plates | PARTIAL | RTL is forced; UI has hard-coded strings and plate segmentation is unverified |
 | Accessibility, touch targets, font scale 1.3 | PARTIAL | Accessibility and scaling matrix not verified |
-| Light/dark design tokens and contrast | PARTIAL | Material defaults are used, not the requested token set |
+| Light/dark design tokens and contrast | PARTIAL | Requested tokens and demo banner are wired; full device and screen-state validation remains |
 | No plate text, image or private URI logs | PARTIAL | Redacting logger exists; full privacy sweep pending |
 | No inference in Activity or composable | PARTIAL | Current code is demo-only; full pipeline not implemented |
 | Preserve original OCR, source PTS and edits | PARTIAL | Domain and decoder foundations; edit history integration missing |
@@ -58,5 +58,5 @@ The demo label is global, not yet verified in each screen/state.
 | Projects | M | M | M | P | U | `HistoryScreen` uses sample content |
 | Settings / About | P | M | P | P | U | `SettingsScreen` and `AboutScreen` |
 
-Out-of-scope features have not yet been parked; see `SCOPE_REGISTER.md`.
+Some later-scope controls are parked in the default UI; see `SCOPE_REGISTER.md`.
 No row should become OK without independent evidence and relevant tests.
