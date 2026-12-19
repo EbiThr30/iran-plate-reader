@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_system_demo_banner_title">نسخهٔ نمایشی</string>
+    <string name="ui_system_demo_banner_description">این برنامه در حالت نمایشی است.</string>
+    <string name="ui_system_demo_banner_accessibility_description">%1$s. %2$s</string>
+    <string name="ui_system_confidence_high">اطمینان بالا</string>
+    <string name="ui_system_confidence_medium">اطمینان متوسط</string>
+    <string name="ui_system_confidence_low">نیازمند بازبینی</string>
+    <string name="ui_system_plate_chip_accessibility_description">پلاک: %1$s</string>
+</resources>
