@@ -22,20 +22,30 @@ class PlateParserTest {
         assertEquals(PlateValidation.VALID, result.validation)
         assertEquals(0.73f, result.confidence, 0f)
         assertTrue(result.needsReview)
-        for (letter in listOf('ي', 'ى', 'ی')) {
+        for (letter in listOf('ي', 'ی')) {
             assertEquals("12ی34567", parser.parse(ocr("12${letter}34567")).primary.normalizedText)
             assertEquals(PlateValidation.VALID, parser.parse(ocr("12${letter}34567")).validation)
         }
     }
 
     @Test
-    fun `motorcycle has a separate digit only grammar`() {
-        val result = parser.parse(ocr("۱۲۳ ٤٥۶۷٨"))
+    fun `motorcycle is opt in and never guessed from a missing passenger letter`() {
+        val motorcycle = PlateGrammar(
+            PlateType.MOTORCYCLE,
+            listOf(PlateSlot.Digits(3), PlateSlot.Digits(5)),
+        )
+        val configured = ConfigurablePlateParser(DraftPlateGrammars.defaults() + motorcycle)
+        listOf("۱۲۳ ٤٥۶۷٨", "12345678", "12 5 345 67").forEach {
+            assertEquals(PlateValidation.INVALID, parser.parse(ocr(it)).validation)
+            assertNull(parser.parse(ocr(it)).type)
+        }
+        val result = configured.parse(ocr("۱۲۳ ٤٥۶۷٨"))
         assertEquals("12345678", result.primary.normalizedText)
         assertEquals(PlateType.MOTORCYCLE, result.type)
         assertEquals(PlateValidation.VALID, result.validation)
-        assertEquals(PlateValidation.INVALID, parser.parse(ocr("1234567")).validation)
-        assertEquals(PlateValidation.INVALID, parser.parse(ocr("123456789")).validation)
+        assertEquals(PlateValidation.INVALID, configured.parse(ocr("1234567")).validation)
+        assertEquals(PlateValidation.INVALID, configured.parse(ocr("123456789")).validation)
+        assertEquals(PlateValidation.INVALID, configured.parse(ocr("12 5 345 67")).validation)
     }
 
     @Test
@@ -57,7 +67,8 @@ class PlateParserTest {
         listOf(
             "", "  ", "12ب3456", "12ب345678", "1Oب34567", "12B34567",
             "12ب34O67", "12ب34567!", "12ب34567\u200f", "12ب34567\n999",
-            "12ب٣٤٥۶۷۸", "12ب34567/9",
+            "12ب٣٤٥۶۷۸", "12ب34567/9", "12ى34567", "12ب٣٤٥۶۷\u200d",
+            "12ب۳۴۵۶۷\u0301", "12ب३४५६७", "12ب34567\n", "\t12ب34567",
         ).forEach { raw ->
             val result = parser.parse(ocr(raw))
             assertEquals(PlateValidation.INVALID, result.validation)
@@ -70,7 +81,8 @@ class PlateParserTest {
     @Test
     fun `separators are accepted only at slot boundaries`() {
         listOf("1-2ب34567", "12ب34-567", "-12ب34567", "12ب34567-",
-            "12_ب34567", "12 345678").forEach {
+            "12_ب34567", "12 345678", "12--ب34567", "12- -ب34567",
+            "12\nب34567", "12\tب34567", "12\u00a0ب34567").forEach {
             assertEquals(PlateValidation.INVALID, parser.parse(ocr(it)).validation)
         }
         assertEquals(PlateValidation.VALID, parser.parse(ocr("12 - ب - 345 - 67")).validation)
@@ -84,26 +96,50 @@ class PlateParserTest {
         assertEquals(listOf(PlateValidation.VALID, PlateValidation.VALID, PlateValidation.INVALID),
             result.alternatives.map { it.validation })
         assertEquals(PlateValidation.AMBIGUOUS, result.validation)
+        assertTrue(result.hasDisagreement)
         assertNull(result.type)
         assertTrue(result.needsReview)
     }
 
     @Test
     fun `equivalent explicit alternatives do not invent disagreement`() {
-        val result = parser.parse(ocr("12ك34567", listOf("۱۲ک۳۴۵۶۷", "noise")))
+        val result = parser.parse(ocr("12ك34567", listOf("۱۲ک۳۴۵۶۷", "12 ک 345 67")))
         assertEquals(PlateValidation.VALID, result.validation)
         assertEquals(PlateType.PASSENGER, result.type)
-        assertEquals(PlateValidation.INVALID, result.alternatives.last().validation)
+        assertFalse(result.hasDisagreement)
         assertTrue(result.needsReview)
     }
 
     @Test
-    fun `valid alternative never replaces an invalid primary`() {
-        val result = parser.parse(ocr("12B34567", listOf("12ب34567")))
+    fun `different invalid alternative is disagreement not a valid single reading`() {
+        val result = parser.parse(ocr("12ب34567", listOf("12ب34O67")))
+        assertEquals(PlateValidation.VALID, result.primary.validation)
+        assertEquals(PlateValidation.INVALID, result.alternatives.single().validation)
+        assertEquals("12ب34O67", result.alternatives.single().rawText)
+        assertEquals("12ب34O67", result.alternatives.single().normalizedText)
+        assertTrue(result.hasDisagreement)
+        assertEquals(PlateValidation.AMBIGUOUS, result.validation)
+        assertNull(result.type)
+    }
+
+    @Test
+    fun `valid alternative never replaces an invalid primary and disagreement stays visible`() {
+        val result = parser.parse(ocr("12B34567", listOf("12ب34567", "invalid")))
         assertEquals(PlateValidation.INVALID, result.validation)
         assertEquals("12B34567", result.primary.rawText)
-        assertEquals(PlateValidation.VALID, result.alternatives.single().validation)
+        assertEquals(PlateValidation.INVALID, result.primary.validation)
+        assertEquals(PlateValidation.VALID, result.alternatives.first().validation)
+        assertEquals(PlateValidation.INVALID, result.alternatives.last().validation)
+        assertTrue(result.hasDisagreement)
         assertNull(result.type)
+    }
+
+    @Test
+    fun `invalid primary with identical invalid alternative does not invent disagreement`() {
+        val result = parser.parse(ocr("12B34567", listOf("۱۲b۳۴۵۶۷")))
+        assertEquals(PlateValidation.INVALID, result.validation)
+        assertEquals(PlateValidation.INVALID, result.alternatives.single().validation)
+        assertFalse(result.hasDisagreement)
     }
 
     @Test
@@ -122,15 +158,15 @@ class PlateParserTest {
 
     @Test
     fun `ambiguous alternative is reported even when primary is unambiguous`() {
-        val passenger = DraftPlateGrammars.defaults().first()
+        val motorcycle = PlateGrammar(PlateType.MOTORCYCLE, listOf(PlateSlot.Digits(8)))
         val other = PlateGrammar(PlateType.OTHER, listOf(PlateSlot.Digits(8)))
-        val configured = ConfigurablePlateParser(DraftPlateGrammars.defaults() + other)
+        val configured = ConfigurablePlateParser(DraftPlateGrammars.defaults() + motorcycle + other)
         val result = configured.parse(ocr("12ب34567", listOf("12345678")))
         assertEquals(PlateValidation.VALID, result.primary.validation)
         assertEquals(PlateValidation.AMBIGUOUS, result.alternatives.single().validation)
         assertEquals(PlateValidation.AMBIGUOUS, result.validation)
         assertNull(result.type)
-        assertEquals(PlateType.PASSENGER, passenger.type)
+        assertTrue(result.hasDisagreement)
     }
 
     @Test
@@ -157,6 +193,16 @@ class PlateParserTest {
             assertFalse(text.contains("12ب34567"))
             assertFalse(text.contains("12پ34567"))
         }
+    }
+
+    @Test
+    fun `internal normalization diagnostics never expose plate text`() {
+        val constructor = Class.forName(
+            "com.example.iranplatereader.core.ocr.NormalizedInput",
+        ).getDeclaredConstructor(String::class.java, Set::class.java, Boolean::class.javaPrimitiveType)
+        constructor.isAccessible = true
+        val input = constructor.newInstance("12ب34567", emptySet<Int>(), false)
+        assertFalse(input.toString().contains("12ب34567"))
     }
 
     private fun ocr(

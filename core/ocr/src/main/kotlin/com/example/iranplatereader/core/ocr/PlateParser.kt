@@ -37,10 +37,10 @@ class PlateGrammar(val type: PlateType, slots: List<PlateSlot>) {
 }
 
 /**
- * Draft visual-order examples: passenger 2 digits / letter / 3 digits / 2 digits and
- * motorcycle 3 digits / 5 digits. These are not an approved plate-format policy. OTHER
- * is intentionally not inferred: supply its grammar explicitly. Latin letters are not
- * transliterated to Persian letters.
+ * The passenger example is 2 digits / letter / 3 digits / 2 digits in visual order.
+ * Its letter list and format are draft examples, not authoritative or approved. MOTORCYCLE
+ * and OTHER are intentionally not inferred: supply their grammars explicitly. Latin letters
+ * are not transliterated to Persian letters.
  */
 object DraftPlateGrammars {
     fun defaults(): List<PlateGrammar> = listOf(
@@ -53,7 +53,6 @@ object DraftPlateGrammars {
                 PlateSlot.Digits(2),
             ),
         ),
-        PlateGrammar(PlateType.MOTORCYCLE, listOf(PlateSlot.Digits(3), PlateSlot.Digits(5))),
     )
 }
 
@@ -76,12 +75,15 @@ class ParsedPlateCandidate internal constructor(
 /**
  * Confidence belongs to the original OCR result, not to the parser or each alternative.
  * A syntactic match is not recognition, approval, or a calibrated confidence estimate.
+ * [hasDisagreement] compares all normalized candidates, even invalid ones. An invalid
+ * primary keeps the overall INVALID status despite disagreement or valid alternatives.
  */
 class PlateParseResult internal constructor(
     val primary: ParsedPlateCandidate,
     val alternatives: List<ParsedPlateCandidate>,
     val confidence: Float,
     val validation: PlateValidation,
+    val hasDisagreement: Boolean,
 ) {
     val type: PlateType? =
         if (validation == PlateValidation.VALID) primary.matchingTypes.single() else null
@@ -90,7 +92,8 @@ class PlateParseResult internal constructor(
     val needsReview: Boolean = true
 
     override fun toString(): String =
-        "PlateParseResult(text=<redacted>, confidence=$confidence, validation=$validation, type=$type)"
+        "PlateParseResult(text=<redacted>, confidence=$confidence, validation=$validation, " +
+            "type=$type, hasDisagreement=$hasDisagreement)"
 }
 
 fun interface PlateParser {
@@ -100,8 +103,10 @@ fun interface PlateParser {
 /**
  * Parses [OcrResult.rawText] and its explicitly supplied alternatives in their original order;
  * the upstream normalizedText is not treated as an additional observation. Never substitutes
- * a valid alternative for an invalid primary or guesses visually confusable characters. Spaces
- * and hyphens are accepted only between grammar slots; other characters remain invalid.
+ * a valid alternative for an invalid primary or guesses visually confusable characters. ASCII
+ * spaces and at most one hyphen per separator are accepted only between grammar slots; other
+ * characters remain invalid. Only digit-script, Arabic kaf/yeh and Latin case variants are
+ * normalized; Arabic alif maqsura and visually similar OCR characters are not substituted.
  */
 class ConfigurablePlateParser(
     grammars: List<PlateGrammar> = DraftPlateGrammars.defaults(),
@@ -111,18 +116,15 @@ class ConfigurablePlateParser(
     override fun parse(result: OcrResult): PlateParseResult {
         val primary = parseCandidate(result.rawText)
         val alternatives = result.alternatives.map(::parseCandidate)
-        val distinctValidReadings = (listOf(primary) + alternatives)
-            .filter { it.validation == PlateValidation.VALID }
-            .map { it.normalizedText to it.matchingTypes.single() }
-            .distinct()
+        val hasDisagreement = alternatives.any { it.normalizedText != primary.normalizedText }
         val validation = when {
             primary.validation == PlateValidation.INVALID -> PlateValidation.INVALID
             primary.validation == PlateValidation.AMBIGUOUS ||
                 alternatives.any { it.validation == PlateValidation.AMBIGUOUS } ||
-                distinctValidReadings.size > 1 -> PlateValidation.AMBIGUOUS
+                hasDisagreement -> PlateValidation.AMBIGUOUS
             else -> PlateValidation.VALID
         }
-        return PlateParseResult(primary, alternatives, result.confidence, validation)
+        return PlateParseResult(primary, alternatives, result.confidence, validation, hasDisagreement)
     }
 
     private fun parseCandidate(raw: String): ParsedPlateCandidate {
@@ -135,24 +137,30 @@ class ConfigurablePlateParser(
 private data class NormalizedInput(
     val text: String,
     val separatorPositions: Set<Int>,
-    val invalidEdgeSeparator: Boolean,
-)
+    val invalidSeparators: Boolean,
+) {
+    override fun toString(): String = "NormalizedInput(text=<redacted>)"
+}
 
 private fun normalize(raw: String): NormalizedInput {
     val text = StringBuilder()
     val positions = mutableSetOf<Int>()
-    val trimmed = raw.trim()
+    val trimmed = raw.trim(' ')
+    var hyphensInSeparator = 0
+    var repeatedHyphen = false
     for (character in trimmed) {
-        if (character.isWhitespace() || character == '-') {
+        if (character == ' ' || character == '-') {
             positions.add(text.length)
+            if (character == '-' && ++hyphensInSeparator > 1) repeatedHyphen = true
         } else {
             text.append(normalizeCharacter(character))
+            hyphensInSeparator = 0
         }
     }
     return NormalizedInput(
         text.toString(),
         positions,
-        0 in positions || text.length in positions,
+        repeatedHyphen || 0 in positions || text.length in positions,
     )
 }
 
@@ -160,13 +168,13 @@ private fun normalizeCharacter(character: Char): Char = when (character) {
     in '\u06F0'..'\u06F9' -> '0' + (character - '\u06F0')
     in '\u0660'..'\u0669' -> '0' + (character - '\u0660')
     '\u0643' -> '\u06A9'
-    '\u064A', '\u0649' -> '\u06CC'
+    '\u064A' -> '\u06CC'
     in 'a'..'z' -> character.uppercaseChar()
     else -> character
 }
 
 private fun PlateGrammar.matches(input: NormalizedInput): Boolean {
-    if (input.invalidEdgeSeparator) return false
+    if (input.invalidSeparators) return false
     var offset = 0
     val boundaries = mutableSetOf<Int>()
     for (slot in slots) {
