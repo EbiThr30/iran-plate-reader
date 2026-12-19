@@ -19,7 +19,15 @@ After each of the domain and UI-system merges, the following command succeeded:
 ```
 
 Some tasks were up-to-date. Both OCR and fusion reported `NO-SOURCE`; no parser
-or fusion tests were run on main. In `wt\wp-demo-scope`, the following command
+or fusion tests were run on main in those runs. A later independent parser run
+in `wt\wp-parser` passed 15 tests, with zero failures, errors or skips:
+
+```powershell
+. .\scripts\env.ps1
+& 'C:\Users\EbiThr\tools\gradle\gradle-9.6.0\bin\gradle.bat' :core:ocr:test --rerun-tasks --offline --no-daemon
+```
+
+In `wt\wp-demo-scope`, the following command
 passed one new Robolectric test and built the instrumented test APK, without
 executing instrumented tests:
 

@@ -13,7 +13,7 @@ Status is OK, PARTIAL, MISSING, BROKEN, PARKED or BLOCKED.
 | FR-04 | Background, pause, cancel and recovery | PARTIAL | Import ViewModel implements controls; background processing and durable end-to-end recovery incomplete |
 | FR-05 | Detector, tracker and OCR contracts | PARTIAL | `core/model/RecognitionContracts.kt` and `fake/Fakes.kt`; no real validated models |
 | FR-06 | Multiple independent vehicle tracks | PARTIAL | Domain and fake tracker foundations; integrated multi-vehicle pipeline missing |
-| FR-07 | Separate plate-type parsing and N-best | MISSING | OCR module is configured but has no integrated parser |
+| FR-07 | Separate plate-type parsing and N-best | PARTIAL | Draft configurable parser preserves candidates and marks disagreement; non-passenger grammars need explicit configuration and app integration is missing |
 | FR-08 | Per-track temporal fusion and best evidence | PARTIAL | Fake fusion only; quality scoring and persisted best images missing |
 | FR-09 | Persist projects, tracks and observations | PARTIAL | Room entities and repositories exist; integrated transactional lifecycle incomplete |
 | FR-10 | Human review and edit audit | PARTIAL | Review ViewModel exists; current screen is mock and edit audit incomplete |

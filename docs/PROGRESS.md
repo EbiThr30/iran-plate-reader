@@ -51,9 +51,12 @@
   navigation now parks camera, Model Manager and sample violation batch controls.
   One targeted Robolectric navigation test passed, and the Android test APK
   compiled; device execution and screenshot inspection are still outstanding.
-- The parser and database changes remain isolated and under review; neither
-  is integrated. OCR and fusion module build files exist, but fusion remains
-  empty and there is no integrated synthetic recognition workflow.
+- A draft configurable parser was merged at `c031927`, after independent review
+  and 15 independently rerun tests passed. It never substitutes an alternative
+  for the raw primary reading, marks disagreement and always requires review.
+  Motorcycle and other grammars require explicit configuration; the default
+  passenger grammar is not authoritative. Fusion remains empty on main,
+  database changes are isolated, and no synthetic workflow is integrated.
 - The existing AVD has ownership locks, so it was not altered. A separate
   task-owned emulator is being investigated; no device readiness is claimed.
 
