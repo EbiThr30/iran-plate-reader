@@ -6,6 +6,7 @@ import com.example.iranplatereader.core.model.fake.FakeFusion
 import com.example.iranplatereader.core.model.fake.FakeOcr
 import com.example.iranplatereader.core.model.fake.FakeTracker
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -87,6 +88,137 @@ class RecognitionContractsTest {
     }
 
     @Test
+    fun `demo feature policy is default off and can be configured by integrators`() {
+        assertEquals(
+            DemoFeaturePolicy(
+                liveCameraEnabled = false,
+                modelManagerEnabled = false,
+                violationBatchEnabled = false,
+                extraZipExportEnabled = false,
+            ),
+            DemoFeaturePolicy(),
+        )
+        assertTrue(
+            DemoFeaturePolicy(liveCameraEnabled = true).liveCameraEnabled,
+        )
+    }
+
+    @Test
+    fun `fusion without threshold or normalized reading conservatively needs review`() {
+        val trackId = TrackId.newId()
+        val timestamp = SourceTimestamp(100, SourceTimebase.NANOSECONDS)
+        val highConfidence = observation(trackId, timestamp, "A", 0.99)
+        val missingReading = observation(trackId, timestamp, null, 0.99)
+
+        assertTrue(FakeFusion.merge(listOf(highConfidence)).needsReview)
+        assertTrue(
+            FakeFusion.merge(listOf(missingReading), draftReviewThreshold = 0.5).needsReview,
+        )
+        assertTrue(
+            FakeFusion.merge(
+                listOf(observation(trackId, timestamp, " ", 0.99)),
+                draftReviewThreshold = 0.5,
+            ).needsReview,
+        )
+    }
+
+    @Test
+    fun `explicit review threshold changes only the draft review label`() {
+        val trackId = TrackId.newId()
+        val timestamp = SourceTimestamp(100, SourceTimebase.NANOSECONDS)
+        val input = listOf(observation(trackId, timestamp, "A", 0.8))
+
+        val belowThreshold = FakeFusion.merge(input, draftReviewThreshold = 0.81)
+        val meetsThreshold = FakeFusion.merge(input, draftReviewThreshold = 0.8)
+
+        assertTrue(belowThreshold.needsReview)
+        assertFalse(meetsThreshold.needsReview)
+        assertEquals(belowThreshold.selectedText, meetsThreshold.selectedText)
+        assertEquals(belowThreshold.confidence, meetsThreshold.confidence)
+        assertEquals(belowThreshold.disagreement, meetsThreshold.disagreement)
+
+        val disagreement = FakeFusion.merge(
+            listOf(
+                observation(trackId, timestamp, "A", 0.99),
+                observation(trackId, timestamp, "B", 0.99),
+            ),
+            draftReviewThreshold = 0.5,
+        )
+        assertTrue(disagreement.needsReview)
+    }
+
+    @Test
+    fun `fusion rejects invalid draft review thresholds`() {
+        val input = listOf(
+            observation(TrackId.newId(), SourceTimestamp(100, SourceTimebase.NANOSECONDS), "A", 0.9),
+        )
+        listOf(
+            -0.01,
+            1.01,
+            Double.NaN,
+            Double.POSITIVE_INFINITY,
+            Double.NEGATIVE_INFINITY,
+        ).forEach { threshold ->
+            assertThrows(IllegalArgumentException::class.java) {
+                FakeFusion.merge(input, draftReviewThreshold = threshold)
+            }
+        }
+    }
+
+    @Test
+    fun `fusion rejects observations from different tracks even with identical readings`() {
+        val timestamp = SourceTimestamp(100, SourceTimebase.NANOSECONDS)
+        val observations = listOf(
+            observation(TrackId.newId(), timestamp, "SAME", 0.9),
+            observation(TrackId.newId(), timestamp, "SAME", 0.9),
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            FakeFusion.merge(observations)
+        }
+    }
+
+    @Test
+    fun `fusion rejects same-track observations with different timebases`() {
+        val trackId = TrackId.newId()
+        val observations = listOf(
+            observation(trackId, SourceTimestamp(500, SourceTimebase(1, 1_000)), "EARLIER", 0.9),
+            observation(trackId, SourceTimestamp(1, SourceTimebase(1, 1)), "LATER", 0.9),
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            FakeFusion.merge(observations, draftReviewThreshold = 0.0)
+        }
+    }
+
+    @Test
+    fun `empty fusion remains conservative and threshold endpoints only affect review label`() {
+        val trackId = TrackId.newId()
+        val timestamp = SourceTimestamp(1, SourceTimebase.NANOSECONDS)
+
+        val empty = FakeFusion.merge(emptyList(), draftReviewThreshold = 0.0)
+        assertEquals(null, empty.selectedText)
+        assertEquals(0f, empty.confidence)
+        assertTrue(empty.needsReview)
+        assertFalse(empty.disagreement)
+
+        val zeroConfidence = FakeFusion.merge(
+            listOf(observation(trackId, timestamp, "A", 0.0)),
+            draftReviewThreshold = 0.0,
+        )
+        val fullConfidence = FakeFusion.merge(
+            listOf(observation(trackId, timestamp, "B", 1.0)),
+            draftReviewThreshold = 1.0,
+        )
+        assertFalse(zeroConfidence.needsReview)
+        assertFalse(fullConfidence.needsReview)
+        assertEquals("A", zeroConfidence.selectedText)
+        assertEquals("B", fullConfidence.selectedText)
+        assertEquals(0f, zeroConfidence.confidence)
+        assertEquals(1f, fullConfidence.confidence)
+    }
+
+    @Test
     fun `fake exporter returns a bounded receipt`() {
         val projectId = ProjectId.newId()
         val result = FakeExporter.export(
@@ -106,4 +238,19 @@ class RecognitionContractsTest {
         ))
         assertTrue(session.recordList.isEmpty())
     }
+
+    private fun observation(
+        trackId: TrackId,
+        timestamp: SourceTimestamp,
+        normalizedText: String?,
+        confidence: Double,
+    ) = PlateObservation(
+        id = ObservationId.newId(),
+        trackId = trackId,
+        timestamp = timestamp,
+        rawOcrText = "raw",
+        normalizedOcrText = normalizedText,
+        confidence = confidence,
+        status = RecognitionStatus.NEEDS_REVIEW,
+    )
 }
