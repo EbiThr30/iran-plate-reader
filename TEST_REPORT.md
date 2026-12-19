@@ -18,8 +18,11 @@ After each of the domain and UI-system merges, the following command succeeded:
 & 'C:\Users\EbiThr\tools\gradle\gradle-9.6.0\bin\gradle.bat' :app:testDebugUnitTest :core:database:testDebugUnitTest :core:model:test :core:common:test :core:media:test :core:ocr:test :core:fusion:test :core:export:test :feature:review:test lint assembleDebug --offline --no-daemon
 ```
 
-Some tasks were up-to-date. Both OCR and fusion reported `NO-SOURCE`; no parser
-or fusion tests were run on main in those runs. A later independent parser run
+The same command succeeded after the demo-scope merge (17 tasks executed,
+104 up-to-date) and after the parser merge (6 executed, 118 up-to-date).
+Both OCR and fusion reported `NO-SOURCE` before the parser merge; fusion still
+reported `NO-SOURCE` afterward. The parser tests ran on main after the merge.
+A separate independent parser run
 in `wt\wp-parser` passed 15 tests, with zero failures, errors or skips:
 
 ```powershell
