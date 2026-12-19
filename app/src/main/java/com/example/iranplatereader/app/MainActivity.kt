@@ -30,8 +30,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +65,9 @@ import com.example.iranplatereader.app.theme.AndroidThemeSettingsStorage
 import com.example.iranplatereader.app.theme.ThemeMode
 import com.example.iranplatereader.app.theme.ThemeSettings
 import com.example.iranplatereader.app.theme.ThemeSettingsRepository
+import com.example.iranplatereader.app.ui.system.DemoBanner
+import com.example.iranplatereader.app.ui.system.UiSystemTokens
+import com.example.iranplatereader.core.model.DemoFeaturePolicy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -125,11 +126,11 @@ private fun PlateReaderDemo(repository: ThemeSettingsRepository) {
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
-            colorScheme = if (dark) darkColorScheme() else lightColorScheme(),
+            colorScheme = if (dark) UiSystemTokens.darkColorScheme() else UiSystemTokens.lightColorScheme(),
             typography = typography,
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
-                DemoNavigation(settings, saving, videoImport) { newSettings ->
+                DemoNavigation(settings, saving, videoImport, DemoFeaturePolicy()) { newSettings ->
                     if (!saving) {
                         saving = true
                         scope.launch {
@@ -155,6 +156,7 @@ private fun DemoNavigation(
     settings: ThemeSettings,
     saving: Boolean,
     videoImport: VideoImportViewModel,
+    featurePolicy: DemoFeaturePolicy,
     saveSettings: (ThemeSettings) -> Unit,
 ) {
     val navController = rememberNavController()
@@ -170,12 +172,13 @@ private fun DemoNavigation(
     }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("پلاک‌خوان — نسخه نمایشی", style = MaterialTheme.typography.titleLarge)
+        DemoBanner()
         Text("نتایج پلاک نمایشی‌اند؛ تشخیص پلاک و خروجی واقعی هنوز فعال نیست.")
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Screen.entries.forEach { screen ->
+            Screen.entries.filter { it != Screen.MODELS || featurePolicy.modelManagerEnabled }.forEach { screen ->
                 if (current?.destination?.route == screen.name) {
                     Button(onClick = {}, modifier = Modifier.testTag("nav_${screen.name}")) { Text(screen.title) }
                 } else {
@@ -189,13 +192,15 @@ private fun DemoNavigation(
             modifier = Modifier.weight(1f),
         ) {
             composable(Screen.DASHBOARD.name) { Dashboard(navigate) }
-            composable(Screen.IMPORT.name) { ImportScreen(videoImport, navigate) }
+            composable(Screen.IMPORT.name) { ImportScreen(videoImport, navigate, featurePolicy) }
             composable(Screen.PROCESSING.name) { ProcessingScreen(navigate) }
-            composable(Screen.RESULTS.name) { ResultsScreen(navigate) }
+            composable(Screen.RESULTS.name) { ResultsScreen(navigate, featurePolicy) }
             composable(Screen.VEHICLE.name) { VehicleScreen() }
             composable(Screen.REPORTS.name) { ReportsScreen() }
             composable(Screen.HISTORY.name) { HistoryScreen(navigate) }
-            composable(Screen.MODELS.name) { ModelManagerScreen() }
+            if (featurePolicy.modelManagerEnabled) {
+                composable(Screen.MODELS.name) { ModelManagerScreen() }
+            }
             composable(Screen.SETTINGS.name) { SettingsScreen(settings, saving, saveSettings) }
             composable(Screen.ABOUT.name) { AboutScreen() }
         }
@@ -222,7 +227,11 @@ private fun Dashboard(navigate: (Screen) -> Unit) = Page("داشبورد") {
 }
 
 @Composable
-private fun ImportScreen(videoImport: VideoImportViewModel, navigate: (Screen) -> Unit) = Page("انتخاب ورودی") {
+private fun ImportScreen(
+    videoImport: VideoImportViewModel,
+    navigate: (Screen) -> Unit,
+    featurePolicy: DemoFeaturePolicy,
+) = Page("انتخاب ورودی") {
     val state by videoImport.state.collectAsState()
     var projectName by rememberSaveable { mutableStateOf("") }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -282,7 +291,7 @@ private fun ImportScreen(videoImport: VideoImportViewModel, navigate: (Screen) -
             }
         }
     }
-    LiveCameraPreview()
+    if (featurePolicy.liveCameraEnabled) LiveCameraPreview()
     Button(onClick = { navigate(Screen.PROCESSING) }) { Text("نمایش نمونه پردازش") }
 }
 
@@ -293,16 +302,23 @@ private fun ProcessingScreen(navigate: (Screen) -> Unit) = Page("پردازش ن
 }
 
 @Composable
-private fun ResultsScreen(navigate: (Screen) -> Unit) = Page("نتایج نمونه") {
+private fun ResultsScreen(navigate: (Screen) -> Unit, featurePolicy: DemoFeaturePolicy) = Page("نتایج نمونه") {
+    DemoRepository.vehicles[0].let { DemoCard(it.title, it.description) }
+    DemoRepository.vehicles[1].let { DemoCard(it.title, it.description) }
+    if (featurePolicy.violationBatchEnabled) ViolationBatchControls()
+    Button(onClick = { navigate(Screen.VEHICLE) }) { Text("جزئیات نمونه") }
+    OutlinedButton(onClick = { navigate(Screen.REPORTS) }) { Text("گزارش نمونه") }
+}
+
+@Composable
+private fun ViolationBatchControls() {
     var code by rememberSaveable { mutableStateOf("") }
     var selectedFirst by rememberSaveable { mutableStateOf(false) }
     var selectedSecond by rememberSaveable { mutableStateOf(false) }
     var outcome by rememberSaveable { mutableStateOf("") }
-    DemoRepository.vehicles[0].let { DemoCard(it.title, it.description) }
     OutlinedButton(onClick = { selectedFirst = !selectedFirst }) {
         Text(if (selectedFirst) "حذف خودرو نمونه ۱ از انتخاب" else "انتخاب خودرو نمونه ۱")
     }
-    DemoRepository.vehicles[1].let { DemoCard(it.title, it.description) }
     OutlinedButton(onClick = { selectedSecond = !selectedSecond }) {
         Text(if (selectedSecond) "حذف خودرو نمونه ۲ از انتخاب" else "انتخاب خودرو نمونه ۲")
     }
@@ -321,15 +337,13 @@ private fun ResultsScreen(navigate: (Screen) -> Unit) = Page("نتایج نمو�
     ) { Text("اعمال گروهی نمونه") }
     if (outcome.isNotEmpty()) Text(outcome)
     Text("این انتخاب و کد صرفاً نمایشی است و ثبت یا ارسال نمی‌شود.")
-    Button(onClick = { navigate(Screen.VEHICLE) }) { Text("جزئیات نمونه") }
-    OutlinedButton(onClick = { navigate(Screen.REPORTS) }) { Text("گزارش نمونه") }
 }
 
 @Composable
 private fun VehicleScreen() = Page("جزئیات خودرو نمونه") {
     var decision by rememberSaveable { mutableStateOf("بدون تصمیم") }
     DemoCard("شواهد", "تصویر خودرو و پلاک واقعی هنوز موجود نیست.")
-    Text("تصمیم تخلف با افسر است؛ این تصمیم فقط نمونه است و ثبت نمی‌شود.")
+    Text("بازبینی نتیجه فقط نمونه است و ثبت نمی‌شود.")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { decision = "تأیید نمونه" }) { Text("تأیید نمونه") }
         OutlinedButton(onClick = { decision = "رد نمونه" }) { Text("رد نمونه") }

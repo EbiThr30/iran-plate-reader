@@ -4,7 +4,6 @@ import android.view.View
 import android.widget.TimePicker
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -56,7 +55,6 @@ class DemoNavigationTest {
             "VEHICLE" to "جزئیات خودرو نمونه",
             "REPORTS" to "گزارش و خروجی",
             "HISTORY" to "تاریخچه",
-            "MODELS" to "مدیریت مدل",
             "SETTINGS" to "تنظیمات",
             "ABOUT" to "درباره",
             "DASHBOARD" to "داشبورد",
@@ -81,8 +79,6 @@ class DemoNavigationTest {
         compose.onNodeWithText("گزارش نمونه").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")
         compose.onNodeWithText("خروجی واقعی هنوز فعال نیست").assertIsNotEnabled()
-        compose.onNodeWithTag("nav_MODELS").performScrollTo().performClick()
-        compose.onNodeWithText("نصب مدل فعال نیست").assertIsNotEnabled()
     }
 
     @Test
@@ -151,9 +147,13 @@ class DemoNavigationTest {
     }
 
     @Test
-    fun cameraIsOptInOnImportPage() {
+    fun laterScopeFeaturesAreAbsentFromDefaultNavigation() {
+        compose.onNodeWithTag("nav_MODELS").assertDoesNotExist()
         compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
-        compose.onNodeWithText("شروع دوربین موبایل").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("شروع دوربین موبایل").assertDoesNotExist()
+        compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
+        compose.onNodeWithText("کد تخلف نمونه").assertDoesNotExist()
+        compose.onNodeWithText("اعمال گروهی نمونه").assertDoesNotExist()
     }
 
     @Test
