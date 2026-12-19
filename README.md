@@ -35,7 +35,8 @@ Prerequisites: JDK 17 and Android SDK packages `platforms/android-37.1` and
 
 Pass `-JavaHome` and `-AndroidHome` to the script for different local tool
 locations. Configured modules are `:app`, `:core:model`, `:core:common`,
-`:core:database`, `:core:media`, `:core:export` and `:feature:review`. Their
+`:core:database`, `:core:media`, `:core:ocr`, `:core:fusion`, `:core:export`
+and `:feature:review`. OCR and fusion are currently empty module foundations. Their
 foundations are not an integrated recognition or export pipeline. Do not commit
 `local.properties`.
 No separate Kotlin CLI setup is needed: the Gradle wrapper resolves the pinned Kotlin Gradle and Compose compiler plugins. The optional GitHub Action `fwilhe2/setup-kotlin` installs standalone `kotlinc`, which this Gradle Android build does not use.
