@@ -1,5 +1,26 @@
 # Test report
 
+## Wave 0 screenshot foundation — 2026-12-19
+
+- Android SDK emulator package and API 36.1 Google APIs system image are installed.
+- AVD `Pixel_7_API_36` booted successfully and `adb devices -l` reported
+  `emulator-5554`, `BOOT_COMPLETED=1`.
+- Roborazzi 1.82.0 and Robolectric 4.18.1 are configured for JVM Compose captures.
+- Six screenshot tests passed and `verifyRoborazziDebug` passed:
+  - `dashboard_dark.png`
+  - `dashboard_light.png`
+  - `results_with_data.png`
+  - `results_empty.png`
+  - `settings.png`
+  - `vehicle_detail.png`
+- The app was installed and launched on the emulator. `adb screencap` produced
+  `screenshots/current/emulator_wave0_app_dashboard.png`.
+- The connected suite ran 21 tests on the emulator: 15 passed and 6 failed.
+  Failures are existing theme-persistence and synthetic video decode timeout tests;
+  no screenshot-baseline failure is part of that result.
+- `docs/MASTER_ROADMAP_v2.md`, `docs/EMULATOR_SETUP.md`, and
+  `docs/SCREENSHOT_TESTING.md` describe the setup and acceptance commands.
+
 ## Fresh audit baseline — 2026-12-19
 
 ## Wave 1 implementation verification — 2026-12-19
@@ -27,6 +48,18 @@
   reports and evidence entry creation.
 - `docs/DEVICE_TEST_PLAN.md` defines manual device checks; no device/execution
   claim is made.
+
+## Fresh completion check — 2026-12-19
+
+- Engineering platform: 96 tests passed, 1 skipped.
+- Dataset tooling: 19 tests passed.
+- Android: `testDebugUnitTest lint assembleDebug --rerun-tasks --no-daemon --offline`
+  — **BUILD SUCCESSFUL**; 103 actionable Gradle tasks completed.
+- Native-library strip warning remains an informational build warning:
+  `libandroidx.graphics.path.so`, `libimage_processing_util_jni.so`,
+  `libsurface_util_jni.so` were packaged as-is.
+- `adb devices -l` reported no connected devices or emulator.
+- Debug APK exists under `app/build/outputs/apk/debug/app-debug.apk`.
 
 - Android build, JVM tests and lint ran with JDK 17 and the local Android SDK:
   `testDebugUnitTest lint assembleDebug --no-daemon --offline` — **passed**
