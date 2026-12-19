@@ -4,18 +4,20 @@
 
 Before changing code, read these sources in order:
 
-1. [SPEC_v1.1.md](SPEC_v1.1.md) and its later [v1.2 overrides](SPEC_v1.2.md) — product requirements and engineering constraints.
-2. [PROJECT_STATUS.md](../PROJECT_STATUS.md) and [TASKS.md](../TASKS.md) — current phase and unfinished work.
-3. [ROADMAP.md](../ROADMAP.md) — phase order and approval gates.
+1. [PROGRESS.md](PROGRESS.md), [MASTER_PLAN.md](MASTER_PLAN.md) and
+   [SPEC_v1.1.md](SPEC_v1.1.md) — current demo scope, progress and plan.
+2. [TRACEABILITY.md](TRACEABILITY.md) and [SCOPE_REGISTER.md](SCOPE_REGISTER.md)
+   — gaps and later-scope features that still need to be parked.
+3. [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md) — worktree and integration rules.
 4. The relevant ADRs in [adr/](adr/) — approved decisions and unresolved proposals.
 5. [ARCHITECTURE.md](ARCHITECTURE.md) and [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) — module boundaries and repository layout.
 6. [TEST_REPORT.md](../TEST_REPORT.md) — last verified build, test, and lint results.
 7. [LEGACY_REFERENCE_REVIEW.md](LEGACY_REFERENCE_REVIEW.md) — newer reference
    material, observed scope conflicts, and decisions pending with the user.
 
-If these documents disagree, `SPEC_v1.2.md` overrides `SPEC_v1.1.md` where stated;
-`PROJECT_STATUS.md` is the latest status snapshot. Update related status and test
-documents whenever implementation changes make them stale.
+The current master request selects v1.1 for demo work. The later
+`SPEC_v1.2.md` additions remain in the repository but are not the current
+demo scope. Update related status and test documents as implementation changes.
 
 ## Current starting point
 
@@ -72,10 +74,9 @@ Record exact commands, outcomes, warnings, and limitations in `TEST_REPORT.md`.
 
 - Check `git status` and inspect the target files before editing. Preserve existing
   staged, unstaged, and untracked work; do not reset, clean, or overwrite it.
-- Follow the current user-requested phase plan described in `ROADMAP.md`, with
-  explicit approval between phases. Older task and spec documents are historical
-  where they conflict with the current request; do not bypass technical gates or
-  unresolved decisions.
+- Follow `MASTER_PLAN.md` and the current user's request to continue without
+  routine approval pauses. Older phase and scope documents are historical where
+  they conflict; do not present incomplete or unvalidated work as complete.
 - Keep modules replaceable behind interfaces. UI calls use cases; do not put
   inference or processing logic in Activities or Composables.
 - Preserve raw model output and source-video PTS. Keep ambiguous or low-confidence

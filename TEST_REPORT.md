@@ -54,6 +54,15 @@ The installed tool locations and missing-path handling of `scripts/env.ps1`
 were checked in separate PowerShell processes; no user or machine environment
 variables were modified.
 
+The integrator ran `powershell.exe -NoProfile -File tools\emulator\tests\run-tests.ps1`
+in the isolated emulator worktree: **15 tests passed**, including exclusive
+lock behavior, stale-lock preservation, physical-phone rejection and health
+entry-point exit codes. After integration, the command
+`powershell.exe -NoProfile -File tools\emulator\health-check.ps1 -AdbPath 'C:\Users\EbiThr\tools\android-sdk\platform-tools\adb.exe'`
+returned `no-device` and exit code 1; the lock was released. ADB calls have no
+timeout. No emulator stability, instrumented runner or device acceptance is
+established by these checks.
+
 The screenshot named `results_empty.png` was inspected and shows the import
 screen. The emulator image named `emulator_wave0_app_dashboard.png` shows a
 splash screen. Neither image establishes its stated screen.

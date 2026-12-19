@@ -38,8 +38,13 @@
 
 ## W2/W3 — in progress
 
-- Isolated emulator-lock, domain and UI-system work packages are being
-  implemented and independently checked before integration.
+- Emulator lock and health check were integrated after an independent review.
+  Their 15 focused tests passed when rerun by the integrator. A locked health
+  check returned `no-device` (exit 1). A hung ADB command has no timeout;
+  instrumentation retry and the stability acceptance test are not implemented.
+- Isolated domain and UI-system work packages are being corrected and checked
+  before integration. The first UI-system compile failed on an invalid import;
+  the author is fixing it, so it is not counted as integrated or passing.
 
 ## Next
 
