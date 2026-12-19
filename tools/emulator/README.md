@@ -18,13 +18,16 @@ callers must use the shared default.
 
 Run `powershell.exe -NoProfile -File tools\emulator\health-check.ps1` from the
 repository root. The command acquires the shared lock, runs `adb devices`
-against the local ADB server, and, only when exactly one device is in the
-`device` state, reads `sys.boot_completed` on that serial. It does not start
-an emulator or change device settings. Exit codes: 0 = boot property is `1`;
-1 = no device, multiple devices, an unavailable device, or a boot property
-other than `1`; 2 = lock or ADB error. The output includes status, serial,
-ADB state, and boot property when available. Boot completion alone does not
-prove that an application or instrumentation test is ready.
+against the local ADB server, and reads `sys.boot_completed` only when exactly
+one device has a serial matching `emulator-` followed by ASCII digits and is
+in the `device` state. A nonmatching single device is reported as
+`non-emulator` and is never queried for boot readiness. It does not start an
+emulator or change device settings. Exit codes: 0 = boot property is `1`;
+1 = no device, multiple devices, a non-emulator, an unavailable emulator, or
+a boot property other than `1`; 2 = lock or ADB error. The output includes
+status, serial, ADB state, and boot property when available. The serial format
+is a filter, not proof of device identity; boot completion alone does not prove
+that an application or instrumentation test is ready.
 
 ADB itself communicates with its local server over loopback and may start that
 server if absent. This tool neither requires nor contacts an external network,
@@ -40,3 +43,7 @@ an actual device.
 An instrumented test runner, retries, failure classification, and emulator
 lifecycle management are intentionally not implemented. No claim is made that
 non-cooperating tools honor this lock.
+
+There is no ADB timeout: a hung ADB command can hold the lock indefinitely
+until its caller exits. Safe termination limited to the created child process
+has not been validated, so no process-killing logic is provided.

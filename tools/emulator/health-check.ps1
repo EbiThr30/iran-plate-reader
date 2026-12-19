@@ -39,6 +39,9 @@ function Invoke-EmulatorHealthCheck {
                 return [pscustomobject]@{ Status = 'multiple-devices'; Serial = $null; AdbState = $null; BootCompleted = $null }
             }
             $device = $entries[0]
+            if ($device.Serial -cnotmatch '^emulator-[0-9]+$') {
+                return [pscustomobject]@{ Status = 'non-emulator'; Serial = $device.Serial; AdbState = $device.State; BootCompleted = $null }
+            }
             if ($device.State -ne 'device') {
                 return [pscustomobject]@{ Status = 'device-unavailable'; Serial = $device.Serial; AdbState = $device.State; BootCompleted = $null }
             }
