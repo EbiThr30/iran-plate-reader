@@ -283,3 +283,1334 @@ plugin 2.5.0) do not override the approved version matrix. Other lint warnings a
 `DataExtractionRules` and `MissingApplicationIcon`. CI was not run because the repo
 has not been pushed to GitHub. P0 build, unit-test-task and lint acceptance criteria
 are met; the unit-test source set is still empty.
+
+## Track B0 initial individual instrumentation traces — 2026-12-19
+
+Pixel_7_API_36, API 36.1; each test invoked serially with `adb shell am instrument -w -r -e class <test> com.example.iranplatereader.test/androidx.test.runner.AndroidJUnitRunner`. Full runner output follows.
+
+### com.example.iranplatereader.app.DemoNavigationTest#themeChoicePersistsAcrossActivityRecreation
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.DemoNavigationTest:
+INSTRUMENTATION_STATUS: test=themeChoicePersistsAcrossActivityRecreation
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to assert the following: (Text + InputText + EditableText contains '✓ تیره' (ignoreCase: false))
+Semantics of the node:
+Node #187 at (l=42.0, t=879.0, r=1038.0, b=984.0)px, Tag: 'theme_DARK'
+BackgroundColor = 'Color(0.0, 0.0, 0.0, 0.0, sRGB IEC61966-2.1)'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[تیره]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 7 siblings
+Selector used: (TestTag = 'theme_DARK')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:348)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:338)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains(Assertions.kt:292)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains$default(Assertions.kt:288)
+	at com.example.iranplatereader.app.DemoNavigationTest.themeChoicePersistsAcrossActivityRecreation(DemoNavigationTest.kt:134)
+
+INSTRUMENTATION_STATUS: stream=
+Error in themeChoicePersistsAcrossActivityRecreation(com.example.iranplatereader.app.DemoNavigationTest):
+java.lang.AssertionError: Failed to assert the following: (Text + InputText + EditableText contains '✓ تیره' (ignoreCase: false))
+Semantics of the node:
+Node #187 at (l=42.0, t=879.0, r=1038.0, b=984.0)px, Tag: 'theme_DARK'
+BackgroundColor = 'Color(0.0, 0.0, 0.0, 0.0, sRGB IEC61966-2.1)'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[تیره]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 7 siblings
+Selector used: (TestTag = 'theme_DARK')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:348)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:338)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains(Assertions.kt:292)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains$default(Assertions.kt:288)
+	at com.example.iranplatereader.app.DemoNavigationTest.themeChoicePersistsAcrossActivityRecreation(DemoNavigationTest.kt:134)
+
+INSTRUMENTATION_STATUS: test=themeChoicePersistsAcrossActivityRecreation
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 21.478
+There was 1 failure:
+1) themeChoicePersistsAcrossActivityRecreation(com.example.iranplatereader.app.DemoNavigationTest)
+java.lang.AssertionError: Failed to assert the following: (Text + InputText + EditableText contains '✓ تیره' (ignoreCase: false))
+Semantics of the node:
+Node #187 at (l=42.0, t=879.0, r=1038.0, b=984.0)px, Tag: 'theme_DARK'
+BackgroundColor = 'Color(0.0, 0.0, 0.0, 0.0, sRGB IEC61966-2.1)'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[تیره]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 7 siblings
+Selector used: (TestTag = 'theme_DARK')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:348)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:338)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains(Assertions.kt:292)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains$default(Assertions.kt:288)
+	at com.example.iranplatereader.app.DemoNavigationTest.themeChoicePersistsAcrossActivityRecreation(DemoNavigationTest.kt:134)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+## Independent B0 acceptance verification — 2026-12-19
+
+- Emulator: `Pixel_7_API_36(AVD) - 16`, API 36.1 Google APIs, boot completed.
+- Command: `.\gradlew.bat connectedDebugAndroidTest --no-daemon`
+- Result: **21/21 app instrumentation tests passed, 0 failed**.
+- The separate `:core:database:connectedDebugAndroidTest` module also passed:
+  2/2 tests, 0 failed.
+- Unit/build/lint evidence from the completed Track B0 run remains in this report.
+- Six baseline PNGs were visually inspected and accepted:
+  [dashboard_dark.png](/c:/Users/EbiThr/Desktop/pelak/iran-plate-reader/screenshots/baselines/dashboard_dark.png),
+  [dashboard_light.png](/c:/Users/EbiThr/Desktop/pelak/iran-plate-reader/screenshots/baselines/dashboard_light.png),
+  [results_with_data.png](/c:/Users/EbiThr/Desktop/pelak/iran-plate-reader/screenshots/baselines/results_with_data.png),
+  [results_empty.png](/c:/Users/EbiThr/Desktop/pelak/iran-plate-reader/screenshots/baselines/results_empty.png),
+  [settings.png](/c:/Users/EbiThr/Desktop/pelak/iran-plate-reader/screenshots/baselines/settings.png),
+  [vehicle_detail.png](/c:/Users/EbiThr/Desktop/pelak/iran-plate-reader/screenshots/baselines/vehicle_detail.png).
+- Visual review conclusion: all six contain rendered Persian RTL UI; none is blank,
+  shows an error/placeholder-only state unintentionally, or has missing glyph rendering.
+- No screenshot baseline was modified or recaptured for test success.
+
+## Track B0 diagnosis and final verification — 2026-12-19
+
+Initial runs in this section were serial, one method per `adb shell am instrument -w -r
+-e class ...` invocation. The original source line numbers below refer to the
+initial runs; the changed source locations are also given.
+
+| Test | Classification and evidence | Fix and final result |
+|---|---|---|
+| `DemoNavigationTest.themeChoicePersistsAcrossActivityRecreation` | **PRODUCT_BUG**: initial `DemoNavigationTest.kt:134` assertion saw `theme_DARK` text `تیره`, not `✓ تیره`. `AndroidThemeSettingsStorage.kt:10` used `keys` inside `buildMap`, resolving the empty builder map's keys instead of the storage key list. | Qualify `Companion.keys`; individual rerun passed, full suite passed. |
+| `DemoNavigationTest.lightAndSystemChoicesPersistAcrossActivityRecreation` | **PRODUCT_BUG**: initial `DemoNavigationTest.kt:147` saw `روشن`, not `✓ روشن`, after recreation; same empty-key storage read at `AndroidThemeSettingsStorage.kt:10`. | Same storage fix; individual rerun passed, full suite passed for both modes. |
+| `DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation` | **ENVIRONMENT + TEST_BUG + PRODUCT_BUG**: initial `DemoNavigationTest.kt:115` raised `RootViewWithoutFocusException`. Device logcat reported `ANR in com.android.systemui`, `Reason: ... failed to complete startup`; `dumpsys window` showed `Application Not Responding: com.android.systemui` as current focus. After dismissing the ANR, `DemoNavigationTest.kt:110` failed an exact text match for `21:15` even though the node text was `شروع حالت تیره: 21:15`. The storage read bug also affected schedule recreation. | Recover the API 36.1 emulator from its SystemUI startup ANR; target the dialog root; assert each full time label exactly (stored settings remain asserted); fix storage. Full suite passed. |
+| `VideoImportViewModelTest.selectedVideoCanPauseResumeAndClearItsProgress` | **PRODUCT_BUG**: initial timeout `TimeoutKt.TimeoutCancellationException(Timeout.kt:188)`; diagnostic timeout reported `decodeStatus=STOPPING`, `reading=false`. In `VideoImportViewModel.kt:176`, returning from IO to the cancelled coroutine could prevent the terminal-state update. | Run cancellation cleanup and state transition in `NonCancellable`; individual rerun and full suite passed, including frame count and checkpoint assertions. |
+| `VideoImportViewModelTest.cancelDuringImmediatePauseDiscardsProgress` | **PRODUCT_BUG**: same initial timeout frame; diagnostic reported `decodeStatus=STOPPING`, `reading=false`, after immediate pause/cancel. | Same cancellation cleanup fix; individual rerun and full suite passed, including cleared checkpoint. |
+| `VideoImportViewModelTest.terminalDecodeStatesReleasePersistableContentUriPermission` | **TEST_BUG**: initial timeout at `Timeout.kt:188`; diagnostic reported `reading=true`. Device logcat showed `FATAL EXCEPTION` in the separately started test-provider process: `NoClassDefFoundError: kotlin/jvm/internal/Intrinsics` at `TestVideoProvider.openFile(Unknown Source:2)` (original `TestVideoProvider.kt:12`), caused by `ClassNotFoundException`. Its static fixture reference was also process-local. | Java test provider `TestVideoProvider.java:14` serves the test APK's uncompressed synthetic asset independently of process state; permission cleanup is in `finally`. Individual rerun and full suite passed with grant and release assertions intact. |
+
+No case was classified FLAKY. The environment requirement is a booted
+`Pixel_7_API_36` API 36.1 Google APIs emulator with no system ANR dialog
+obscuring window focus; its startup ANR was dismissed before final validation.
+The successful run used the JDK 17 and Android SDK paths documented above:
+
+- `.\gradlew.bat :app:connectedDebugAndroidTest --no-daemon --offline --console=plain`
+  — **21 passed, 0 failed, 0 skipped** on `Pixel_7_API_36(AVD) - 16`.
+- `.\gradlew.bat :app:testDebugUnitTest --no-daemon --offline --quiet` — passed.
+- `git diff --check` — passed before this append.
+
+No screenshot baselines were updated. No failures remain requiring a TASKS.md
+follow-up. The initial raw per-test instrumentation outputs and diagnostic
+reruns in this section preserve the failure traces; media timeout diagnostics additionally
+record the last observed state.
+
+### com.example.iranplatereader.app.DemoNavigationTest#scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.DemoNavigationTest:
+INSTRUMENTATION_STATUS: test=scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@2c92533, window-token=android.view.ViewRootImpl$W@2c92533, has-window-focus=false, layout-params-type=1, layout-params-string={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=1080, height=2400, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=3}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:115)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:92)
+
+INSTRUMENTATION_STATUS: stream=
+Error in scheduledThemeAndConfiguredTimesPersistAcrossRecreation(com.example.iranplatereader.app.DemoNavigationTest):
+androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@2c92533, window-token=android.view.ViewRootImpl$W@2c92533, has-window-focus=false, layout-params-type=1, layout-params-string={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=1080, height=2400, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=3}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:115)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:92)
+
+INSTRUMENTATION_STATUS: test=scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 25.198
+There was 1 failure:
+1) scheduledThemeAndConfiguredTimesPersistAcrossRecreation(com.example.iranplatereader.app.DemoNavigationTest)
+androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@2c92533, window-token=android.view.ViewRootImpl$W@2c92533, has-window-focus=false, layout-params-type=1, layout-params-string={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=1080, height=2400, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=3}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:115)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:92)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### com.example.iranplatereader.app.DemoNavigationTest#lightAndSystemChoicesPersistAcrossActivityRecreation
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.DemoNavigationTest:
+INSTRUMENTATION_STATUS: test=lightAndSystemChoicesPersistAcrossActivityRecreation
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to assert the following: (Text + InputText + EditableText contains '✓ روشن' (ignoreCase: false))
+Semantics of the node:
+Node #184 at (l=42.0, t=721.0, r=1038.0, b=826.0)px, Tag: 'theme_LIGHT'
+BackgroundColor = 'Color(0.0, 0.0, 0.0, 0.0, sRGB IEC61966-2.1)'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[روشن]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 7 siblings
+Selector used: (TestTag = 'theme_LIGHT')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:348)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:338)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains(Assertions.kt:292)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains$default(Assertions.kt:288)
+	at com.example.iranplatereader.app.DemoNavigationTest.lightAndSystemChoicesPersistAcrossActivityRecreation(DemoNavigationTest.kt:147)
+
+INSTRUMENTATION_STATUS: stream=
+Error in lightAndSystemChoicesPersistAcrossActivityRecreation(com.example.iranplatereader.app.DemoNavigationTest):
+java.lang.AssertionError: Failed to assert the following: (Text + InputText + EditableText contains '✓ روشن' (ignoreCase: false))
+Semantics of the node:
+Node #184 at (l=42.0, t=721.0, r=1038.0, b=826.0)px, Tag: 'theme_LIGHT'
+BackgroundColor = 'Color(0.0, 0.0, 0.0, 0.0, sRGB IEC61966-2.1)'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[روشن]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 7 siblings
+Selector used: (TestTag = 'theme_LIGHT')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:348)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:338)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains(Assertions.kt:292)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains$default(Assertions.kt:288)
+	at com.example.iranplatereader.app.DemoNavigationTest.lightAndSystemChoicesPersistAcrossActivityRecreation(DemoNavigationTest.kt:147)
+
+INSTRUMENTATION_STATUS: test=lightAndSystemChoicesPersistAcrossActivityRecreation
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 16.438
+There was 1 failure:
+1) lightAndSystemChoicesPersistAcrossActivityRecreation(com.example.iranplatereader.app.DemoNavigationTest)
+java.lang.AssertionError: Failed to assert the following: (Text + InputText + EditableText contains '✓ روشن' (ignoreCase: false))
+Semantics of the node:
+Node #184 at (l=42.0, t=721.0, r=1038.0, b=826.0)px, Tag: 'theme_LIGHT'
+BackgroundColor = 'Color(0.0, 0.0, 0.0, 0.0, sRGB IEC61966-2.1)'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[روشن]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 7 siblings
+Selector used: (TestTag = 'theme_LIGHT')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:348)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:338)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains(Assertions.kt:292)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains$default(Assertions.kt:288)
+	at com.example.iranplatereader.app.DemoNavigationTest.lightAndSystemChoicesPersistAcrossActivityRecreation(DemoNavigationTest.kt:147)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### com.example.iranplatereader.app.media.VideoImportViewModelTest#selectedVideoCanPauseResumeAndClearItsProgress
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.media.VideoImportViewModelTest:
+INSTRUMENTATION_STATUS: test=selectedVideoCanPauseResumeAndClearItsProgress
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 15000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:188)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:156)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1563)
+
+INSTRUMENTATION_STATUS: stream=
+Error in selectedVideoCanPauseResumeAndClearItsProgress(com.example.iranplatereader.app.media.VideoImportViewModelTest):
+kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 15000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:188)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:156)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1563)
+
+INSTRUMENTATION_STATUS: test=selectedVideoCanPauseResumeAndClearItsProgress
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 15.898
+There was 1 failure:
+1) selectedVideoCanPauseResumeAndClearItsProgress(com.example.iranplatereader.app.media.VideoImportViewModelTest)
+kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 15000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:188)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:156)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1563)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### com.example.iranplatereader.app.media.VideoImportViewModelTest#cancelDuringImmediatePauseDiscardsProgress
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.media.VideoImportViewModelTest:
+INSTRUMENTATION_STATUS: test=cancelDuringImmediatePauseDiscardsProgress
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 15000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:188)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:156)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1563)
+
+INSTRUMENTATION_STATUS: stream=
+Error in cancelDuringImmediatePauseDiscardsProgress(com.example.iranplatereader.app.media.VideoImportViewModelTest):
+kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 15000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:188)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:156)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1563)
+
+INSTRUMENTATION_STATUS: test=cancelDuringImmediatePauseDiscardsProgress
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 15.344
+There was 1 failure:
+1) cancelDuringImmediatePauseDiscardsProgress(com.example.iranplatereader.app.media.VideoImportViewModelTest)
+kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 15000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:188)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:156)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1563)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### com.example.iranplatereader.app.media.VideoImportViewModelTest#terminalDecodeStatesReleasePersistableContentUriPermission
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.media.VideoImportViewModelTest:
+INSTRUMENTATION_STATUS: test=terminalDecodeStatesReleasePersistableContentUriPermission
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 15000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:188)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:156)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1563)
+
+INSTRUMENTATION_STATUS: stream=
+Error in terminalDecodeStatesReleasePersistableContentUriPermission(com.example.iranplatereader.app.media.VideoImportViewModelTest):
+kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 15000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:188)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:156)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1563)
+
+INSTRUMENTATION_STATUS: test=terminalDecodeStatesReleasePersistableContentUriPermission
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 15.294
+There was 1 failure:
+1) terminalDecodeStatesReleasePersistableContentUriPermission(com.example.iranplatereader.app.media.VideoImportViewModelTest)
+kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 15000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:188)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:156)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1563)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Diagnostic rerun com.example.iranplatereader.app.DemoNavigationTest#themeChoicePersistsAcrossActivityRecreation
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.DemoNavigationTest:
+INSTRUMENTATION_STATUS: test=themeChoicePersistsAcrossActivityRecreation
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=themeChoicePersistsAcrossActivityRecreation
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 8.724
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Diagnostic rerun com.example.iranplatereader.app.DemoNavigationTest#lightAndSystemChoicesPersistAcrossActivityRecreation
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.DemoNavigationTest:
+INSTRUMENTATION_STATUS: test=lightAndSystemChoicesPersistAcrossActivityRecreation
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=lightAndSystemChoicesPersistAcrossActivityRecreation
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 11.159
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Diagnostic rerun com.example.iranplatereader.app.DemoNavigationTest#scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.DemoNavigationTest:
+INSTRUMENTATION_STATUS: test=scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@2c92533, window-token=android.view.ViewRootImpl$W@2c92533, has-window-focus=false, layout-params-type=1, layout-params-string={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=1080, height=2400, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=3}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:115)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:92)
+
+INSTRUMENTATION_STATUS: stream=
+Error in scheduledThemeAndConfiguredTimesPersistAcrossRecreation(com.example.iranplatereader.app.DemoNavigationTest):
+androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@2c92533, window-token=android.view.ViewRootImpl$W@2c92533, has-window-focus=false, layout-params-type=1, layout-params-string={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=1080, height=2400, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=3}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:115)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:92)
+
+INSTRUMENTATION_STATUS: test=scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 21.952
+There was 1 failure:
+1) scheduledThemeAndConfiguredTimesPersistAcrossRecreation(com.example.iranplatereader.app.DemoNavigationTest)
+androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@2c92533, window-token=android.view.ViewRootImpl$W@2c92533, has-window-focus=false, layout-params-type=1, layout-params-string={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=1080, height=2400, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(fillxfill) ty=BASE_APPLICATION wanim=0x103030d
+  fl=LAYOUT_IN_SCREEN LAYOUT_INSET_DECOR SPLIT_TOUCH DRAWS_SYSTEM_BAR_BACKGROUNDS
+  pfl=NO_MOVE_ANIMATION EDGE_TO_EDGE_ENFORCED FORCE_DRAW_STATUS_BAR_BACKGROUND FIT_INSETS_CONTROLLED
+  bhv=DEFAULT
+  fitSides=
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=3}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:115)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:92)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Diagnostic rerun com.example.iranplatereader.app.media.VideoImportViewModelTest#selectedVideoCanPauseResumeAndClearItsProgress
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.media.VideoImportViewModelTest:
+INSTRUMENTATION_STATUS: test=selectedVideoCanPauseResumeAndClearItsProgress
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Timed out waiting for state; last state: VideoImportState(metadata=VideoMetadata(mimeType=video/avc, width=64, height=48, durationUs=1000000, rotationDegrees=0), reading=false, decodeStatus=STOPPING, decodedFrames=0, checkpoint=null, preview=null, previewError=null, durableResume=false, resumeWarning=null, error=null)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$awaitState$1.invokeSuspend(VideoImportViewModelTest.kt:180)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:28)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:100)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.awaitState(VideoImportViewModelTest.kt:178)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.selectedVideoCanPauseResumeAndClearItsProgress$lambda$0(VideoImportViewModelTest.kt:36)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$$ExternalSyntheticLambda15.invoke(D8$$SyntheticClass:0)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo(SyntheticVideo.kt:17)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo$default(SyntheticVideo.kt:9)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.selectedVideoCanPauseResumeAndClearItsProgress(VideoImportViewModelTest.kt:24)
+
+INSTRUMENTATION_STATUS: stream=
+Error in selectedVideoCanPauseResumeAndClearItsProgress(com.example.iranplatereader.app.media.VideoImportViewModelTest):
+java.lang.AssertionError: Timed out waiting for state; last state: VideoImportState(metadata=VideoMetadata(mimeType=video/avc, width=64, height=48, durationUs=1000000, rotationDegrees=0), reading=false, decodeStatus=STOPPING, decodedFrames=0, checkpoint=null, preview=null, previewError=null, durableResume=false, resumeWarning=null, error=null)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$awaitState$1.invokeSuspend(VideoImportViewModelTest.kt:180)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:28)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:100)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.awaitState(VideoImportViewModelTest.kt:178)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.selectedVideoCanPauseResumeAndClearItsProgress$lambda$0(VideoImportViewModelTest.kt:36)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$$ExternalSyntheticLambda15.invoke(D8$$SyntheticClass:0)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo(SyntheticVideo.kt:17)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo$default(SyntheticVideo.kt:9)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.selectedVideoCanPauseResumeAndClearItsProgress(VideoImportViewModelTest.kt:24)
+
+INSTRUMENTATION_STATUS: test=selectedVideoCanPauseResumeAndClearItsProgress
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 15.944
+There was 1 failure:
+1) selectedVideoCanPauseResumeAndClearItsProgress(com.example.iranplatereader.app.media.VideoImportViewModelTest)
+java.lang.AssertionError: Timed out waiting for state; last state: VideoImportState(metadata=VideoMetadata(mimeType=video/avc, width=64, height=48, durationUs=1000000, rotationDegrees=0), reading=false, decodeStatus=STOPPING, decodedFrames=0, checkpoint=null, preview=null, previewError=null, durableResume=false, resumeWarning=null, error=null)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$awaitState$1.invokeSuspend(VideoImportViewModelTest.kt:180)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:28)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:100)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.awaitState(VideoImportViewModelTest.kt:178)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.selectedVideoCanPauseResumeAndClearItsProgress$lambda$0(VideoImportViewModelTest.kt:36)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$$ExternalSyntheticLambda15.invoke(D8$$SyntheticClass:0)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo(SyntheticVideo.kt:17)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo$default(SyntheticVideo.kt:9)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.selectedVideoCanPauseResumeAndClearItsProgress(VideoImportViewModelTest.kt:24)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Diagnostic rerun com.example.iranplatereader.app.media.VideoImportViewModelTest#cancelDuringImmediatePauseDiscardsProgress
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.media.VideoImportViewModelTest:
+INSTRUMENTATION_STATUS: test=cancelDuringImmediatePauseDiscardsProgress
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Timed out waiting for state; last state: VideoImportState(metadata=VideoMetadata(mimeType=video/avc, width=64, height=48, durationUs=1000000, rotationDegrees=0), reading=false, decodeStatus=STOPPING, decodedFrames=0, checkpoint=null, preview=null, previewError=null, durableResume=false, resumeWarning=null, error=null)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$awaitState$1.invokeSuspend(VideoImportViewModelTest.kt:180)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:28)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:100)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.awaitState(VideoImportViewModelTest.kt:178)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.cancelDuringImmediatePauseDiscardsProgress$lambda$0(VideoImportViewModelTest.kt:118)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$$ExternalSyntheticLambda14.invoke(D8$$SyntheticClass:0)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo(SyntheticVideo.kt:17)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo$default(SyntheticVideo.kt:9)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.cancelDuringImmediatePauseDiscardsProgress(VideoImportViewModelTest.kt:108)
+
+INSTRUMENTATION_STATUS: stream=
+Error in cancelDuringImmediatePauseDiscardsProgress(com.example.iranplatereader.app.media.VideoImportViewModelTest):
+java.lang.AssertionError: Timed out waiting for state; last state: VideoImportState(metadata=VideoMetadata(mimeType=video/avc, width=64, height=48, durationUs=1000000, rotationDegrees=0), reading=false, decodeStatus=STOPPING, decodedFrames=0, checkpoint=null, preview=null, previewError=null, durableResume=false, resumeWarning=null, error=null)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$awaitState$1.invokeSuspend(VideoImportViewModelTest.kt:180)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:28)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:100)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.awaitState(VideoImportViewModelTest.kt:178)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.cancelDuringImmediatePauseDiscardsProgress$lambda$0(VideoImportViewModelTest.kt:118)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$$ExternalSyntheticLambda14.invoke(D8$$SyntheticClass:0)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo(SyntheticVideo.kt:17)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo$default(SyntheticVideo.kt:9)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.cancelDuringImmediatePauseDiscardsProgress(VideoImportViewModelTest.kt:108)
+
+INSTRUMENTATION_STATUS: test=cancelDuringImmediatePauseDiscardsProgress
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 15.331
+There was 1 failure:
+1) cancelDuringImmediatePauseDiscardsProgress(com.example.iranplatereader.app.media.VideoImportViewModelTest)
+java.lang.AssertionError: Timed out waiting for state; last state: VideoImportState(metadata=VideoMetadata(mimeType=video/avc, width=64, height=48, durationUs=1000000, rotationDegrees=0), reading=false, decodeStatus=STOPPING, decodedFrames=0, checkpoint=null, preview=null, previewError=null, durableResume=false, resumeWarning=null, error=null)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$awaitState$1.invokeSuspend(VideoImportViewModelTest.kt:180)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:28)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:100)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.awaitState(VideoImportViewModelTest.kt:178)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.cancelDuringImmediatePauseDiscardsProgress$lambda$0(VideoImportViewModelTest.kt:118)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$$ExternalSyntheticLambda14.invoke(D8$$SyntheticClass:0)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo(SyntheticVideo.kt:17)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo$default(SyntheticVideo.kt:9)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.cancelDuringImmediatePauseDiscardsProgress(VideoImportViewModelTest.kt:108)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Diagnostic rerun com.example.iranplatereader.app.media.VideoImportViewModelTest#terminalDecodeStatesReleasePersistableContentUriPermission
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.media.VideoImportViewModelTest:
+INSTRUMENTATION_STATUS: test=terminalDecodeStatesReleasePersistableContentUriPermission
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Timed out waiting for state; last state: VideoImportState(metadata=null, reading=true, decodeStatus=IDLE, decodedFrames=0, checkpoint=null, preview=null, previewError=null, durableResume=false, resumeWarning=null, error=null)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$awaitState$1.invokeSuspend(VideoImportViewModelTest.kt:180)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:28)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:100)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.awaitState(VideoImportViewModelTest.kt:178)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.terminalDecodeStatesReleasePersistableContentUriPermission$lambda$0(VideoImportViewModelTest.kt:154)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$$ExternalSyntheticLambda25.invoke(D8$$SyntheticClass:0)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo(SyntheticVideo.kt:17)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo$default(SyntheticVideo.kt:9)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.terminalDecodeStatesReleasePersistableContentUriPermission(VideoImportViewModelTest.kt:139)
+
+INSTRUMENTATION_STATUS: stream=
+Error in terminalDecodeStatesReleasePersistableContentUriPermission(com.example.iranplatereader.app.media.VideoImportViewModelTest):
+java.lang.AssertionError: Timed out waiting for state; last state: VideoImportState(metadata=null, reading=true, decodeStatus=IDLE, decodedFrames=0, checkpoint=null, preview=null, previewError=null, durableResume=false, resumeWarning=null, error=null)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$awaitState$1.invokeSuspend(VideoImportViewModelTest.kt:180)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:28)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:100)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.awaitState(VideoImportViewModelTest.kt:178)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.terminalDecodeStatesReleasePersistableContentUriPermission$lambda$0(VideoImportViewModelTest.kt:154)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$$ExternalSyntheticLambda25.invoke(D8$$SyntheticClass:0)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo(SyntheticVideo.kt:17)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo$default(SyntheticVideo.kt:9)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.terminalDecodeStatesReleasePersistableContentUriPermission(VideoImportViewModelTest.kt:139)
+
+INSTRUMENTATION_STATUS: test=terminalDecodeStatesReleasePersistableContentUriPermission
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 15.241
+There was 1 failure:
+1) terminalDecodeStatesReleasePersistableContentUriPermission(com.example.iranplatereader.app.media.VideoImportViewModelTest)
+java.lang.AssertionError: Timed out waiting for state; last state: VideoImportState(metadata=null, reading=true, decodeStatus=IDLE, decodedFrames=0, checkpoint=null, preview=null, previewError=null, durableResume=false, resumeWarning=null, error=null)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$awaitState$1.invokeSuspend(VideoImportViewModelTest.kt:180)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.internal.ScopeCoroutine.afterResume(Scopes.kt:28)
+	at kotlinx.coroutines.AbstractCoroutine.resumeWith(AbstractCoroutine.kt:100)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:47)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:99)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.awaitState(VideoImportViewModelTest.kt:178)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.terminalDecodeStatesReleasePersistableContentUriPermission$lambda$0(VideoImportViewModelTest.kt:154)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest$$ExternalSyntheticLambda25.invoke(D8$$SyntheticClass:0)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo(SyntheticVideo.kt:17)
+	at com.example.iranplatereader.app.media.SyntheticVideoKt.withSyntheticVideo$default(SyntheticVideo.kt:9)
+	at com.example.iranplatereader.app.media.VideoImportViewModelTest.terminalDecodeStatesReleasePersistableContentUriPermission(VideoImportViewModelTest.kt:139)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Fix rerun com.example.iranplatereader.app.DemoNavigationTest#scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.DemoNavigationTest:
+INSTRUMENTATION_STATUS: test=scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@16c90f0, window-token=android.view.ViewRootImpl$W@16c90f0, has-window-focus=false, layout-params-type=2, layout-params-string={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=840, height=1141, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=1}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:116)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:93)
+
+INSTRUMENTATION_STATUS: stream=
+Error in scheduledThemeAndConfiguredTimesPersistAcrossRecreation(com.example.iranplatereader.app.DemoNavigationTest):
+androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@16c90f0, window-token=android.view.ViewRootImpl$W@16c90f0, has-window-focus=false, layout-params-type=2, layout-params-string={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=840, height=1141, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=1}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:116)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:93)
+
+INSTRUMENTATION_STATUS: test=scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 18.221
+There was 1 failure:
+1) scheduledThemeAndConfiguredTimesPersistAcrossRecreation(com.example.iranplatereader.app.DemoNavigationTest)
+androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@16c90f0, window-token=android.view.ViewRootImpl$W@16c90f0, has-window-focus=false, layout-params-type=2, layout-params-string={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=840, height=1141, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=1}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:116)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:93)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Fix rerun com.example.iranplatereader.app.media.VideoImportViewModelTest#selectedVideoCanPauseResumeAndClearItsProgress
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.media.VideoImportViewModelTest:
+INSTRUMENTATION_STATUS: test=selectedVideoCanPauseResumeAndClearItsProgress
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=selectedVideoCanPauseResumeAndClearItsProgress
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 0.885
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Fix rerun com.example.iranplatereader.app.media.VideoImportViewModelTest#cancelDuringImmediatePauseDiscardsProgress
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.media.VideoImportViewModelTest:
+INSTRUMENTATION_STATUS: test=cancelDuringImmediatePauseDiscardsProgress
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=cancelDuringImmediatePauseDiscardsProgress
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 1.046
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Fix rerun com.example.iranplatereader.app.media.VideoImportViewModelTest#terminalDecodeStatesReleasePersistableContentUriPermission
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.media.VideoImportViewModelTest:
+INSTRUMENTATION_STATUS: test=terminalDecodeStatesReleasePersistableContentUriPermission
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.media.VideoImportViewModelTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=terminalDecodeStatesReleasePersistableContentUriPermission
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 0.494
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Scheduled test after emulator SystemUI ANR recovery
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.DemoNavigationTest:
+INSTRUMENTATION_STATUS: test=scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@201b735, window-token=android.view.ViewRootImpl$W@201b735, has-window-focus=false, layout-params-type=2, layout-params-string={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=840, height=1141, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=1}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:116)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:93)
+
+INSTRUMENTATION_STATUS: stream=
+Error in scheduledThemeAndConfiguredTimesPersistAcrossRecreation(com.example.iranplatereader.app.DemoNavigationTest):
+androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@201b735, window-token=android.view.ViewRootImpl$W@201b735, has-window-focus=false, layout-params-type=2, layout-params-string={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=840, height=1141, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=1}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:116)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:93)
+
+INSTRUMENTATION_STATUS: test=scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 32.926
+There was 1 failure:
+1) scheduledThemeAndConfiguredTimesPersistAcrossRecreation(com.example.iranplatereader.app.DemoNavigationTest)
+androidx.test.espresso.base.RootViewPicker$RootViewWithoutFocusException: Waited for the root of the view hierarchy to have window focus and not request layout for 10 seconds. If you specified a non default root matcher, it may be picking a root that never takes focus. Root:
+Root{application-window-token=android.view.ViewRootImpl$W@201b735, window-token=android.view.ViewRootImpl$W@201b735, has-window-focus=false, layout-params-type=2, layout-params-string={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, decor-view-string=DecorView{id=-1, visibility=VISIBLE, width=840, height=1141, has-focus=false, has-focusable=true, has-window-focus=false, is-clickable=false, is-enabled=true, is-focused=false, is-focusable=false, is-layout-requested=false, is-selected=false, layout-params={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan} ty=APPLICATION fmt=TRANSLUCENT wanim=0x103030e
+  fl=DIM_BEHIND SPLIT_TOUCH HARDWARE_ACCELERATED
+  pfl=EDGE_TO_EDGE_ENFORCED
+  bhv=DEFAULT
+  fitTypes=statusBars navigationBars captionBar systemOverlays
+  frameRateBoostOnTouch=true
+  dvrrWindowFrameRateHint=true}, tag=null, root-is-layout-requested=false, has-input-connection=false, x=0.0, y=0.0, child-count=1}}
+	at dalvik.system.VMStack.getThreadStackTrace(Native Method)
+	at java.lang.Thread.getStackTrace(Thread.java:2842)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:34)
+	at androidx.test.espresso.base.EspressoExceptionHandler.handleSafely(EspressoExceptionHandler.java:26)
+	at androidx.test.espresso.base.DefaultFailureHandler$TypedFailureHandler.handle(DefaultFailureHandler.java:158)
+	at androidx.test.espresso.base.DefaultFailureHandler.handle(DefaultFailureHandler.java:120)
+	at androidx.test.espresso.ViewInteraction.waitForAndHandleInteractionResults(ViewInteraction.java:385)
+	at androidx.test.espresso.ViewInteraction.desugaredPerform(ViewInteraction.java:212)
+	at androidx.test.espresso.ViewInteraction.perform(ViewInteraction.java:140)
+	at com.example.iranplatereader.app.DemoNavigationTest.setDialogTime(DemoNavigationTest.kt:116)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:93)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```
+
+### Scheduled test after dismissal of SystemUI startup ANR
+```text
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.example.iranplatereader.app.DemoNavigationTest:
+INSTRUMENTATION_STATUS: test=scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.example.iranplatereader.app.DemoNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to assert the following: (Text + InputText + EditableText contains '21:15' (ignoreCase: false))
+Semantics of the node:
+Node #195 at (l=570.0, t=1195.0, r=1038.0, b=1300.0)px, Tag: 'dark-start'
+BackgroundColor = 'Color(0.0, 0.0, 0.0, 0.0, sRGB IEC61966-2.1)'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[شروع حالت تیره: 21:15]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 7 siblings
+Selector used: (TestTag = 'dark-start')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:348)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:338)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains(Assertions.kt:292)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains$default(Assertions.kt:288)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:110)
+
+INSTRUMENTATION_STATUS: stream=
+Error in scheduledThemeAndConfiguredTimesPersistAcrossRecreation(com.example.iranplatereader.app.DemoNavigationTest):
+java.lang.AssertionError: Failed to assert the following: (Text + InputText + EditableText contains '21:15' (ignoreCase: false))
+Semantics of the node:
+Node #195 at (l=570.0, t=1195.0, r=1038.0, b=1300.0)px, Tag: 'dark-start'
+BackgroundColor = 'Color(0.0, 0.0, 0.0, 0.0, sRGB IEC61966-2.1)'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[شروع حالت تیره: 21:15]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 7 siblings
+Selector used: (TestTag = 'dark-start')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:348)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:338)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains(Assertions.kt:292)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains$default(Assertions.kt:288)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:110)
+
+INSTRUMENTATION_STATUS: test=scheduledThemeAndConfiguredTimesPersistAcrossRecreation
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 14.751
+There was 1 failure:
+1) scheduledThemeAndConfiguredTimesPersistAcrossRecreation(com.example.iranplatereader.app.DemoNavigationTest)
+java.lang.AssertionError: Failed to assert the following: (Text + InputText + EditableText contains '21:15' (ignoreCase: false))
+Semantics of the node:
+Node #195 at (l=570.0, t=1195.0, r=1038.0, b=1300.0)px, Tag: 'dark-start'
+BackgroundColor = 'Color(0.0, 0.0, 0.0, 0.0, sRGB IEC61966-2.1)'
+Focused = 'false'
+Role = 'Button'
+Shape = 'RoundedCornerShape(topStart = CornerSize(size = 50.0%), topEnd = CornerSize(size = 50.0%), bottomEnd = CornerSize(size = 50.0%), bottomStart = CornerSize(size = 50.0%))'
+Text = '[شروع حالت تیره: 21:15]'
+Actions = [ClearTextSubstitution, GetTextLayoutResult, OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution]
+MergeDescendants = 'true'
+Has 7 siblings
+Selector used: (TestTag = 'dark-start')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:348)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:338)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains(Assertions.kt:292)
+	at androidx.compose.ui.test.AssertionsKt.assertTextContains$default(Assertions.kt:288)
+	at com.example.iranplatereader.app.DemoNavigationTest.scheduledThemeAndConfiguredTimesPersistAcrossRecreation(DemoNavigationTest.kt:110)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+
+```

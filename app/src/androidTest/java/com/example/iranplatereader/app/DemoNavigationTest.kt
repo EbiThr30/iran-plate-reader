@@ -19,6 +19,7 @@ import androidx.test.espresso.ViewAction
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.espresso.matcher.RootMatchers.isDialog
 import com.example.iranplatereader.app.theme.AndroidThemeSettingsStorage
 import com.example.iranplatereader.app.theme.ThemeMode
 import com.example.iranplatereader.app.theme.ThemeSettings
@@ -106,13 +107,13 @@ class DemoNavigationTest {
         }
         compose.activityRule.scenario.recreate()
         compose.onNodeWithTag("theme_SCHEDULED").assertTextContains("✓ زمان‌بندی")
-        compose.onNodeWithTag("dark-start").performScrollTo().assertTextContains(darkTime)
-        compose.onNodeWithTag("light-start").performScrollTo().assertTextContains(lightTime)
+        compose.onNodeWithTag("dark-start").performScrollTo().assertTextEquals("شروع حالت تیره: $darkTime")
+        compose.onNodeWithTag("light-start").performScrollTo().assertTextEquals("شروع حالت روشن: $lightTime")
         check(repository.load() == ThemeSettings(ThemeMode.SCHEDULED, 21 * 60 + 15, 6 * 60 + 30))
     }
 
     private fun setDialogTime(hour: Int, minute: Int) {
-        onView(isAssignableFrom(TimePicker::class.java)).perform(object : ViewAction {
+        onView(isAssignableFrom(TimePicker::class.java)).inRoot(isDialog()).perform(object : ViewAction {
             override fun getConstraints(): Matcher<View> = isAssignableFrom(TimePicker::class.java)
             override fun getDescription(): String = "set schedule time"
             override fun perform(uiController: UiController, view: View) {
@@ -120,7 +121,7 @@ class DemoNavigationTest {
                 view.minute = minute
             }
         })
-        onView(withText(android.R.string.ok)).perform(click())
+        onView(withText(android.R.string.ok)).inRoot(isDialog()).perform(click())
     }
 
     @Test

@@ -172,30 +172,33 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     mutableState.value.copy(decodeStatus = DecodeStatus.COMPLETE)
                 }
             } catch (error: CancellationException) {
-                val saveSucceeded = withContext(NonCancellable + Dispatchers.IO) {
-                    val last = mutableState.value.checkpoint
-                    if (discardOnStop) resumeStore.clear()
-                    else if (durableResume && last != null) resumeStore.save(SavedDecode(uri, fingerprint, last))
-                    else true
-                }
-                if (discardOnStop) {
-                    withContext(NonCancellable + Dispatchers.IO) { resumeStore.clear() }
-                    releasePersistableReadPermission(selectedUri)
-                    selectedUri = null
-                    selectedFingerprint = null
-                    durableResume = false
-                }
-                mutableState.value = if (discardOnStop) {
-                    mutableState.value.copy(
-                        decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null,
-                        preview = null, previewError = null,
-                    )
-                } else {
-                    mutableState.value.copy(
-                        decodeStatus = DecodeStatus.PAUSED,
-                        resumeWarning = if (saveSucceeded) mutableState.value.resumeWarning
-                            else "ذخیرهٔ نقطهٔ ادامه ممکن نیست.",
-                    )
+                // Returning from IO to a cancelled context can skip the terminal state update.
+                withContext(NonCancellable) {
+                    val saveSucceeded = withContext(Dispatchers.IO) {
+                        val last = mutableState.value.checkpoint
+                        if (discardOnStop) resumeStore.clear()
+                        else if (durableResume && last != null) resumeStore.save(SavedDecode(uri, fingerprint, last))
+                        else true
+                    }
+                    if (discardOnStop) {
+                        withContext(Dispatchers.IO) { resumeStore.clear() }
+                        releasePersistableReadPermission(selectedUri)
+                        selectedUri = null
+                        selectedFingerprint = null
+                        durableResume = false
+                    }
+                    mutableState.value = if (discardOnStop) {
+                        mutableState.value.copy(
+                            decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null,
+                            preview = null, previewError = null,
+                        )
+                    } else {
+                        mutableState.value.copy(
+                            decodeStatus = DecodeStatus.PAUSED,
+                            resumeWarning = if (saveSucceeded) mutableState.value.resumeWarning
+                                else "ذخیرهٔ نقطهٔ ادامه ممکن نیست.",
+                        )
+                    }
                 }
                 throw error
             } catch (_: SourceChangedException) {

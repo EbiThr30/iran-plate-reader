@@ -9,7 +9,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -136,9 +136,8 @@ class VideoImportViewModelTest {
     }
 
     @Test
-    fun terminalDecodeStatesReleasePersistableContentUriPermission() = withSyntheticVideo { context, uri ->
-        val file = requireNotNull(uri.path).let(::File)
-        TestVideoProvider.sourceFile = file
+    fun terminalDecodeStatesReleasePersistableContentUriPermission() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         val contentUri = Uri.parse("content://com.example.iranplatereader.test.video/synthetic.mp4")
         val resolver = context.contentResolver
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -147,35 +146,40 @@ class VideoImportViewModelTest {
             contentUri,
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
         )
-        resolver.takePersistableUriPermission(contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            resolver.takePersistableUriPermission(contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val model = VideoImportViewModel(context.applicationContext as Application)
+            instrumentation.runOnMainSync { model.select(contentUri) }
+            val loaded = awaitState(model) { !it.reading }
+            assertNotNull(loaded.metadata)
+            assertTrue(resolver.persistedUriPermissions.any {
+                it.uri == contentUri && it.isReadPermission
+            })
 
-        val model = VideoImportViewModel(context.applicationContext as Application)
-        instrumentation.runOnMainSync { model.select(contentUri) }
-        val loaded = awaitState(model) { !it.reading }
-        assertNotNull(loaded.metadata)
-        assertTrue(resolver.persistedUriPermissions.any {
-            it.uri == contentUri && it.isReadPermission
-        })
-
-        instrumentation.runOnMainSync { model.startOrResume() }
-        val terminal = awaitState(model) {
-            it.decodeStatus == DecodeStatus.COMPLETE || it.decodeStatus == DecodeStatus.ERROR
+            instrumentation.runOnMainSync { model.startOrResume() }
+            val terminal = awaitState(model) {
+                it.decodeStatus == DecodeStatus.COMPLETE || it.decodeStatus == DecodeStatus.ERROR
+            }
+            assertEquals(DecodeStatus.COMPLETE, terminal.decodeStatus)
+            assertFalse(resolver.persistedUriPermissions.any {
+                it.uri == contentUri && it.isReadPermission
+            })
+        } finally {
+            if (resolver.persistedUriPermissions.any { it.uri == contentUri && it.isReadPermission }) {
+                resolver.releasePersistableUriPermission(contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.revokeUriPermission(
+                contentUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
         }
-        assertEquals(DecodeStatus.COMPLETE, terminal.decodeStatus)
-        assertFalse(resolver.persistedUriPermissions.any {
-            it.uri == contentUri && it.isReadPermission
-        })
-        context.revokeUriPermission(
-            contentUri,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
-        )
-        TestVideoProvider.sourceFile = null
     }
 
     private fun awaitState(
         model: VideoImportViewModel,
         predicate: (VideoImportState) -> Boolean,
     ): VideoImportState = runBlocking {
-        withTimeout(15_000) { model.state.first(predicate) }
+        withTimeoutOrNull(15_000) { model.state.first(predicate) }
+            ?: throw AssertionError("Timed out waiting for state; last state: ${model.state.value}")
     }
 }
