@@ -72,8 +72,8 @@ data class TemporalFusionConfig(
     val qualityWeight: Double = 1.0,
     val qualityWeights: QualityWeights = QualityWeights(),
     /**
-     * This controls only the draft [FusionResult.needsReview] label. It never approves or
-     * persists a reading. A missing threshold keeps every result in review by default.
+     * Reserved for a future calibrated review policy. It never changes the current always-review
+     * behavior and cannot approve or persist a reading.
      */
     val draftReviewThreshold: Double? = null,
     val tieTolerance: Double = 1e-12,
@@ -132,6 +132,12 @@ data class TemporalFusionOutcome(
     val bestPlateObservationId: ObservationId?,
     val bestPlateTimestamp: SourceTimestamp?,
     val bestVehicleFrame: VehicleFrameSelection?,
+    /** Original OCR strings from this track, retained in timestamp order for review. */
+    val alternatives: List<String> = emptyList(),
+    /** Zero-based UTF-16 character positions with competing or missing observations. */
+    val uncertainCharacterPositions: List<Int> = emptyList(),
+    /** True only when the consensus is an eligible, non-rejected normalized OCR reading. */
+    val consensusWasObserved: Boolean = false,
 ) {
     override fun toString(): String =
         "TemporalFusionOutcome(hasTrack=${trackId != null}, " +
@@ -154,15 +160,24 @@ data class TemporalFusionOutcome(
  *
  * Track-local timestamps must use exactly equal [SourceTimebase] representations; equivalent
  * rates expressed by different numerator/denominator pairs are not compared. Missing quality
- * signals are not inferred. The returned confidence is an uncalibrated heuristic, not a
+ * signals are not inferred; when quality is available, each OCR vote is weighted by its product
+ * with OCR confidence. The returned confidence is an uncalibrated heuristic, not a
  * probability. The implementation does not merge tracks, rewrite source observations, or
- * approve/persist results.
+ * approve/persist results. Synthesized consensus strings are never selected. [merge] also
+ * suppresses selection whenever character positions are disputed or missing because its legacy
+ * result does not carry position-level uncertainty or raw alternatives.
  */
 class TemporalFusion(
     private val config: TemporalFusionConfig = TemporalFusionConfig(),
 ) : Fusion {
-    override fun merge(observations: List<PlateObservation>): FusionResult =
-        fuse(observations.map { TemporalObservation(it) }).result
+    override fun merge(observations: List<PlateObservation>): FusionResult {
+        val outcome = fuse(observations.map { TemporalObservation(it) })
+        return if (outcome.uncertainCharacterPositions.isNotEmpty()) {
+            outcome.result.copy(selectedText = null, confidence = 0f, needsReview = true)
+        } else {
+            outcome.result
+        }
+    }
 
     fun fuse(
         observations: List<TemporalObservation>,
@@ -200,6 +215,7 @@ class TemporalFusion(
                 bestPlateObservationId = null,
                 bestPlateTimestamp = null,
                 bestVehicleFrame = selectBestVehicleFrame(frameCopies),
+                alternatives = emptyList(),
             )
         }
 
@@ -207,66 +223,92 @@ class TemporalFusion(
             compareBy<TemporalObservation> { it.observation.timestamp.ticks }
                 .thenBy { it.observation.id.value.toString() },
         )
-        val tallies = linkedMapOf<String, Tally>()
-        var invalidOrRejectedInput = false
         val observedReadings = linkedSetOf<String>()
+        val rawAlternatives = linkedSetOf<String>()
+        val eligible = mutableListOf<Pair<TemporalObservation, Double>>()
+        val eligibleReadings = mutableSetOf<String>()
 
         ordered.forEach { item ->
             val observation = item.observation
             val reading = observation.normalizedOcrText
-            if (reading.isNullOrBlank() || observation.rawOcrText.isBlank()) {
-                invalidOrRejectedInput = true
-            } else {
+            if (observation.rawOcrText.isNotBlank()) rawAlternatives += observation.rawOcrText
+            if (!reading.isNullOrBlank() && observation.rawOcrText.isNotBlank()) {
                 observedReadings += reading
             }
 
             when {
-                observation.status == RecognitionStatus.REJECTED -> {
-                    invalidOrRejectedInput = true
-                }
+                observation.status == RecognitionStatus.REJECTED -> Unit
                 isEligibleObservation(item) -> {
                     val voteWeight = effectiveWeight(observation.confidence, item.quality)
-                    val tally = tallies.getOrPut(requireNotNull(reading)) { Tally() }
-                    tally.weight += voteWeight
-                    tally.weightedConfidence += voteWeight * observation.confidence
+                    eligible += item to voteWeight
+                    eligibleReadings += requireNotNull(reading)
                 }
-                else -> {
-                    invalidOrRejectedInput = true
-                }
+                else -> Unit
             }
         }
 
-        val totalWeight = tallies.values.sumOf { it.weight }
-        val ranking = tallies.entries.sortedWith(
-            compareByDescending<Map.Entry<String, Tally>> { it.value.weight }
-                .thenBy { it.key },
-        )
-        val top = ranking.firstOrNull()
-        val tied = top != null && ranking.getOrNull(1)?.let { second ->
-            kotlin.math.abs(top.value.weight - second.value.weight) <=
-                config.tieTolerance * maxOf(1.0, top.value.weight, second.value.weight)
-        } == true
-        val selected = top?.takeUnless { tied }
-        val disagreement = observedReadings.size > 1
-        val confidence = if (selected == null || totalWeight <= 0.0) {
-            0f
-        } else {
-            val support = selected.value.weight / totalWeight
-            val meanOcrConfidence = selected.value.weightedConfidence / selected.value.weight
-            (support * meanOcrConfidence).toFloat().coerceIn(0f, 1f)
+        val maxLength = eligible.maxOfOrNull {
+            requireNotNull(it.first.observation.normalizedOcrText).length
+        } ?: 0
+        val consensus = StringBuilder(maxLength)
+        val uncertainPositions = mutableListOf<Int>()
+        var confidenceTotal = 0.0
+        var hasCharacterTie = false
+
+        for (position in 0 until maxLength) {
+            val characterWeights = linkedMapOf<Char, Tally>()
+            var observationsAtPosition = 0
+            eligible.forEach { (item, voteWeight) ->
+                val reading = requireNotNull(item.observation.normalizedOcrText)
+                if (position < reading.length) {
+                    observationsAtPosition++
+                    val tally = characterWeights.getOrPut(reading[position]) { Tally() }
+                    tally.weight += voteWeight
+                    tally.weightedConfidence += voteWeight * item.observation.confidence
+                }
+            }
+            val rankedCharacters = characterWeights.entries.sortedWith(
+                compareByDescending<Map.Entry<Char, Tally>> { it.value.weight }
+                    .thenBy { it.key },
+            )
+            val top = rankedCharacters.firstOrNull() ?: continue
+            val tied = rankedCharacters.getOrNull(1)?.let { second ->
+                kotlin.math.abs(top.value.weight - second.value.weight) <=
+                    config.tieTolerance * maxOf(1.0, top.value.weight, second.value.weight)
+            } == true
+            if (tied) {
+                hasCharacterTie = true
+            } else {
+                consensus.append(top.key)
+                val totalPositionWeight = characterWeights.values.sumOf { it.weight }
+                if (totalPositionWeight > 0.0) {
+                    val support = top.value.weight / totalPositionWeight
+                    val meanOcrConfidence = top.value.weightedConfidence / top.value.weight
+                    confidenceTotal += support * meanOcrConfidence
+                }
+            }
+            if (tied || characterWeights.size > 1 || observationsAtPosition != eligible.size) {
+                uncertainPositions += position
+            }
         }
-        val needsReview = selected == null ||
-            disagreement ||
-            invalidOrRejectedInput ||
-            config.draftReviewThreshold == null ||
-            confidence.toDouble() < requireNotNull(config.draftReviewThreshold)
+
+        val consensusText = consensus.toString().takeUnless { hasCharacterTie || it.isEmpty() }
+        val consensusWasObserved = consensusText != null && consensusText in eligibleReadings
+        val disagreement = observedReadings.size > 1 ||
+            uncertainPositions.isNotEmpty() ||
+            consensusText != null && !consensusWasObserved
+        val confidence = if (!consensusWasObserved || maxLength == 0) 0f else {
+            (confidenceTotal / maxLength).toFloat().coerceIn(0f, 1f)
+        }
+        // These scores and draft thresholds are not calibrated for automatic confirmation.
+        val needsReview = true
 
         val bestPlate = selectBestPlateObservation(ordered)
         return TemporalFusionOutcome(
             trackId = trackId,
             sourceTimebase = timebase,
             result = FusionResult(
-                selectedText = selected?.key,
+                selectedText = consensusText.takeIf { consensusWasObserved },
                 confidence = confidence,
                 needsReview = needsReview,
                 disagreement = disagreement,
@@ -274,18 +316,26 @@ class TemporalFusion(
             bestPlateObservationId = bestPlate?.observation?.id,
             bestPlateTimestamp = bestPlate?.observation?.timestamp,
             bestVehicleFrame = selectBestVehicleFrame(frameCopies),
+            alternatives = rawAlternatives.toList(),
+            uncertainCharacterPositions = uncertainPositions.toList(),
+            consensusWasObserved = consensusWasObserved,
         )
     }
 
     private fun effectiveWeight(confidence: Double, quality: QualitySignals?): Double {
         val qualityScore = quality?.score(config.qualityWeights)
-        var weightedTotal = confidence * config.confidenceWeight
-        var availableWeight = config.confidenceWeight
-        if (qualityScore != null && config.qualityWeight > 0.0) {
-            weightedTotal += qualityScore * config.qualityWeight
-            availableWeight += config.qualityWeight
+        val hasConfidenceWeight = config.confidenceWeight > 0.0
+        val hasQualityWeight = qualityScore != null && config.qualityWeight > 0.0
+        val confidenceFactor = config.confidenceWeight / maxOf(1.0, config.confidenceWeight)
+        val qualityScale = maxOf(1.0, config.qualityWeight)
+        val qualityFactor = config.qualityWeight / qualityScale
+        return when {
+            hasConfidenceWeight && hasQualityWeight ->
+                confidence * confidenceFactor * requireNotNull(qualityScore) * qualityFactor
+            hasConfidenceWeight -> confidence * confidenceFactor / qualityScale
+            hasQualityWeight -> confidence * requireNotNull(qualityScore) * qualityFactor
+            else -> 0.0
         }
-        return if (availableWeight == 0.0) 0.0 else weightedTotal / availableWeight
     }
 
     private fun isEligibleObservation(item: TemporalObservation): Boolean {

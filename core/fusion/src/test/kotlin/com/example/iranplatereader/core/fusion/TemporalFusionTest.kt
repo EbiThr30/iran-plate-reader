@@ -110,6 +110,152 @@ class TemporalFusionTest {
     }
 
     @Test
+    fun `votes each character by OCR confidence times measured quality`() {
+        val config = TemporalFusionConfig(
+            confidenceWeight = 1.0,
+            qualityWeight = 1.0,
+            qualityWeights = QualityWeights(
+                sharpness = 1.0,
+                size = 0.0,
+                blur = 0.0,
+                exposure = 0.0,
+                occlusion = 0.0,
+                perspective = 0.0,
+            ),
+        )
+        val outcome = TemporalFusion(config).fuse(
+            listOf(
+                temporal(trackId, 10, "A", 0.9, sharpness = 0.4),
+                temporal(trackId, 20, "B", 0.6, sharpness = 0.5),
+            ),
+        )
+
+        assertEquals("A", outcome.result.selectedText)
+        assertEquals(listOf(0), outcome.uncertainCharacterPositions)
+        assertTrue(outcome.result.disagreement)
+        assertTrue(outcome.result.needsReview)
+    }
+
+    @Test
+    fun `character consensus retains raw alternatives and flags an unobserved combination`() {
+        val readings = listOf(
+            temporal(trackId, 10, "000", 0.29),
+            temporal(trackId, 20, "011", 0.27),
+            temporal(trackId, 30, "101", 0.20),
+            temporal(trackId, 40, "110", 0.24),
+        )
+
+        val outcome = TemporalFusion().fuse(readings)
+
+        assertNull(outcome.result.selectedText)
+        assertEquals(0f, outcome.result.confidence)
+        assertEquals(listOf("000", "011", "101", "110"), outcome.alternatives)
+        assertEquals(listOf(0, 1, 2), outcome.uncertainCharacterPositions)
+        assertFalse(outcome.consensusWasObserved)
+        assertTrue(outcome.result.disagreement)
+        assertTrue(outcome.result.needsReview)
+    }
+
+    @Test
+    fun `rejected reading cannot legitimize an unobserved character consensus`() {
+        val readings = listOf(
+            temporal(trackId, 10, "000", 0.29),
+            temporal(trackId, 20, "011", 0.27),
+            temporal(trackId, 30, "101", 0.20),
+            temporal(trackId, 40, "110", 0.24),
+            temporal(trackId, 50, "010", 1.0, status = RecognitionStatus.REJECTED),
+        )
+
+        val outcome = TemporalFusion().fuse(readings)
+
+        assertNull(outcome.result.selectedText)
+        assertFalse(outcome.consensusWasObserved)
+        assertTrue("010" in outcome.alternatives)
+        assertTrue(outcome.result.disagreement)
+        assertTrue(outcome.result.needsReview)
+    }
+
+    @Test
+    fun `legacy merge suppresses selected text on disputed or missing characters`() {
+        val engine = TemporalFusion()
+        val conflicting = listOf(
+            observation(trackId, timestamp(10), "AB", 0.9),
+            observation(trackId, timestamp(20), "AC", 0.2),
+        )
+        val missing = listOf(
+            observation(trackId, timestamp(10), "AB", 0.9),
+            observation(trackId, timestamp(20), "A", 0.2),
+        )
+        for (observations in listOf(conflicting, missing)) {
+            val detailed = engine.fuse(observations.map { TemporalObservation(it) })
+            assertEquals("AB", detailed.result.selectedText)
+            assertEquals(listOf(1), detailed.uncertainCharacterPositions)
+            assertEquals(2, detailed.alternatives.size)
+            val legacy = engine.merge(observations)
+            assertNull(legacy.selectedText)
+            assertEquals(0f, legacy.confidence)
+            assertTrue(legacy.needsReview)
+            assertTrue(legacy.disagreement)
+        }
+    }
+
+    @Test
+    fun `quality only weights still require positive OCR confidence`() {
+        val engine = TemporalFusion(TemporalFusionConfig(confidenceWeight = 0.0))
+        val zero = temporal(trackId, 10, "ZERO", 0.0, sharpness = 1.0)
+        val positive = temporal(trackId, 20, "GOOD", 0.2, sharpness = 0.5)
+
+        val emptyVote = engine.fuse(listOf(zero))
+        assertNull(emptyVote.result.selectedText)
+        assertNull(emptyVote.bestPlateObservationId)
+        val outcome = engine.fuse(listOf(zero, positive))
+        assertEquals("GOOD", outcome.result.selectedText)
+        assertEquals(positive.observation.id, outcome.bestPlateObservationId)
+        assertEquals(listOf("ZERO", "GOOD"), outcome.alternatives)
+        assertTrue(outcome.result.needsReview)
+    }
+
+    @Test
+    fun `large finite weights cannot overflow vote totals or confidence`() {
+        val engine = TemporalFusion(
+            TemporalFusionConfig(
+                confidenceWeight = 1e307,
+                qualityWeight = 1e307,
+                qualityWeights = QualityWeights(
+                    sharpness = 1e307,
+                    size = 1e307,
+                    blur = 0.0,
+                    exposure = 0.0,
+                    occlusion = 0.0,
+                    perspective = 0.0,
+                ),
+            ),
+        )
+        val outcome = engine.fuse(
+            listOf(
+                temporal(trackId, 10, "A", 0.9, sharpness = 0.4),
+                temporal(trackId, 20, "B", 0.6, sharpness = 0.5),
+            ),
+        )
+
+        assertEquals("A", outcome.result.selectedText)
+        assertTrue(outcome.result.confidence.isFinite())
+        assertTrue(outcome.result.confidence > 0f)
+        assertTrue(outcome.result.needsReview)
+    }
+
+    @Test
+    fun `draft confidence thresholds never remove mandatory human review`() {
+        val outcome = TemporalFusion(TemporalFusionConfig(draftReviewThreshold = 0.0)).fuse(
+            listOf(temporal(trackId, 10, "NONSTANDARD", 1.0)),
+        )
+
+        assertEquals("NONSTANDARD", outcome.result.selectedText)
+        assertTrue(outcome.consensusWasObserved)
+        assertTrue(outcome.result.needsReview)
+    }
+
+    @Test
     fun `best plate selection excludes rejected and blank OCR observations`() {
         val rejected = temporal(
             trackId,
