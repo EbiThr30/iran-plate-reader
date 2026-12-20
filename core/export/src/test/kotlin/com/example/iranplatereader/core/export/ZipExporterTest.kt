@@ -8,11 +8,24 @@ import com.example.iranplatereader.core.model.VehicleResult
 import com.example.iranplatereader.core.model.VehicleResultId
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayOutputStream
+import org.w3c.dom.Element
+import java.awt.Color
+import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.nio.charset.StandardCharsets
+import java.time.Instant
+import java.util.UUID
 import java.util.zip.ZipInputStream
+import javax.imageio.ImageIO
+import javax.xml.parsers.DocumentBuilderFactory
 
 class ZipExporterTest {
     private fun record(index: Int): VehicleResult = VehicleResult(
@@ -21,73 +34,317 @@ class ZipExporterTest {
         selectedObservationId = null,
         originalOcrText = "raw-$index",
         normalizedOcrText = "plate-$index",
-        plateText = "plate-$index",
+        plateText = "پلاک,$index",
         confidence = 0.8,
         status = RecognitionStatus.NEEDS_REVIEW,
+        reviewedAt = Instant.parse("2026-03-01T10:20:30Z"),
         violation = "توقف دوبله",
         address = "تهران",
+        gpsLat = 35.7,
+        gpsLon = 51.4,
     )
 
     @Test
-    fun zipContainsReportsEvidenceAndMetadata() {
+    fun `archive and workbook preserve explicit image associations and linked data`() {
         val output = ByteArrayOutputStream()
-        val exporter = ZipExporter(object : ZipDestination {
-            override fun openOutputStream() = output
-        }, EvidenceImageSource { ExportEvidenceImage(
-            EvidenceImageFormat.PNG,
-            ByteArrayInputStream(byteArrayOf(1, 2, 3)),
-        ) })
-
-        val session = ExportSession(
-            projectId = ProjectId.newId(),
-            records = listOf(record(1), record(2), record(3)),
+        val records = listOf(record(1), record(2))
+        val first = association()
+        val second = association()
+        val associations = mapOf(records[0].id to first, records[1].id to second)
+        val images = linkedMapOf(
+            first.bestFrame to jpeg(Color.RED),
+            first.plateCrop to jpeg(Color.GREEN),
+            second.bestFrame to jpeg(Color.BLUE),
+            second.plateCrop to jpeg(Color.YELLOW),
         )
-        val result = exporter.export(session)
-
-        val names = ZipInputStream(ByteArrayInputStream(output.toByteArray())).use { zip ->
-            generateSequence { zip.nextEntry }.map { it.name }.toSet()
+        val requested = mutableListOf<EvidenceImageId>()
+        val source = EvidenceImageSource { id ->
+            requested += id
+            ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(images.getValue(id)))
         }
-        assertTrue(names.contains("PlateReport/report.csv"))
-        assertTrue(names.contains("PlateReport/report.json"))
-        assertTrue(names.contains("PlateReport/report.xlsx"))
-        assertTrue(names.contains("PlateReport/README.txt"))
-        assertTrue(names.contains("PlateReport/session/session_metadata.json"))
-        assertEquals(6, names.count {
-            it.startsWith("PlateReport/evidence/record_") &&
-                (it.endsWith("best_frame.jpg") || it.endsWith("plate_crop.jpg"))
-        })
-        assertTrue(result.fileCount >= 13)
+        val session = ExportSession(ProjectId.newId(), records)
+        val result = ZipExporter(destination(output), source, associations).export(session)
+        System.getenv("PLATE_EXPORT_TEST_ARCHIVE")?.let { File(it).writeBytes(output.toByteArray()) }
 
-        val csv = names.joinToString()
-        assertTrue(output.toByteArray().isNotEmpty())
+        val entries = unzip(output.toByteArray())
+        val expectedEvidence = records.indices.flatMap { index ->
+            val prefix = "PlateReport/evidence/record_${(index + 1).toString().padStart(4, '0')}"
+            listOf("$prefix/best_frame.jpg", "$prefix/plate_crop.jpg", "$prefix/metadata.json")
+        }
+        assertTrue(entries.keys.containsAll(expectedEvidence))
+        assertTrue(entries.containsKey("PlateReport/README.txt"))
+        assertTrue(entries.containsKey("PlateReport/session/session_metadata.json"))
+        assertEquals(images.keys.toList(), requested)
+        listOf(expectedEvidence[0], expectedEvidence[1], expectedEvidence[3], expectedEvidence[4])
+            .zip(images.values).forEach { (path, image) ->
+                assertArrayEquals(image, entries.getValue(path))
+            }
+        assertEquals(output.size().toLong(), result.sizeBytes)
+        assertEquals(5 + expectedEvidence.size, result.fileCount)
+
+        val csv = entries.getValue("PlateReport/report.csv")
+        assertArrayEquals(CsvExportContract.utf8BomBytes, csv.copyOfRange(0, 3))
+        val csvText = String(csv, 3, csv.size - 3, StandardCharsets.UTF_8)
+        assertTrue(csvText.contains("evidence/record_0001/best_frame.jpg;evidence/record_0001/plate_crop.jpg"))
+        assertTrue(csvText.contains("پلاک,1"))
+        assertFalse(csvText.contains("2026-03-01"))
+        assertFalse(csvText.contains("LIVE_OR_VIDEO"))
+        val reportJson = entries.getValue("PlateReport/report.json").toText()
+        val recordMetadata = entries.getValue(expectedEvidence[2]).toText()
+        val sessionMetadata = entries.getValue("PlateReport/session/session_metadata.json").toText()
+        assertTrue(reportJson.contains(records[0].id.toString()))
+        assertTrue(reportJson.contains("evidence/record_0001/best_frame.jpg"))
+        assertTrue(recordMetadata.contains("evidence/record_0001/plate_crop.jpg"))
+        assertTrue(recordMetadata.contains("توقف دوبله"))
+        assertTrue(recordMetadata.contains("\"reviewedAt\":\"2026-03-01T10:20:30Z\""))
+        assertTrue(sessionMetadata.contains("\"recordCount\":\"2\""))
+
+        val workbook = unzip(entries.getValue("PlateReport/report.xlsx"))
+        workbook.filterKeys { it.endsWith(".xml") || it.endsWith(".rels") }
+            .values.forEach { parseXml(it) }
+        assertTrue(workbook.keys.containsAll(listOf(
+            "[Content_Types].xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml",
+            "xl/worksheets/_rels/sheet1.xml.rels", "xl/drawings/drawing1.xml",
+            "xl/drawings/_rels/drawing1.xml.rels",
+        )))
+        val worksheet = parseXml(workbook.getValue("xl/worksheets/sheet1.xml"))
+        val cells = worksheet.getElementsByTagNameNS(
+            "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "t",
+        )
+        val values = (0 until cells.length).map { cells.item(it).textContent }
+        assertTrue(values.contains("پلاک,1"))
+        assertTrue(values.contains("توقف دوبله"))
+        assertTrue(values.contains(records[1].id.toString()))
+        assertTrue(values.any { it.contains("evidence/record_0001/best_frame.jpg") })
+        assertFalse(values.contains("LIVE_OR_VIDEO"))
+        assertFalse(values.contains("2026-03-01"))
+        val drawing = parseXml(workbook.getValue("xl/drawings/drawing1.xml"))
+        val anchors = drawing.getElementsByTagNameNS(
+            "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing", "oneCellAnchor",
+        )
+        val blips = drawing.getElementsByTagNameNS(
+            "http://schemas.openxmlformats.org/drawingml/2006/main", "blip",
+        )
+        assertEquals(4, anchors.length)
+        assertEquals(setOf("rId1", "rId2", "rId3", "rId4"), (0 until blips.length).map {
+            (blips.item(it) as Element).getAttributeNS(
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships", "embed",
+            )
+        }.toSet())
+        assertTrue(workbook.getValue("xl/drawings/_rels/drawing1.xml.rels").toText()
+            .contains("Target=\"../media/image4.jpg\""))
+        images.values.forEachIndexed { index, image ->
+            assertArrayEquals(image, workbook.getValue("xl/media/image${index + 1}.jpg"))
+            assertTrue(ImageIO.read(ByteArrayInputStream(image)) != null)
+        }
     }
 
     @Test
-    fun csvHasUtf8Bom() {
+    fun `swapping explicit roles changes only the corresponding output bytes`() {
+        val record = record(1)
+        val association = association()
+        val frame = jpeg(Color.RED)
+        val crop = jpeg(Color.BLUE)
+        val images = mapOf(association.bestFrame to frame, association.plateCrop to crop)
+        val swapped = ZipEvidenceAssociation(association.plateCrop, association.bestFrame)
         val output = ByteArrayOutputStream()
-        val exporter = ZipExporter(object : ZipDestination {
-            override fun openOutputStream() = output
-        })
-        exporter.export(ExportSession(ProjectId.newId(), listOf(record(1))))
-        val namesAndBytes = ZipInputStream(ByteArrayInputStream(output.toByteArray())).use { zip ->
-            generateSequence { zip.nextEntry }.associate { entry ->
-                entry.name to zip.readBytes()
+        ZipExporter(destination(output), source(images), mapOf(record.id to swapped))
+            .export(ExportSession(ProjectId.newId(), listOf(record)))
+        val entries = unzip(output.toByteArray())
+        assertArrayEquals(crop, entries.getValue("PlateReport/evidence/record_0001/best_frame.jpg"))
+        assertArrayEquals(frame, entries.getValue("PlateReport/evidence/record_0001/plate_crop.jpg"))
+        val workbook = unzip(entries.getValue("PlateReport/report.xlsx"))
+        assertArrayEquals(crop, workbook.getValue("xl/media/image1.jpg"))
+        assertArrayEquals(frame, workbook.getValue("xl/media/image2.jpg"))
+    }
+
+    @Test
+    fun `missing extra duplicate or reused associations fail before opening destination`() {
+        val first = record(1)
+        val second = record(2)
+        val a = association()
+        val session = ExportSession(ProjectId.newId(), listOf(first, second))
+        var opened = false
+        val destination = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                opened = true
+                return ByteArrayOutputStream()
             }
         }
-        val csv = namesAndBytes["PlateReport/report.csv"]!!
-        assertArrayEquals(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()), csv.copyOfRange(0, 3))
+        listOf(
+            emptyMap(),
+            mapOf(first.id to a),
+            mapOf(first.id to a, second.id to a),
+            mapOf(first.id to a, second.id to association(), VehicleResultId.newId() to association()),
+        ).forEach { associations ->
+            assertThrows(IllegalArgumentException::class.java) {
+                ZipExporter(destination, evidenceAssociations = associations).export(session)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(destination, evidenceAssociations = mapOf(first.id to a))
+                .export(ExportSession(ProjectId.newId(), listOf(first, first)))
+        }
+        assertFalse(opened)
     }
 
     @Test
-    fun missingDestinationFails() {
-        val exporter = ZipExporter(object : ZipDestination {
-            override fun openOutputStream() = null
-        })
-        try {
-            exporter.export(ExportSession(ProjectId.newId(), emptyList()))
-            throw AssertionError("Expected failure")
-        } catch (error: IllegalStateException) {
-            assertTrue(error.message.orEmpty().contains("destination"))
+    fun `missing malformed unsupported and oversized images fail closed`() {
+        val record = record(1)
+        val associations = mapOf(record.id to association())
+        val session = ExportSession(ProjectId.newId(), listOf(record))
+        val missing = assertThrows(IllegalStateException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), evidenceAssociations = associations).export(session)
         }
+        assertTrue(missing.message.orEmpty().contains("image source is unavailable"))
+        val missingImage = assertThrows(IllegalStateException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), EvidenceImageSource { null }, associations).export(session)
+        }
+        assertTrue(missingImage.message.orEmpty().contains("image was not found"))
+        val unsupported = assertThrows(IllegalStateException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), EvidenceImageSource {
+                ExportEvidenceImage(EvidenceImageFormat.PNG, ByteArrayInputStream(byteArrayOf(1, 2, 3)))
+            }, associations).export(session)
+        }
+        assertTrue(unsupported.message.orEmpty().contains("JPEG is required"))
+        val badMarkers = assertThrows(IllegalStateException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), EvidenceImageSource {
+                ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(byteArrayOf(1, 2, 3)))
+            }, associations).export(session)
+        }
+        assertTrue(badMarkers.message.orEmpty().contains("JPEG boundary markers"))
+        val tooLarge = assertThrows(IllegalStateException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), EvidenceImageSource {
+                ExportEvidenceImage(
+                    EvidenceImageFormat.JPEG,
+                    ByteArrayInputStream(ByteArray(ZipExportLimits.MAX_IMAGE_BYTES + 1)),
+                )
+            }, associations).export(session)
+        }
+        assertTrue(tooLarge.message.orEmpty().contains("byte limit"))
     }
+
+    @Test
+    fun `total evidence budget applies across multiple images`() {
+        val records = (1..3).map(::record)
+        val associations = records.associate { it.id to association() }
+        val image = ByteArray(ZipExportLimits.MAX_IMAGE_BYTES).apply {
+            this[0] = 0xff.toByte()
+            this[1] = 0xd8.toByte()
+            this[size - 2] = 0xff.toByte()
+            this[size - 1] = 0xd9.toByte()
+        }
+        val error = assertThrows(IllegalStateException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), EvidenceImageSource {
+                ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(image))
+            }, associations).export(ExportSession(ProjectId.newId(), records))
+        }
+        assertTrue(error.message.orEmpty().contains("byte limit"))
+    }
+
+    @Test
+    fun `expected IO failures are sanitized and unexpected failures propagate`() {
+        val record = record(1)
+        val associations = mapOf(record.id to association())
+        val session = ExportSession(ProjectId.newId(), listOf(record))
+        val error = assertThrows(IllegalStateException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), EvidenceImageSource {
+                throw IOException("private path and plate")
+            }, associations).export(session)
+        }
+        assertEquals("Cannot export record 1 best_frame.jpg: image read failed", error.message)
+        assertEquals(null, error.cause)
+        val unexpected = UnsupportedOperationException("unexpected")
+        assertSame(unexpected, assertThrows(UnsupportedOperationException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), EvidenceImageSource {
+                throw unexpected
+            }, associations).export(session)
+        })
+    }
+
+    @Test
+    fun `CSV neutralizes formulas while JSON preserves text and XML rejects illegal characters`() {
+        val records = listOf("=formula", "+formula", "-formula", "@formula", "\tformula", "  =formula")
+            .mapIndexed { index, value -> record(index).copy(originalOcrText = value) }
+        val associations = records.associate { it.id to association() }
+        val jpeg = jpeg(Color.RED)
+        val output = ByteArrayOutputStream()
+        ZipExporter(destination(output), EvidenceImageSource {
+            ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(jpeg))
+        }, associations).export(ExportSession(ProjectId.newId(), records))
+        val entries = unzip(output.toByteArray())
+        val csv = entries.getValue("PlateReport/report.csv").toText()
+        listOf("'=formula", "'+formula", "'-formula", "'@formula", "'\tformula", "'  =formula")
+            .forEach { assertTrue(csv.contains(it)) }
+        val json = entries.getValue("PlateReport/report.json").toText()
+        assertTrue(json.contains("\"rawOcr\":\"=formula\""))
+        assertTrue(json.contains("\"rawOcr\":\"\\tformula\""))
+
+        val invalid = record(1).copy(originalOcrText = "raw\u000btext")
+        var opened = false
+        val destination = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                opened = true
+                return ByteArrayOutputStream()
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(destination, evidenceAssociations = mapOf(invalid.id to association()))
+                .export(ExportSession(ProjectId.newId(), listOf(invalid)))
+        }
+        assertFalse(opened)
+    }
+
+    @Test
+    fun `empty archive still contains report packages and missing destination fails`() {
+        val output = ByteArrayOutputStream()
+        val result = ZipExporter(destination(output)).export(ExportSession(ProjectId.newId(), emptyList()))
+        val entries = unzip(output.toByteArray())
+        val workbook = unzip(entries.getValue("PlateReport/report.xlsx"))
+        assertTrue(workbook.getValue("xl/worksheets/sheet1.xml").toText().contains("شماره پلاک"))
+        assertEquals(output.size().toLong(), result.sizeBytes)
+        val error = assertThrows(IllegalStateException::class.java) {
+            ZipExporter(object : ZipDestination { override fun openOutputStream() = null })
+                .export(ExportSession(ProjectId.newId(), emptyList()))
+        }
+        assertTrue(error.message.orEmpty().contains("destination"))
+    }
+
+    private fun association() = ZipEvidenceAssociation(
+        EvidenceImageId(UUID.randomUUID()), EvidenceImageId(UUID.randomUUID()),
+    )
+
+    private fun jpeg(color: Color): ByteArray {
+        val image = BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB)
+        for (x in 0 until 4) for (y in 0 until 4) image.setRGB(x, y, color.rgb)
+        val output = ByteArrayOutputStream()
+        check(ImageIO.write(image, "jpg", output))
+        return output.toByteArray()
+    }
+
+    private fun source(images: Map<EvidenceImageId, ByteArray>) = EvidenceImageSource { id ->
+        images[id]?.let { ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(it)) }
+    }
+
+    private fun destination(output: ByteArrayOutputStream) = object : ZipDestination {
+        override fun openOutputStream() = output
+    }
+
+    private fun unzip(bytes: ByteArray): Map<String, ByteArray> {
+        val entries = linkedMapOf<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(bytes), StandardCharsets.UTF_8).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries[entry.name] = zip.readBytes()
+            }
+        }
+        return entries
+    }
+
+    private fun parseXml(bytes: ByteArray) =
+        DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+        }.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
+
+    private fun ByteArray.toText() = toString(StandardCharsets.UTF_8)
 }
