@@ -3,6 +3,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -110,6 +111,11 @@ class EvaluationTests(unittest.TestCase):
         self.assertNotIn("memory", ev.evaluate(self.data))
         self.data["memory"] = memory
         self.assertEqual(ev.evaluate(self.data)["memory"], memory)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "samples.json"
+            path.write_text(json.dumps(self.data), encoding="utf-8")
+            output = subprocess.check_output([sys.executable, str(SCRIPT), str(path)])
+            self.assertEqual(json.loads(output)["memory"], memory)
         for field, invalid in (
             ("peak_bytes", True),
             ("peak_bytes", -1),
