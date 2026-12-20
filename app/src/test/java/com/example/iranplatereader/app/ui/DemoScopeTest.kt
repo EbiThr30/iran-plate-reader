@@ -20,11 +20,11 @@ class DemoScopeTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun demoNavigationParksLaterScopeFeatures() {
+    fun demoNavigationOffersOptInCameraAndParksViolationControls() {
         compose.onNodeWithContentDescription("نسخهٔ نمایشی. این برنامه در حالت نمایشی است.").assertExists()
         compose.onNodeWithTag("nav_MODELS").assertDoesNotExist()
         compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
-        compose.onNodeWithText("شروع دوربین موبایل").assertDoesNotExist()
+        compose.onNodeWithText("شروع دوربین موبایل").assertExists()
         compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
         compose.onNodeWithText("کد تخلف نمونه").assertDoesNotExist()
         compose.onNodeWithText("اعمال گروهی نمونه").assertDoesNotExist()

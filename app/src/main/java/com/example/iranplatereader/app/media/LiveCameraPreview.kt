@@ -15,6 +15,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,6 +43,7 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
@@ -54,6 +57,11 @@ fun LiveCameraPreview() {
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var timestampNs by remember { mutableStateOf<Long?>(null) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var zoomState by remember { mutableStateOf<ZoomState?>(null) }
+    var requestedZoom by remember { mutableStateOf(1f) }
+    var zoomError by remember { mutableStateOf<String?>(null) }
+    var zoomRequestId by remember { mutableStateOf(0L) }
     val requestPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permissionGranted = granted
         active = granted
@@ -93,14 +101,70 @@ fun LiveCameraPreview() {
             view = view,
             onTimestamp = { timestampNs = it },
             onError = { error = it },
+            onCamera = {
+                camera = it
+                if (it == null) {
+                    zoomRequestId++
+                    zoomError = null
+                }
+            },
+            onZoom = { state ->
+                zoomState = state
+                if (state != null) requestedZoom = state.zoomRatio
+            },
         )
+        val currentZoom = zoomState
+        val currentCamera = camera
+        if (currentZoom != null && currentCamera != null) {
+            Text("بزرگ‌نمایی: ${"%.1f".format(currentZoom.zoomRatio)}×")
+            if (currentZoom.maxZoomRatio > currentZoom.minZoomRatio) {
+                Slider(
+                    value = requestedZoom.coerceIn(currentZoom.minZoomRatio, currentZoom.maxZoomRatio),
+                    onValueChange = { requestedZoom = it },
+                    onValueChangeFinished = {
+                        zoomError = null
+                        val requestId = ++zoomRequestId
+                        val future = currentCamera.cameraControl.setZoomRatio(
+                            requestedZoom.coerceIn(currentZoom.minZoomRatio, currentZoom.maxZoomRatio),
+                        )
+                        future.addListener({
+                            try {
+                                future.get()
+                            } catch (_: ExecutionException) {
+                                if (camera === currentCamera && requestId == zoomRequestId) {
+                                    zoomError = "تغییر بزرگ‌نمایی دوربین ممکن نیست."
+                                }
+                            } catch (_: CancellationException) {
+                                if (camera === currentCamera && requestId == zoomRequestId) {
+                                    zoomError = "تغییر بزرگ‌نمایی دوربین لغو شد."
+                                }
+                            } catch (_: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                                if (camera === currentCamera && requestId == zoomRequestId) {
+                                    zoomError = "تغییر بزرگ‌نمایی دوربین قطع شد."
+                                }
+                            }
+                        }, ContextCompat.getMainExecutor(context))
+                    },
+                    valueRange = currentZoom.minZoomRatio..currentZoom.maxZoomRatio,
+                )
+            }
+            Text("انتخاب لنز تله به پشتیبانی دستگاه بستگی دارد.")
+        }
+        zoomError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         timestampNs?.let { Text("زمان فریم دوربین: $it نانوثانیه") }
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }
 
 @Composable
-private fun CameraBinding(view: PreviewView, onTimestamp: (Long) -> Unit, onError: (String?) -> Unit) {
+private fun CameraBinding(
+    view: PreviewView,
+    onTimestamp: (Long) -> Unit,
+    onError: (String?) -> Unit,
+    onCamera: (Camera?) -> Unit,
+    onZoom: (ZoomState?) -> Unit,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(view, lifecycleOwner) {
@@ -156,12 +220,17 @@ private fun CameraBinding(view: PreviewView, onTimestamp: (Long) -> Unit, onErro
                 }
             }
         }
+        val zoomObserver = Observer<ZoomState> { state ->
+            if (!disposed.get()) onZoom(state)
+        }
         future.addListener({
             if (!disposed.get()) {
                 try {
                     provider = future.get()
                     camera = provider?.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                     camera?.cameraInfo?.cameraState?.observe(lifecycleOwner, cameraObserver)
+                    camera?.cameraInfo?.zoomState?.observe(lifecycleOwner, zoomObserver)
+                    onCamera(camera)
                 } catch (_: ExecutionException) {
                     onError("آماده‌سازی دوربین ممکن نیست.")
                 } catch (_: InterruptedException) {
@@ -181,6 +250,9 @@ private fun CameraBinding(view: PreviewView, onTimestamp: (Long) -> Unit, onErro
             displayManager.unregisterDisplayListener(displayListener)
             view.removeOnAttachStateChangeListener(attachListener)
             camera?.cameraInfo?.cameraState?.removeObserver(cameraObserver)
+            camera?.cameraInfo?.zoomState?.removeObserver(zoomObserver)
+            onCamera(null)
+            onZoom(null)
             analysis.clearAnalyzer()
             provider?.unbind(preview, analysis)
             executor.shutdown()

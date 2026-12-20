@@ -1,7 +1,9 @@
 package com.example.iranplatereader.app
 
+import android.Manifest
 import android.view.View
 import android.widget.TimePicker
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -19,11 +21,13 @@ import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.core.content.ContextCompat
 import com.example.iranplatereader.app.theme.AndroidThemeSettingsStorage
 import com.example.iranplatereader.app.theme.ThemeMode
 import com.example.iranplatereader.app.theme.ThemeSettings
 import com.example.iranplatereader.app.theme.ThemeSettingsRepository
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -149,8 +153,13 @@ class DemoNavigationTest {
     @Test
     fun laterScopeFeaturesAreAbsentFromDefaultNavigation() {
         compose.onNodeWithTag("nav_MODELS").assertDoesNotExist()
+        val cameraPermission = ContextCompat.checkSelfPermission(compose.activity, Manifest.permission.CAMERA)
         compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
-        compose.onNodeWithText("شروع دوربین موبایل").assertDoesNotExist()
+        compose.onNodeWithText("شروع دوربین موبایل").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("توقف دوربین").assertDoesNotExist()
+        compose.onNodeWithText("زمان فریم دوربین:", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("برای پیش‌نمایش، اجازهٔ دوربین لازم است.").assertDoesNotExist()
+        assertEquals(cameraPermission, ContextCompat.checkSelfPermission(compose.activity, Manifest.permission.CAMERA))
         compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
         compose.onNodeWithText("کد تخلف نمونه").assertDoesNotExist()
         compose.onNodeWithText("اعمال گروهی نمونه").assertDoesNotExist()
