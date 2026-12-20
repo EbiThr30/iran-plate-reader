@@ -128,3 +128,89 @@ interface ExportJobDao {
     @Query("DELETE FROM export_jobs WHERE id = :id")
     suspend fun deleteById(id: String): Int
 }
+
+@Dao
+interface ViolationTypeDao {
+    @Upsert
+    suspend fun upsert(type: ViolationTypeEntity)
+
+    @Query("SELECT * FROM violation_types ORDER BY sort_order ASC, label ASC")
+    suspend fun getAll(): List<ViolationTypeEntity>
+
+    @Query("SELECT * FROM violation_types WHERE is_active = 1 ORDER BY sort_order ASC, label ASC")
+    suspend fun getActive(): List<ViolationTypeEntity>
+
+    @Query("SELECT * FROM violation_types WHERE id = :id")
+    suspend fun findById(id: String): ViolationTypeEntity?
+
+    @Query("DELETE FROM violation_types WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+}
+
+@Dao
+interface AddressPresetDao {
+    @Upsert
+    suspend fun upsert(preset: AddressPresetEntity)
+
+    @Query("SELECT * FROM address_presets ORDER BY sort_order ASC, label ASC")
+    suspend fun getAll(): List<AddressPresetEntity>
+
+    @Query("SELECT * FROM address_presets WHERE is_active = 1 ORDER BY sort_order ASC, label ASC")
+    suspend fun getActive(): List<AddressPresetEntity>
+
+    @Query("SELECT * FROM address_presets WHERE id = :id")
+    suspend fun findById(id: String): AddressPresetEntity?
+
+    @Query("DELETE FROM address_presets WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+}
+
+@Dao
+interface BatchDao {
+    @Upsert
+    suspend fun upsert(batch: BatchEntity)
+
+    @Query("SELECT * FROM batches WHERE id = :id")
+    suspend fun findById(id: String): BatchEntity?
+
+    @Query("SELECT * FROM batches ORDER BY created_at_seconds DESC, created_at_nanos DESC")
+    suspend fun getAll(): List<BatchEntity>
+
+    @Query(
+        """
+        SELECT * FROM batches
+        WHERE project_id = :projectId
+        ORDER BY created_at_seconds DESC, created_at_nanos DESC
+        """,
+    )
+    suspend fun getByProject(projectId: String): List<BatchEntity>
+
+    @Query("DELETE FROM batches WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+}
+
+@Dao
+interface PlateEntryDao {
+    @Upsert
+    suspend fun upsert(entry: PlateEntryEntity)
+
+    @Query("SELECT * FROM plate_entries WHERE id = :id")
+    suspend fun findById(id: String): PlateEntryEntity?
+
+    @Query("SELECT * FROM plate_entries WHERE batch_id = :batchId")
+    suspend fun getByBatch(batchId: String): List<PlateEntryEntity>
+
+    @Query("SELECT * FROM plate_entries WHERE vehicle_result_id = :vehicleResultId")
+    suspend fun getByVehicleResult(vehicleResultId: String): List<PlateEntryEntity>
+
+    @Query(
+        """
+        DELETE FROM plate_entries
+        WHERE batch_id = :batchId AND vehicle_result_id = :vehicleResultId
+        """,
+    )
+    suspend fun deleteByBatchAndVehicleResult(batchId: String, vehicleResultId: String): Int
+
+    @Query("DELETE FROM plate_entries WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+}

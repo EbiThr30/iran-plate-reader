@@ -1,10 +1,13 @@
 package com.example.iranplatereader.core.database
 
+import android.database.sqlite.SQLiteException
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -111,6 +114,202 @@ class PlateReaderDatabaseMigrationTest {
             }
         } finally {
             migratedDatabase.close()
+        }
+    }
+
+    @Test
+    fun migration3To4PreservesExistingRecordsAndCreatesBatchDefaultsAndOverrides() {
+        val databaseName = "migration-3-4-test"
+        helper.createDatabase(databaseName, 3).apply {
+            execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+            execSQL("INSERT INTO vehicle_tracks VALUES ('t', 'p', 10, 20, 1, 1000, 1)")
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('o', 't', 15, 1, 1000, " +
+                    "'raw', 'normalized', 0.8, 'needs_review')",
+            )
+            execSQL(
+                "INSERT INTO vehicle_results VALUES ('r', 't', 'o', 'raw', 'normalized', " +
+                    "'corrected', 0.8, 'human_confirmed', 123, 456, NULL, NULL, NULL, NULL)",
+            )
+            close()
+        }
+
+        val migratedDatabase = helper.runMigrationsAndValidate(
+            databaseName,
+            4,
+            true,
+            PlateReaderDatabase.MIGRATION_3_4,
+        )
+        try {
+            migratedDatabase.setForeignKeyConstraintsEnabled(true)
+            migratedDatabase.query(
+                "SELECT original_ocr_text, plate_text, selected_observation_id " +
+                    "FROM vehicle_results WHERE id = 'r'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("raw", cursor.getString(0))
+                assertEquals("corrected", cursor.getString(1))
+                assertEquals("o", cursor.getString(2))
+            }
+            migratedDatabase.execSQL(
+                "INSERT INTO violation_types VALUES ('v1', 'parking', 'Parking', 1, 1)",
+            )
+            migratedDatabase.execSQL(
+                "INSERT INTO address_presets VALUES ('a1', 'Tehran', 'Tehran central', 1, 1, 35.6, 51.3)",
+            )
+            migratedDatabase.execSQL("INSERT INTO address_presets VALUES ('a2', 'Other', 'Other', 1, 2, NULL, NULL)")
+            migratedDatabase.execSQL(
+                "INSERT INTO batches VALUES ('b1', 'Batch 1', 'p', 200, 123, 'v1', 'a1')",
+            )
+            migratedDatabase.execSQL(
+                "INSERT INTO plate_entries VALUES (" +
+                    "'e1', 'b1', 't', 'r', '۱۲۳۴۵۶', 'v1', 'a1', 'Override address', 35.7, 51.4)",
+            )
+
+            migratedDatabase.query("SELECT gps_lat, gps_lon FROM address_presets ORDER BY id").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(35.6, cursor.getDouble(0), 0.0001)
+                assertEquals(51.3, cursor.getDouble(1), 0.0001)
+                assertTrue(cursor.moveToNext())
+                assertTrue(cursor.isNull(0))
+                assertTrue(cursor.isNull(1))
+            }
+            migratedDatabase.query(
+                "SELECT name, project_id, default_violation_type_id, " +
+                    "default_address_preset_id FROM batches WHERE id = 'b1'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Batch 1", cursor.getString(0))
+                assertEquals("p", cursor.getString(1))
+                assertEquals("v1", cursor.getString(2))
+                assertEquals("a1", cursor.getString(3))
+            }
+            migratedDatabase.query(
+                "SELECT manual_plate_text, violation_type_id, address_preset_id, " +
+                    "address_override, gps_lat, gps_lon FROM plate_entries WHERE id = 'e1'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("۱۲۳۴۵۶", cursor.getString(0))
+                assertEquals("v1", cursor.getString(1))
+                assertEquals("a1", cursor.getString(2))
+                assertEquals("Override address", cursor.getString(3))
+                assertEquals(35.7, cursor.getDouble(4), 0.0001)
+                assertEquals(51.4, cursor.getDouble(5), 0.0001)
+            }
+
+            migratedDatabase.execSQL("DELETE FROM vehicle_results WHERE id = 'r'")
+            migratedDatabase.query("SELECT COUNT(*) FROM plate_entries WHERE id = 'e1'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+            migratedDatabase.execSQL("DELETE FROM batches WHERE id = 'b1'")
+            exerciseEntryInvariantsAndProjectDeletion(migratedDatabase)
+        } finally {
+            migratedDatabase.close()
+        }
+    }
+
+    @Test
+    fun freshDatabaseEnforcesEntryInvariantsAndProjectDeletion() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "fresh-entry-consistency"
+        context.deleteDatabase(name)
+        val database = PlateReaderDatabase.create(context, name)
+        try {
+            val db = database.openHelper.writableDatabase
+            db.execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+            exerciseEntryInvariantsAndProjectDeletion(db)
+        } finally {
+            database.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun reopeningThroughFactoryRestoresMissingConsistencyTrigger() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "reopen-entry-consistency"
+        context.deleteDatabase(name)
+        val first = PlateReaderDatabase.create(context, name)
+        try {
+            first.openHelper.writableDatabase.execSQL("DROP TRIGGER plate_entries_consistency_insert")
+        } finally {
+            first.close()
+        }
+        val reopened = PlateReaderDatabase.create(context, name)
+        try {
+            reopened.openHelper.writableDatabase.query(
+                "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'plate_entries_consistency_insert'",
+            ).use { cursor -> assertTrue(cursor.moveToFirst()) }
+        } finally {
+            reopened.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    private fun exerciseEntryInvariantsAndProjectDeletion(db: SupportSQLiteDatabase) {
+        db.execSQL("INSERT INTO projects VALUES ('other', 'Other', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+        db.execSQL("INSERT INTO vehicle_tracks VALUES ('t1', 'p', 1, 2, 1, 1000, 1)")
+        db.execSQL("INSERT INTO vehicle_tracks VALUES ('t2', 'p', 1, 2, 1, 1000, 1)")
+        db.execSQL("INSERT INTO vehicle_tracks VALUES ('t3', 'other', 1, 2, 1, 1000, 1)")
+        db.execSQL("INSERT INTO batches VALUES ('batch', 'Name', 'p', 1, 0, NULL, NULL)")
+        db.execSQL("INSERT INTO batches VALUES ('other-batch', 'Name', 'other', 1, 0, NULL, NULL)")
+        db.execSQL(
+            "INSERT INTO vehicle_results VALUES ('result', 't1', NULL, 'same', 'same', " +
+                "'same', 0.8, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL)",
+        )
+        db.execSQL(
+            "INSERT INTO vehicle_results VALUES ('result2', 't2', NULL, 'same', 'same', " +
+                "'same', 0.8, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL)",
+        )
+        db.execSQL("INSERT INTO plate_entries VALUES ('one', 'batch', 't1', 'result', 'same', NULL, NULL, NULL, NULL, NULL)")
+        db.execSQL("INSERT INTO plate_entries VALUES ('two', 'batch', 't2', NULL, 'same', NULL, NULL, NULL, NULL, NULL)")
+        db.execSQL("INSERT INTO plate_entries VALUES ('other-entry', 'other-batch', 't3', NULL, 'same', NULL, NULL, NULL, NULL, NULL)")
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("INSERT INTO plate_entries VALUES ('duplicate', 'batch', 't2', 'result2', 'same', NULL, NULL, NULL, NULL, NULL)")
+        }
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("INSERT INTO plate_entries VALUES ('duplicate-null', 'batch', 't2', NULL, 'same', NULL, NULL, NULL, NULL, NULL)")
+        }
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("INSERT INTO plate_entries VALUES ('wrong-project', 'batch', 't3', NULL, 'same', NULL, NULL, NULL, NULL, NULL)")
+        }
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("INSERT INTO plate_entries VALUES ('wrong-result', 'other-batch', 't3', 'result', 'same', NULL, NULL, NULL, NULL, NULL)")
+        }
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("UPDATE plate_entries SET track_id = 't3' WHERE id = 'two'")
+        }
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("UPDATE batches SET project_id = 'other' WHERE id = 'batch'")
+        }
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("UPDATE vehicle_tracks SET project_id = 'other' WHERE id = 't2'")
+        }
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("UPDATE vehicle_results SET track_id = 't2' WHERE id = 'result'")
+        }
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("INSERT INTO batches VALUES ('null-project', 'Name', NULL, 1, 0, NULL, NULL)")
+        }
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("INSERT INTO plate_entries VALUES ('null-track', 'batch', NULL, NULL, 'same', NULL, NULL, NULL, NULL, NULL)")
+        }
+        db.execSQL("UPDATE plate_entries SET manual_plate_text = 'edited' WHERE id = 'two'")
+        db.query("SELECT manual_plate_text FROM plate_entries WHERE id = 'two'").use {
+            assertTrue(it.moveToFirst())
+            assertEquals("edited", it.getString(0))
+        }
+        db.execSQL("DELETE FROM projects WHERE id = 'p'")
+        db.query("SELECT id FROM batches").use {
+            assertTrue(it.moveToFirst())
+            assertEquals("other-batch", it.getString(0))
+            assertFalse(it.moveToNext())
+        }
+        db.query("SELECT id FROM plate_entries").use {
+            assertTrue(it.moveToFirst())
+            assertEquals("other-entry", it.getString(0))
+            assertFalse(it.moveToNext())
         }
     }
 }

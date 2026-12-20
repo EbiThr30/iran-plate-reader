@@ -125,6 +125,22 @@ class DomainMappersTest {
     }
 
     @Test
+    fun `batch entity string forms do not disclose sensitive fields`() {
+        val secret = "PRIVATE-VALUE"
+        val entities = listOf(
+            ViolationTypeEntity("v", secret, secret),
+            AddressPresetEntity("a", secret, secret, gpsLat = 35.12345, gpsLon = 51.12345),
+            BatchEntity("b", secret, "p", 1, 0),
+            PlateEntryEntity("e", "b", "t", null, secret, addressOverride = secret, gpsLat = 35.12345),
+        )
+        entities.forEach {
+            assertFalse(it.toString().contains(secret))
+            assertFalse(it.toString().contains("35.12345"))
+            assertFalse(it.toString().contains("51.12345"))
+        }
+    }
+
+    @Test
     fun `observation mapping retains exact ticks raw OCR review status and confidence`() {
         val observation = PlateObservation(
             id = ObservationId.newId(),
