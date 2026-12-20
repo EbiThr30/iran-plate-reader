@@ -14,6 +14,10 @@ claim that any of them passed.
 4. Put the app in the background and foreground; verify resources stop/resume.
 5. With the demo recognizer, verify that all detections are labeled fake.
 6. Verify no private image or plate text is sent to a Cloud provider.
+7. Test zoom range and unsupported-telephoto fallback; verify the selected
+   lens where the device exposes that information.
+8. Measure sampling, frame drops, peak memory, battery and thermal behavior
+   during a sustained session on at least two real target devices.
 
 ## Video file
 
@@ -32,6 +36,8 @@ claim that any of them passed.
 4. Export a selected set to ZIP.
 5. Open the ZIP and verify CSV, JSON, XLSX, README and evidence.
 6. Verify a missing evidence image is reported instead of silently exported.
+7. Open the XLSX in an independent spreadsheet reader and inspect each embedded
+   image and its association with the corresponding record.
 
 ## Recognition gate
 
