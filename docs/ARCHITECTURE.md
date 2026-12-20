@@ -1,5 +1,25 @@
 # Architecture
 
+## Current requirements — 2026-12-20
+
+The target architecture accepts both a selected video and the phone's live
+camera through a shared bounded frame-source interface. It preserves source
+identity, timestamps and rotation, performs processing off the UI thread, and
+routes frames to the same replaceable vehicle detector/tracker, plate detector,
+OCR, conservative per-track fusion and evidence-selection pipeline. This is a
+target, not a claim that the pipeline is wired or that models exist.
+
+The operator reviews entries and manually assigns violation type/address.
+Export must associate each entry with its real evidence in a ZIP containing
+CSV, JSON and XLSX with embedded images. Review/export, recovery, camera zoom,
+thermal behavior, permissions and real-device validation are incomplete unless
+separately verified. Recognition is local; sending frames or plates requires
+explicit user action. No automated violation or legal decision is permitted.
+See [SCOPE_REGISTER.md](SCOPE_REGISTER.md) and
+[../PROJECT_STATUS.md](../PROJECT_STATUS.md).
+
+## Historical architecture notes
+
 Status: partial. The app contains the P1 demo and initial P2 Android
 `MediaExtractor` metadata reader, `MediaCodec` streaming decoder and preview
 controls under `app/.../media`; these are not device-verified. Configured

@@ -2,6 +2,25 @@
 
 VERDICT: NO-GO
 
+## Public candidate research — 2026-12-20
+
+Only public documentation and file-listing metadata were inspected. No model
+weights, datasets, images or fonts were downloaded or integrated. The results
+below are not measurements of this application.
+
+| Candidate | Evidence | Unresolved gate items |
+|---|---|---|
+| [Iranian YOLOv8 plate/character detector](https://huggingface.co/shahriarhd/iranian-car-plate-recognition-yolov8) | The card describes plate and character detection; its [listing](https://huggingface.co/shahriarhd/iranian-car-plate-recognition-yolov8/tree/main) reports an ONNX file of 12.3 MB and NCNN archives. | Exact weight license and custom training-data rights were not established; Android compatibility, end-to-end accuracy, memory and latency are unmeasured. Published box metrics are not this app's plate accuracy. |
+| [Hezar CRNN Persian plate OCR v2](https://huggingface.co/hezarai/crnn-fa-license-plate-recognition-v2) | The card says OCR requires an already cropped plate; the [file listing](https://huggingface.co/hezarai/crnn-fa-license-plate-recognition-v2/tree/main) lists a 37.2 MB PyTorch model. | Exact fine-tuned weight and dataset rights are not established; mobile conversion and measurements are unverified. A runtime code license does not clear weights. |
+| [Tesseract fast Persian OCR](https://github.com/tesseract-ocr/tessdata_fast/blob/main/README.md) | The project licenses its model data Apache-2.0 and describes fast models as a speed/accuracy compromise. | General Persian OCR is not a plate detector or proven plate reader. Dataset provenance, Android integration and accuracy on permitted Iranian plates remain to be verified. |
+
+[ONNX Runtime Mobile](https://onnxruntime.ai/docs/get-started/with-mobile.html)
+supports Android generally, but this is not evidence that a specific model
+converts or performs acceptably. A possible fallback is a separately cleared
+detector plus general Persian OCR and mandatory human review, evaluated on a
+permissioned held-out dataset. No candidate is approved until the full gate
+below is met.
+
 ## Decision
 
 The synthetic benchmark and synthetic dataset tooling do not establish real

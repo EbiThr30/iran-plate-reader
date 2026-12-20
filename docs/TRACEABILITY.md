@@ -1,5 +1,14 @@
 # Demo traceability — initial audit
 
+## Scope note — 2026-12-20
+
+The table below is a historical demo audit. The latest user request also
+requires live phone-camera processing, manual violation/address batch review,
+and ZIP/XLSX with embedded evidence for v1. A historical `PARKED` or
+out-of-scope label does not mean these requirements were withdrawn. See
+[SCOPE_REGISTER.md](SCOPE_REGISTER.md). Neither source is currently connected
+to a real detection/OCR pipeline.
+
 This is an incomplete baseline, not a completion claim. SPEC v1.1 does not
 define FR-01..FR-15 identifiers; the identifiers below are a provisional mapping
 to its product/phase requirements, not quotations from the specification.
