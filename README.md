@@ -10,16 +10,17 @@ parked; see [scope register](docs/SCOPE_REGISTER.md).
 
 ## Out of scope
 Violations, fines, GPS, blacklists, face recognition, live-camera processing and
-cloud processing are outside the current demo scope. Some older camera,
-violation/batch and Model Manager UI remains visible until parking is completed;
-its presence does not make it part of the current scope.
+cloud processing are outside the current demo scope. Camera, Model Manager and
+sample violation controls are default-off in normal navigation; other
+later-scope entry points and persistence still need verification.
 
 ## Status
 The Persian RTL UI is a mock, and the video decoder, Room repositories and
 CSV/XLSX writers are partial foundations rather than a connected demo workflow.
 There is no validated real recognition model or enabled end-to-end UI export.
-The installed emulator was not connected at the latest health check. The model
-gate remains NO-GO without authorized data, cleared weights and validation.
+Device-test evidence is conflicting and needs a fresh run; see
+[TEST_REPORT.md](TEST_REPORT.md). The model gate remains NO-GO without
+authorized data, cleared weights and validation.
 `applicationId` remains a placeholder. Current work and verified results are in
 [docs/PROGRESS.md](docs/PROGRESS.md), [docs/TRACEABILITY.md](docs/TRACEABILITY.md)
 and [TEST_REPORT.md](TEST_REPORT.md).

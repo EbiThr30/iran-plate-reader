@@ -1,5 +1,27 @@
 # Agent handoff
 
+## Current handoff — 2026-12-20
+
+Read [PROJECT_STATUS.md](PROJECT_STATUS.md), [docs/PROGRESS.md](docs/PROGRESS.md),
+[docs/TRACEABILITY.md](docs/TRACEABILITY.md), [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md)
+and [TEST_REPORT.md](TEST_REPORT.md) first. The historical handoffs below are
+not the current status where they conflict with these documents.
+
+The app remains a mock/foundation prototype: no real model weights or
+permissioned evaluation dataset are present, P4 remains NO-GO, and recognition,
+persistent review/evidence and real UI export are not connected. Draft OCR
+parsing, fusion, Room/review and tabular/ZIP writers are foundations, not
+completed product workflows. The active demo scope parks v1.2 live-camera and
+violation additions; do not silently discard the later requirements.
+
+The saved emulator XML and historical 15/21 result conflict and cannot be
+attributed confidently to the current revision. Rerun device tests rather than
+claiming success or failure for the current build. No tests were run in the
+2026-12-20 documentation audit. Next steps and blockers are in
+[PROJECT_STATUS.md](PROJECT_STATUS.md).
+
+## Historical handoffs
+
 ## PROJECT HANDOFF
 - **Project Name:** Iranian Plate Reader (Android)
 - **Current Version:** 0.1.0 (P1 demo in progress; debug APK built)

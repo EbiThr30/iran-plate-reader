@@ -1,5 +1,46 @@
 # Project status
 
+## Current assessment — 2026-12-20
+
+This assessment takes precedence over the historical snapshots below. The
+repository is a foundation and mock-UI prototype, not a working plate reader or
+an end-to-end demo. The current demo scope is SPEC v1.1; later v1.2 capabilities
+are retained but parked as described in [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md).
+
+- Persian RTL mock screens, video selection and initial decoding controls exist.
+  Results and review screens use sample data; the real export UI is disabled.
+- Recognition contracts and fakes, draft plate parsing and temporal fusion,
+  Room/review foundations, and CSV/XLSX/ZIP writers exist but are not wired into
+  an actual video-to-reviewed-result-to-export workflow.
+- P4 is **NO-GO**: the dataset manifest contains no recordings, the model
+  manifest and model directories contain no model weights, and no authorized
+  real-data evaluation or cleared weights are documented. Synthetic tests do
+  not establish recognition accuracy.
+- Persisting evidence, end-to-end review and deletion, model inference,
+  vehicle/plate detection and tracking, real OCR and app-connected export
+  remain incomplete. Live camera and violation workflows are outside the
+  current demo scope, not completed production features.
+- Previous JVM/build checks succeeded; the instrumented-test evidence is
+  conflicting. A historical report says 15 of 21 emulator tests passed, while
+  a locally saved 21-test XML reports zero failures. Their precise relationship
+  to each other and to the current revision is not established. Rerun on a
+  safely available emulator and on real devices; see [TEST_REPORT.md](TEST_REPORT.md).
+- The existing debug APK predates the latest fusion change and is not proof of
+  current app behavior. No tests or builds were run in this documentation audit.
+
+Next: verify device regressions and connect a clearly labeled synthetic demo;
+in parallel obtain a permissioned, representative dataset and evaluate
+license-cleared models. Do not present either the demo or synthetic benchmarks
+as real recognition. Resolve retention, deletion, security, accuracy and
+device-performance acceptance criteria before production release.
+
+## Historical snapshots
+
+The dated notes below preserve earlier work and can contain superseded scope,
+test availability, implementation status and next-step claims. Use the current
+assessment above, [docs/PROGRESS.md](docs/PROGRESS.md) and
+[docs/TRACEABILITY.md](docs/TRACEABILITY.md) for present status.
+
 ## Wave 1 implementation — 2026-12-19
 
 - Implemented domain recognition contracts and fake implementations for demo use.

@@ -1,5 +1,13 @@
 # Master-orchestrator progress
 
+## Assessment update — 2026-12-20
+
+The project is a partial demo/foundation, not a real recognition app. Model
+weights and authorized evaluation data are absent, and the P4 gate remains
+NO-GO. See [../PROJECT_STATUS.md](../PROJECT_STATUS.md) for the current
+assessment and [../TEST_REPORT.md](../TEST_REPORT.md) for conflicting saved
+emulator evidence. No tests or builds were rerun for this assessment.
+
 ## W0 — in progress
 
 - Baseline: main at `9591699`, 14 commits ahead of `origin/main`.
@@ -30,9 +38,10 @@
 - After each audit merge, the integrator ran the configured JVM, lint and debug
   assembly tasks offline; all four commands succeeded with 2 tasks executed
   and 117 up-to-date. The forced baseline run above is the fresh JVM execution.
-- The current master request selects v1.1 and explicitly parks later-scope
-  camera, Model Manager, violation, batch and extra ZIP features. They are
-  still present and some are reachable: parking has not yet been implemented.
+- The current master request selects v1.1 and parks later-scope camera, Model
+  Manager, violation, batch and extra ZIP features. Their implementation remains;
+  default UI navigation now parks several controls, while other entry points
+  and persistence still need verification.
 - `docs/TRACEABILITY.md` and `docs/MASTER_PLAN.md` remain preliminary and must
   be refined as work is verified; the app is not a complete demo.
 
@@ -60,10 +69,10 @@
   independently rerun tests passed. It is not wired to the app; its confidence
   value is an uncalibrated heuristic and it does not approve or persist results.
   Database changes are isolated, and no synthetic workflow is integrated.
-- The existing AVD has ownership locks, so it was not altered. An isolated
-  task-owned Pixel 7 emulator was created and the agent reported boot completion
-  on `emulator-5580`. The B0 device proof is now being attempted under the
-  shared lock; boot completion alone does not establish app or test readiness.
+- The existing AVD had ownership locks and was not altered. An isolated
+  task-owned Pixel 7 emulator was created and boot completion was reported on
+  `emulator-5580`; boot completion alone does not establish test acceptance.
+  The outcome of the attempted B0 proof is not established by this note.
 
 ## Next
 

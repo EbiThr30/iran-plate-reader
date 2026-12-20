@@ -1,29 +1,19 @@
 # Roadmap
 
-Spec basis: v1.0 + [v1.1](docs/SPEC_v1.1.md) + [v1.2 scope changes](docs/SPEC_v1.2.md); later versions override earlier versions where explicitly stated.
+The current demo request selects [v1.1](docs/SPEC_v1.1.md); later
+[v1.2 additions](docs/SPEC_v1.2.md) remain recorded but are parked for this
+demo. See [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md). The current work
+plan is [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md), and current evidence and
+blockers are in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-The current user-requested execution plan supersedes the older P0–P12 schedule
-below: phase 0 skeleton; 1 mock RTL UI; 2 video decoding; 3 model evaluation
-and license audit; 4 on-device inference; 5 tracking and fusion; 6 review and
-export; 7 live camera; 8 final QA and release. Execute only one phase per turn,
-run build, lint, unit and available instrumented tests, report results, and
-continue sequentially without an approval pause when the user requests it.
-This work is bounded to phase 1; later phases start in subsequent work.
-Use free/public resources where useful; do not introduce paid services, APIs,
-or datasets. Existing work from
-later phases is preserved, not accepted as complete. Model integration remains
-blocked until the evaluation and license gate is satisfied.
+Foundations from several phases coexist and are not accepted product features.
+Parser, fusion, database and export writers exist, but no real inference or
+connected review/export workflow exists. Model integration remains blocked by
+the evaluation and license gate.
 
-The A–E foundation wave adds domain/common, Room/media, mock UI,
-evaluation/license-screening and export-contract foundations. It does not mark
-the corresponding product phases complete: there is no real evaluation sample,
-inference pipeline, persistent evidence/review flow or export writer.
-That wave is complete; the next wave has not been started, following the
-wave-specific instruction to stop here.
-
-The following P0–P12 table and diagram describe the previous plan and are
-retained for historical context; their phase numbering and sequencing do not
-govern the current execution plan.
+The following P0–P12 table and diagram describe the previous broader plan and
+are retained for historical context; live camera, violation and ZIP additions
+in the table do not alter the current demo scope.
 
 | Phase | Name | Main folders | Gate / notes |
 |---|---|---|---|

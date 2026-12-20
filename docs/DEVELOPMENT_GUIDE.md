@@ -22,15 +22,17 @@ demo scope. Update related status and test documents as implementation changes.
 ## Current starting point
 
 - P0 (repository structure, documentation, and build skeleton) is complete.
-- P1 (Persian RTL UI with demo data) is implemented but awaits device tests.
+- P1 provides partial Persian RTL mock screens, not a complete or accepted demo.
   Initial P2 media and P3 dataset foundations exist; neither phase is complete.
 - The Android app has a demo UI, theme preferences, video metadata reader,
-  initial frame-counting/preview controls and opt-in camera preview that have
-  not run on Android. Foundation modules now provide domain/common contracts,
+  initial frame-counting/preview controls. A camera preview exists but is
+  default-off in the current demo scope. Foundation modules provide contracts,
   Room schema/DAOs/migration, incremental media interfaces, an offline
-  synthetic-tested evaluation harness and export contracts. There is still no
-  usable plate reader: detection, OCR, production persistence/review and export
-  writers are not implemented.
+  synthetic-tested evaluation harness, export writers, draft parser and fusion.
+  There is still no usable plate reader: real detection/OCR and the connected
+  persistence, review and export workflow are not implemented.
+- Previous emulator results conflict with a locally saved XML report; neither
+  establishes acceptance of the current revision. See [TEST_REPORT.md](../TEST_REPORT.md).
 - `minSdk = 29` and `applicationId = com.example.iranplatereader` are provisional.
   Target devices, final privacy/encryption decision, and model quality/performance
   targets are unresolved. See [PROJECT_STATUS.md](../PROJECT_STATUS.md) and the ADRs.

@@ -1,5 +1,21 @@
 # Test report
 
+## Documentation audit — 2026-12-20
+
+No build, tests or device commands were run for this audit. The saved local
+`app/build/outputs/androidTest-results/connected/debug/TEST-Pixel_7_API_36(AVD) - 16-_app-.xml`
+has a filesystem modification time of 2026-12-19 22:50:34 and reports 21 tests,
+zero failures, zero errors and zero skipped. It includes navigation, decoder,
+import ViewModel and metadata suites. This conflicts with the historical 15/21
+result below; without reliable run/revision provenance, do not infer that either
+result describes the current code or that one supersedes the other. Rerun the
+current connected suite and record the revision, device, command and results.
+
+Existing JVM XML files also report no failures, but they have different
+timestamps and may represent different runs; they are not a fresh unified test
+run. The saved debug APK predates the latest fusion change. Earlier documented
+builds, test runs and their limitations remain below.
+
 ## Demo foundations and scope
 
 The independently rerun domain test command, in `wt\wp-domain`, was:

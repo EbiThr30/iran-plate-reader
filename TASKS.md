@@ -1,5 +1,19 @@
 # Tasks
 
+## Current interpretation — 2026-12-20
+
+The checklists below contain historical phase and scope claims; they are not an
+acceptance report. See [PROJECT_STATUS.md](PROJECT_STATUS.md) and
+[docs/TRACEABILITY.md](docs/TRACEABILITY.md) for current evidence. The demo
+scope parks later v1.2 features, including live camera and violation/batch
+operations; see [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md).
+
+Current critical work: rerun instrumented tests and resolve conflicting prior
+results; complete the synthetic demo workflow; obtain permissioned data and
+cleared model weights; evaluate and integrate detection, tracking and OCR after
+the P4 gate; connect persistent review/evidence and export; verify privacy,
+performance and end-to-end behavior on real devices.
+
 ## Wave 1 progress — 2026-12-19
 
 - [x] A0 — domain recognition contracts and deterministic fakes
@@ -19,8 +33,8 @@
 - [x] I3 — device test plan
 - [x] P5' — NO-GO fallback remains an explicitly labeled demo recognizer
 
-Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
-[v1.1](docs/SPEC_v1.1.md) with [v1.2 overrides](docs/SPEC_v1.2.md).
+The P0–P12 names below match the historical plan in [ROADMAP.md](ROADMAP.md);
+they do not supersede the current demo scope.
 
 ## P0 — Repo structure + docs + build  (COMPLETE)
 - [x] 0.1 Inspect repo and environment
@@ -28,7 +42,7 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [x] 0.3 Version proposal approved; AGP changed from 9.5.3 to 9.3.1 based on official Kotlin compatibility matrix
 - [x] 0.4 Gradle Kotlin DSL, version catalog, Compose, navigation, lint, unit-test infra, pinned versions, CI, ADRs, empty app build/test/lint — debug build and lint pass; unit-test task passes with NO-SOURCE. Compile API is 37 minor 1; targetSdk remains 37.
 
-## P1 — Persian RTL UI (mock data) (IMPLEMENTED; DEVICE VERIFICATION PENDING)
+## P1 — Persian RTL UI (mock data) (PARTIAL; ACCEPTANCE PENDING)
 - [x] Compose + Vazirmatn (license in NOTICE)
 - [x] Screens: Dashboard, Video Import, Processing, Results, Vehicle Detail, Reports/Export, History, Model Manager, Settings and About
 - [x] Themes implemented: System / Light / Dark / Scheduled (user-configurable times, no default hours); Android persistence verification pending
@@ -53,7 +67,7 @@ Phase names and numbers match [ROADMAP.md](ROADMAP.md); requirements are
 - [ ] 4.1 License audit (candidate screening documented; full audit and clearance remain)
 - [ ] 4.2 Detector / OCR / end-to-end evaluation
 - [ ] 4.3 ONNX/TFLite conversion check (strings + logits, documented tolerance)
-- [ ] 4.4 GO/NO-GO recommendation (+ fallback plan if needed)
+- [ ] 4.4 Resolve the documented NO-GO through a validated fallback and a new gate decision
 
 ## P5 — Vehicle detection + tracking
 - [ ] After P4 GO, add replaceable detector/tracker and independent tracks with source PTS
