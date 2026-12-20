@@ -100,6 +100,28 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(failed.stdout, b"")
         self.assertIn(b"iou_threshold", failed.stderr)
 
+    def test_external_memory_measurement_is_reported_with_provenance(self):
+        memory = {
+            "peak_bytes": 123456,
+            "metric": "peak_pss",
+            "measurement_method": "device profiler",
+            "scope": "full pipeline",
+        }
+        self.assertNotIn("memory", ev.evaluate(self.data))
+        self.data["memory"] = memory
+        self.assertEqual(ev.evaluate(self.data)["memory"], memory)
+        for field, invalid in (
+            ("peak_bytes", True),
+            ("peak_bytes", -1),
+            ("metric", ""),
+            ("measurement_method", None),
+            ("scope", " "),
+        ):
+            data = copy.deepcopy(self.data)
+            data["memory"][field] = invalid
+            with self.assertRaises(ValueError):
+                ev.evaluate(data)
+
 
 if __name__ == "__main__":
     unittest.main()

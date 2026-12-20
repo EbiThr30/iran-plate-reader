@@ -42,8 +42,13 @@ consent, provenance, partitioning and conditions separately. Measure
 `latency_ms` for the *same complete pipeline scope* on every sample using a
 monotonic clock, including preprocessing, inference, postprocessing, and device
 synchronization; exclude file I/O and warm-up. Declare device, batch size,
-warm-up, scope, failures and sample count. This harness summarizes supplied
-measurements, not clock timing, throughput, tracking, or memory.
+warm-up, scope, failures and sample count. This harness summarizes supplied measurements; it does not measure clock
+timing, throughput, tracking, or memory itself. Optionally add a top-level
+`memory` object containing a non-negative integer `peak_bytes` and nonempty
+`metric`, `measurement_method`, and `scope` strings describing an externally
+measured device peak. The values are copied to the report without assuming RSS
+and PSS are interchangeable or pretending they were measured by this harness.
+If absent, the report makes no memory claim.
 
 ## Protocol and metric definitions
 

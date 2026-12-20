@@ -27,6 +27,16 @@ def number(value, where):
 def validate(data):
     if not isinstance(data, dict) or data.get("schema_version") != 1 or isinstance(data.get("schema_version"), bool):
         raise ValueError("schema_version must be 1")
+    if "memory" in data:
+        memory = data["memory"]
+        if not isinstance(memory, dict):
+            raise ValueError("memory must be an object")
+        peak = memory.get("peak_bytes")
+        if isinstance(peak, bool) or not isinstance(peak, int) or peak < 0:
+            raise ValueError("memory.peak_bytes must be a non-negative integer")
+        for field in ("metric", "measurement_method", "scope"):
+            if not isinstance(memory.get(field), str) or not memory[field].strip():
+                raise ValueError(f"memory.{field} must be a non-empty string")
     samples = data.get("samples")
     if not isinstance(samples, list) or not samples:
         raise ValueError("samples must be a non-empty array")
@@ -122,7 +132,7 @@ def evaluate(data, iou_threshold=0.5, score_threshold=0.0):
         metrics["precision"] = ratio(metrics["tp"], metrics["tp"] + metrics["fp"])
         metrics["recall"] = ratio(metrics["tp"], metrics["tp"] + metrics["fn"])
     latencies = sorted(sample["latency_ms"] for sample in samples)
-    return {
+    result = {
         "schema_version": 1,
         "sample_count": len(samples),
         "iou_threshold": iou_threshold,
@@ -143,6 +153,12 @@ def evaluate(data, iou_threshold=0.5, score_threshold=0.0):
             "p95": latencies[math.ceil(0.95 * len(latencies)) - 1],
         },
     }
+    if "memory" in data:
+        result["memory"] = {
+            field: data["memory"][field]
+            for field in ("peak_bytes", "metric", "measurement_method", "scope")
+        }
+    return result
 
 
 def main(argv=None):
