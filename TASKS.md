@@ -4,9 +4,9 @@
 
 The checklists below contain historical phase and scope claims; they are not an
 acceptance report. See [PROJECT_STATUS.md](PROJECT_STATUS.md) and
-[docs/TRACEABILITY.md](docs/TRACEABILITY.md) for current evidence. The demo
-scope parks later v1.2 features, including live camera and violation/batch
-operations; see [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md).
+[docs/TRACEABILITY.md](docs/TRACEABILITY.md) for current evidence. The latest
+request requires live camera and manual violation/batch operations in v1; see
+[docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md).
 
 Current critical work: rerun instrumented tests and resolve conflicting prior
 results; complete the synthetic demo workflow; obtain permissioned data and
@@ -34,7 +34,7 @@ performance and end-to-end behavior on real devices.
 - [x] P5' — NO-GO fallback remains an explicitly labeled demo recognizer
 
 The P0–P12 names below match the historical plan in [ROADMAP.md](ROADMAP.md);
-they do not supersede the current demo scope.
+they do not supersede the current scope.
 
 ## P0 — Repo structure + docs + build  (COMPLETE)
 - [x] 0.1 Inspect repo and environment

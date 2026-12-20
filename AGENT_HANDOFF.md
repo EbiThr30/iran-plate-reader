@@ -11,8 +11,8 @@ The app remains a mock/foundation prototype: no real model weights or
 permissioned evaluation dataset are present, P4 remains NO-GO, and recognition,
 persistent review/evidence and real UI export are not connected. Draft OCR
 parsing, fusion, Room/review and tabular/ZIP writers are foundations, not
-completed product workflows. The active demo scope parks v1.2 live-camera and
-violation additions; do not silently discard the later requirements.
+completed product workflows. The latest user request requires camera and video
+sources and manual violation/batch review for v1; see the scope register.
 
 The saved emulator XML and historical 15/21 result conflict and cannot be
 attributed confidently to the current revision. Rerun device tests rather than

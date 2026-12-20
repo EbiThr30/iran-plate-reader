@@ -1,0 +1,112 @@
+package com.example.iranplatereader.app.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import com.example.iranplatereader.core.export.EvidenceImageFormat
+import com.example.iranplatereader.core.export.EvidenceImageId
+import com.example.iranplatereader.core.export.EvidenceImageSource
+import com.example.iranplatereader.core.export.ExportEvidenceImage
+import com.example.iranplatereader.core.export.ZipExportLimits
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.nio.file.Files
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+/**
+ * App-private JPEG storage. Callers must keep the bitmap valid until [save] returns and persist
+ * the returned opaque ID alongside the correct record and image role. No association is inferred.
+ * The caller must open images and perform exports off the UI thread.
+ */
+class EvidenceStore(context: Context) : EvidenceImageSource {
+    private val directory = File(context.applicationContext.filesDir, "plate-evidence")
+
+    suspend fun save(bitmap: Bitmap): EvidenceImageId {
+        val id = EvidenceImageId(UUID.randomUUID())
+        var published = false
+        try {
+            return withContext(Dispatchers.IO) {
+                require(!bitmap.isRecycled) { "Cannot save a recycled bitmap" }
+                if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+                    throw IOException("Cannot create private evidence directory")
+                }
+                val temporary = File.createTempFile("pending-", ".jpg.tmp", directory)
+                try {
+                    FileOutputStream(temporary).use { output ->
+                        val bounded = BoundedOutputStream(output, ZipExportLimits.MAX_IMAGE_BYTES)
+                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, bounded)) {
+                            throw IOException("Cannot encode evidence as JPEG")
+                        }
+                        bounded.flush()
+                        output.fd.sync()
+                    }
+                    currentCoroutineContext().ensureActive()
+                    Files.move(temporary.toPath(), imageFile(id).toPath())
+                    published = true
+                    id
+                } finally {
+                    Files.deleteIfExists(temporary.toPath())
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            if (published) {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    Files.deleteIfExists(imageFile(id).toPath())
+                }
+            }
+            throw cancelled
+        }
+    }
+
+    override fun openImage(imageId: EvidenceImageId): ExportEvidenceImage? {
+        val file = imageFile(imageId)
+        val input = try {
+            FileInputStream(file)
+        } catch (error: FileNotFoundException) {
+            if (!file.exists()) return null
+            throw error
+        }
+        return ExportEvidenceImage(EvidenceImageFormat.JPEG, input)
+    }
+
+    suspend fun delete(imageId: EvidenceImageId): Boolean = withContext(Dispatchers.IO) {
+        Files.deleteIfExists(imageFile(imageId).toPath())
+    }
+
+    private fun imageFile(imageId: EvidenceImageId): File = File(directory, "${imageId.value}.jpg")
+}
+
+private class BoundedOutputStream(
+    private val output: OutputStream,
+    private val limit: Int,
+) : OutputStream() {
+    private var count = 0
+
+    override fun write(value: Int) {
+        ensureCapacity(1)
+        output.write(value)
+        count++
+    }
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+        require(offset >= 0 && length >= 0 && offset <= bytes.size - length)
+        ensureCapacity(length)
+        output.write(bytes, offset, length)
+        count += length
+    }
+
+    override fun flush() = output.flush()
+
+    private fun ensureCapacity(length: Int) {
+        if (length > limit - count) throw IOException("Evidence image exceeds the export size limit")
+    }
+}

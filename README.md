@@ -4,15 +4,14 @@ Persian RTL, on-device, offline-first Android demo planned to process
 user-selected video into human-reviewed plate results and CSV/XLSX with optional
 images. Real plate recognition is not active.
 
-**Current scope:** [SPEC v1.1](docs/SPEC_v1.1.md) and the current master demo
-request. Later [v1.2 additions](docs/SPEC_v1.2.md) are retained but must be
-parked; see [scope register](docs/SCOPE_REGISTER.md).
+**Current scope:** Android offline-first recognition from video and phone
+camera, manual review and export. The 2026-12-20 user request supersedes the
+older demo scope; see [scope register](docs/SCOPE_REGISTER.md).
 
 ## Out of scope
-Violations, fines, GPS, blacklists, face recognition, live-camera processing and
-cloud processing are outside the current demo scope. Camera, Model Manager and
-sample violation controls are default-off in normal navigation; other
-later-scope entry points and persistence still need verification.
+Automatic violation detection, fines or other legal decisions, blacklists, face
+recognition, mandatory cloud processing and network/multiple cameras are out
+of scope. Violation type and address are manual operator inputs.
 
 ## Status
 The Persian RTL UI is a mock, and the video decoder, Room repositories and
@@ -21,6 +20,7 @@ There is no validated real recognition model or enabled end-to-end UI export.
 Device-test evidence is conflicting and needs a fresh run; see
 [TEST_REPORT.md](TEST_REPORT.md). The model gate remains NO-GO without
 authorized data, cleared weights and validation.
+The two sources are not yet connected to a real recognition pipeline.
 `applicationId` remains a placeholder. Current work and verified results are in
 [docs/PROGRESS.md](docs/PROGRESS.md), [docs/TRACEABILITY.md](docs/TRACEABILITY.md)
 and [TEST_REPORT.md](TEST_REPORT.md).

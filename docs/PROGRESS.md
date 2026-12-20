@@ -2,7 +2,9 @@
 
 ## Assessment update — 2026-12-20
 
-The project is a partial demo/foundation, not a real recognition app. Model
+The project is a partial demo/foundation, not a real recognition app. The latest
+request restores camera and manual batch review to the v1 scope; later historical
+notes about parking them are superseded. Model
 weights and authorized evaluation data are absent, and the P4 gate remains
 NO-GO. See [../PROJECT_STATUS.md](../PROJECT_STATUS.md) for the current
 assessment and [../TEST_REPORT.md](../TEST_REPORT.md) for conflicting saved

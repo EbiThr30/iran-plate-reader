@@ -68,6 +68,7 @@ import com.example.iranplatereader.app.theme.ThemeSettings
 import com.example.iranplatereader.app.theme.ThemeSettingsRepository
 import com.example.iranplatereader.app.ui.system.DemoBanner
 import com.example.iranplatereader.app.ui.system.UiSystemTokens
+import com.example.iranplatereader.app.ui.batch.RoomBatchScreen
 import com.example.iranplatereader.core.model.DemoFeaturePolicy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -181,7 +182,7 @@ internal fun DemoNavigation(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Screen.entries.filter { screen ->
-                (demoMode || screen in setOf(Screen.DASHBOARD, Screen.IMPORT, Screen.SETTINGS, Screen.ABOUT)) &&
+                (demoMode || screen in setOf(Screen.DASHBOARD, Screen.IMPORT, Screen.RESULTS, Screen.SETTINGS, Screen.ABOUT)) &&
                     (screen != Screen.MODELS || featurePolicy.modelManagerEnabled)
             }.forEach { screen ->
                 if (current?.destination?.route == screen.name) {
@@ -207,6 +208,8 @@ internal fun DemoNavigation(
                 if (featurePolicy.modelManagerEnabled) {
                     composable(Screen.MODELS.name) { ModelManagerScreen() }
                 }
+            } else {
+                composable(Screen.RESULTS.name) { RoomBatchScreen() }
             }
             composable(Screen.SETTINGS.name) { SettingsScreen(settings, saving, saveSettings) }
             composable(Screen.ABOUT.name) { AboutScreen(demoMode) }
@@ -231,6 +234,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, demoMode: Boolean) = Page("د�
     DemoCard("شروع", if (demoMode) "برای مشاهده مسیر نمونه، نوع ورودی را انتخاب کنید." else "برای بررسی دوربین یا ویدئو، ورودی را انتخاب کنید.")
     Button(onClick = { navigate(Screen.IMPORT) }) { Text("انتخاب ورودی") }
     if (demoMode) OutlinedButton(onClick = { navigate(Screen.RESULTS) }) { Text("مشاهده نتایج نمونه") }
+    else OutlinedButton(onClick = { navigate(Screen.RESULTS) }) { Text("گروه‌ها و بازبینی") }
 }
 
 @Composable

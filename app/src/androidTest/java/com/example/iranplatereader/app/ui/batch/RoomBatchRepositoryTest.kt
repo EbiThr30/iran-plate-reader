@@ -1,0 +1,101 @@
+package com.example.iranplatereader.app.ui.batch
+
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.iranplatereader.core.database.AddressPresetEntity
+import com.example.iranplatereader.core.database.BatchEntity
+import com.example.iranplatereader.core.database.PlateEntryEntity
+import com.example.iranplatereader.core.database.PlateReaderDatabase
+import com.example.iranplatereader.core.database.ProjectEntity
+import com.example.iranplatereader.core.database.VehicleResultEntity
+import com.example.iranplatereader.core.database.VehicleTrackEntity
+import com.example.iranplatereader.core.database.ViolationTypeEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class RoomBatchRepositoryTest {
+    @Test
+    fun editsDecisionsDefaultsAndOverridesSurviveReopen() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "review-test-${java.util.UUID.randomUUID()}.db"
+        var db = PlateReaderDatabase.create(context, name)
+        try {
+            db.projectDao().insert(ProjectEntity("p", "project", 1, 0, "LIVE_CAMERA", null, 1, 1000))
+            db.vehicleTrackDao().upsert(VehicleTrackEntity("t", "p", 0, 1, 1, 1000, 1))
+            db.vehicleTrackDao().upsert(VehicleTrackEntity("t2", "p", 0, 1, 1, 1000, 0))
+            db.vehicleResultDao().upsert(VehicleResultEntity("r", "t", null, null, null, "12ي345", 0.8, "needs_review", null, null))
+            db.batchDao().upsert(BatchEntity("b", "batch", "p", 1, 0))
+            db.plateEntryDao().upsert(PlateEntryEntity("e", "b", "t", "r"))
+            db.plateEntryDao().upsert(PlateEntryEntity("e2", "b", "t2", null, gpsLat = 35.0, gpsLon = 51.0))
+            db.violationTypeDao().upsert(ViolationTypeEntity("v", "v", "manual violation"))
+            db.addressPresetDao().upsert(AddressPresetEntity("a", "address", "manual address"))
+            var repository = RoomBatchRepository(db)
+            repository.setDefaults("b", "v", "a")
+            repository.setOverrides("b", setOf("e"), null, null, "custom")
+            repository.savePlate("e", "99ی123")
+            repository.decide("e", true)
+            db.close()
+            db = PlateReaderDatabase.create(context, name)
+            repository = RoomBatchRepository(db)
+            val snapshot = repository.load("b")
+            val record = snapshot.records.first { it.entry.id == "e" }
+            assertEquals("99ی123", record.plate)
+            assertEquals("human_confirmed", record.result?.status)
+            assertNotNull(record.result?.reviewedAtSeconds)
+            assertEquals("manual violation", record.violation)
+            assertEquals("custom", record.address)
+            val other = snapshot.records.first { it.entry.id == "e2" }
+            assertEquals("manual address", other.address)
+            assertEquals(1, filterRecords(snapshot.records, "99ي", "human_confirmed").size)
+            assertEquals(1, filterRecords(snapshot.records, "", null, address = "custom").size)
+            repository.savePlate("e", "changed")
+            val changed = repository.load("b").records.first { it.entry.id == "e" }
+            assertEquals("needs_review", changed.result?.status)
+            assertNull(changed.result?.reviewedAtSeconds)
+            repository.decide("e", false)
+            assertEquals("rejected", repository.load("b").records.first { it.entry.id == "e" }.result?.status)
+            repository.setOverrides("b", setOf("e2"), "v", null, null)
+            assertEquals(35.0, db.plateEntryDao().findById("e2")?.gpsLat!!, 0.0)
+            repository.setOverrides("b", setOf("e2"), "v", null, "new address")
+            assertNull(db.plateEntryDao().findById("e2")?.gpsLat)
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun invalidBulkSelectionRollsBackAndMissingResultCannotBeReviewed() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "review-test-${java.util.UUID.randomUUID()}.db"
+        val db = PlateReaderDatabase.create(context, name)
+        try {
+            db.projectDao().insert(ProjectEntity("p", "project", 1, 0, "LIVE_CAMERA", null, 1, 1))
+            db.vehicleTrackDao().upsert(VehicleTrackEntity("t", "p", 0, 1, 1, 1, 0))
+            db.batchDao().upsert(BatchEntity("b", "batch", "p", 1, 0))
+            db.plateEntryDao().upsert(PlateEntryEntity("e", "b", "t", null))
+            val repository = RoomBatchRepository(db)
+            try {
+                repository.setOverrides("b", linkedSetOf("e", "missing"), null, null, "address")
+                throw AssertionError("Expected failure")
+            } catch (_: IllegalArgumentException) {
+                assertNull(db.plateEntryDao().findById("e")?.addressOverride)
+            }
+            try {
+                repository.decide("e", true)
+                throw AssertionError("Expected failure")
+            } catch (_: IllegalArgumentException) {
+                assertTrue(repository.load("b").records.single().result == null)
+            }
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+}

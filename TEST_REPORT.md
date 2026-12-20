@@ -1,5 +1,57 @@
 # Test report
 
+## Current work — 2026-12-20
+
+- Python 3.13.3: `python -m unittest discover -s benchmark\tests -v`
+  passed 9 tests, including external memory-report provenance and CLI output.
+  The synthetic fixture remains invented data, not a model benchmark.
+- `python -m unittest discover -s data-collection\tests -v` passed 19 tests;
+  permission validation checks custodian assertions, not legal authorization.
+- `:core:fusion:test :core:ocr:test --offline --no-daemon --console=plain`
+  succeeded; the fresh fusion XML records 20 tests with no failures or skips.
+  The OCR test task was up-to-date. The new vote scores are not calibrated.
+- Frame-source and archive changes are under integration; their isolated
+  tests alone do not prove camera-to-result or Android export behavior.
+- Frame-source host tests: 5 passed; its Android video test passed on the
+  isolated emulator. Export module tests: 25 passed. An independently opened
+  synthetic ZIP passed CRC checks; its XLSX opened with openpyxl and contained
+  four decodable JPEGs byte-matching the two records' evidence. This does not
+  prove Android share/export or correctness of real image associations.
+- The historical six failures and stack traces are documented below under
+  “Track B0 diagnosis”: theme storage lookup, a SystemUI focus/selector
+  issue, cancelled decoding cleanup, and a separate test-provider classpath
+  issue. That report records fixes and a later historical 21/21 result, but
+  current-revision hardware acceptance remains unproven. An earlier task-owned
+  API 36.1 x86_64 emulator timed out during boot, and its clean-build attempt
+  was stopped before completion. That emulator and worktree were removed.
+- Current integrated verification passed with JDK 17 using
+  `.\gradlew.bat --offline --max-workers=1 :core:database:testDebugUnitTest :core:database:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:assembleDebug :app:assembleRelease --console=plain`.
+  The final output was `BUILD SUCCESSFUL in 6m 55s` (140 tasks: 39 executed,
+  101 up-to-date). App JVM: 39 passed; database JVM: 6 passed. The release
+  BuildConfig has `DEMO=false`; its APK is unsigned. Earlier attempts failed on an incorrectly scoped zoom
+  observer and Android-incompatible AWT imports in a test; both were fixed
+  before the successful run. Full logs were retained with the session.
+- A new isolated API 36.1 x86_64 emulator booted on a standard available port.
+  With APKs built from the current revision, `adb -s emulator-5582 shell am
+  instrument -w -r` completed the app runner with `OK (22 tests)` and the
+  database runner with `OK (5 tests)`. These are emulator results, not physical
+  camera or full real-recognition/export evidence.
+- A separate clean worktree at commit `5287f31` ran
+  `.\gradlew.bat --offline --max-workers=1 clean :app:testDebugUnitTest :core:database:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest --console=plain`:
+  `BUILD SUCCESSFUL in 3m 3s`, 39 app and 6 database JVM tests passed.
+  The emulator tests above were run from the main workspace build, not from
+  these clean-built APKs. The task-owned emulator and worktree were removed.
+- An initial combined app command failed before executing tests because
+  `:app:testReleaseUnitTest` is not present; `:app:tasks --all` confirmed only
+  the debug unit-test variant. A debug unit test was added to exercise the
+  non-demo UI mode, with release assembly to be checked separately.
+- A subsequent combined app command failed in `:app:compileDebugUnitTestKotlin`
+  with unresolved `core.export` imports while concurrent Gradle builds were in
+  progress. A later inspection found those classes in `core/export/build/libs/export.jar`;
+  this does not establish the failure's cause. A quiescent rerun is required.
+- Complete outputs are retained under the current session's `files` directory;
+  no inference accuracy or current device-test success follows from these runs.
+
 ## Documentation audit — 2026-12-20
 
 No build, tests or device commands were run for this audit. The saved local

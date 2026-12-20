@@ -1,11 +1,46 @@
 # Project status
 
+## Latest foundation update — 2026-12-20
+
+This update supersedes earlier implementation and verification claims below.
+The app is **not yet a working plate reader**.
+
+- Bounded common camera/video frame-source adapters, conservative temporal
+  fusion, and a Room v4 batch/review schema have been developed. The adapters
+  are not connected to recognition or review; Room migration tests passed on
+  an isolated emulator, not on physical hardware.
+- A ZIP/XLSX foundation passed synthetic JVM tests and independent ZIP/workbook
+  reading. Its evidence mapping is supplied explicitly by the caller, source
+  time/type remain unavailable, and Android export is not connected or proven.
+- Sample result routes are gated by a DEMO build flag; a camera preview and
+  zoom control are under verification and have not been tested on hardware.
+  Camera telephoto selection, pause/lifecycle acceptance and actual OCR are not
+  complete.
+- An initial isolated emulator attempt timed out. A separate API 36.1 x86_64
+  emulator subsequently booted: all 22 current app instrumentation tests and
+  all 5 Room instrumentation tests passed. This is not physical-device or
+  camera hardware acceptance.
+- Current host verification passed: 39 app, 6 database and 25 export tests;
+  debug and unsigned release APKs built. Release `DEMO` is false. These results
+  do not prove camera hardware or Android end-to-end behavior.
+- P4 remains NO-GO: no licensed and evaluated plate models or authorized
+  labeled dataset. No real recognition accuracy is claimed.
+
+## Product scope update — 2026-12-20
+
+The latest user request supersedes earlier demo-scope decisions. Both live
+phone-camera and selected-video sources, a shared on-device recognition
+pipeline, manual batch review, and evidence ZIP/XLSX export are required for v1.
+Manual violation classification is not automatic detection or a legal decision.
+See [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md). The implementation
+assessment below remains a snapshot and must be read with current test evidence.
+
 ## Current assessment — 2026-12-20
 
 This assessment takes precedence over the historical snapshots below. The
 repository is a foundation and mock-UI prototype, not a working plate reader or
-an end-to-end demo. The current demo scope is SPEC v1.1; later v1.2 capabilities
-are retained but parked as described in [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md).
+an end-to-end demo. The current v1 scope is described in
+[docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md).
 
 - Persian RTL mock screens, video selection and initial decoding controls exist.
   Results and review screens use sample data; the real export UI is disabled.
@@ -18,8 +53,8 @@ are retained but parked as described in [docs/SCOPE_REGISTER.md](docs/SCOPE_REGI
   not establish recognition accuracy.
 - Persisting evidence, end-to-end review and deletion, model inference,
   vehicle/plate detection and tracking, real OCR and app-connected export
-  remain incomplete. Live camera and violation workflows are outside the
-  current demo scope, not completed production features.
+  remain incomplete. Live camera and manual violation workflows are required
+  for v1 but are not completed production features.
 - Previous JVM/build checks succeeded; the instrumented-test evidence is
   conflicting. A historical report says 15 of 21 emulator tests passed, while
   a locally saved 21-test XML reports zero failures. Their precise relationship

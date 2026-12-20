@@ -4,8 +4,8 @@
 
 Before changing code, read these sources in order:
 
-1. [PROGRESS.md](PROGRESS.md), [MASTER_PLAN.md](MASTER_PLAN.md) and
-   [SPEC_v1.1.md](SPEC_v1.1.md) — current demo scope, progress and plan.
+1. [SCOPE_REGISTER.md](SCOPE_REGISTER.md), [PROJECT_STATUS.md](../PROJECT_STATUS.md)
+   and [PROGRESS.md](PROGRESS.md) — current scope, progress and limitations.
 2. [TRACEABILITY.md](TRACEABILITY.md) and [SCOPE_REGISTER.md](SCOPE_REGISTER.md)
    — gaps and later-scope features that still need to be parked.
 3. [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md) — worktree and integration rules.
@@ -15,9 +15,10 @@ Before changing code, read these sources in order:
 7. [LEGACY_REFERENCE_REVIEW.md](LEGACY_REFERENCE_REVIEW.md) — newer reference
    material, observed scope conflicts, and decisions pending with the user.
 
-The current master request selects v1.1 for demo work. The later
-`SPEC_v1.2.md` additions remain in the repository but are not the current
-demo scope. Update related status and test documents as implementation changes.
+The 2026-12-20 user request supersedes older scope decisions: live camera and
+selected video are both v1 inputs, and manual batch review and evidence export
+are required. See [SCOPE_REGISTER.md](SCOPE_REGISTER.md). Update related status
+and test documents as implementation changes.
 
 ## Current starting point
 
@@ -25,8 +26,8 @@ demo scope. Update related status and test documents as implementation changes.
 - P1 provides partial Persian RTL mock screens, not a complete or accepted demo.
   Initial P2 media and P3 dataset foundations exist; neither phase is complete.
 - The Android app has a demo UI, theme preferences, video metadata reader,
-  initial frame-counting/preview controls. A camera preview exists but is
-  default-off in the current demo scope. Foundation modules provide contracts,
+  initial frame-counting/preview controls. Camera preview exists, but it does
+  not perform recognition. Foundation modules provide contracts,
   Room schema/DAOs/migration, incremental media interfaces, an offline
   synthetic-tested evaluation harness, export writers, draft parser and fusion.
   There is still no usable plate reader: real detection/OCR and the connected
@@ -76,9 +77,9 @@ Record exact commands, outcomes, warnings, and limitations in `TEST_REPORT.md`.
 
 - Check `git status` and inspect the target files before editing. Preserve existing
   staged, unstaged, and untracked work; do not reset, clean, or overwrite it.
-- Follow `MASTER_PLAN.md` and the current user's request to continue without
-  routine approval pauses. Older phase and scope documents are historical where
-  they conflict; do not present incomplete or unvalidated work as complete.
+- Follow the current user request. Older plans and scope documents are
+  historical where they conflict; do not present incomplete or unvalidated
+  work as complete.
 - Keep modules replaceable behind interfaces. UI calls use cases; do not put
   inference or processing logic in Activities or Composables.
 - Preserve raw model output and source-video PTS. Keep ambiguous or low-confidence

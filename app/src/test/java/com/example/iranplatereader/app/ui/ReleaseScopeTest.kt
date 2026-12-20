@@ -39,7 +39,7 @@ class ReleaseScopeTest {
                 )
             }
         }
-        compose.onNodeWithTag("nav_RESULTS").assertDoesNotExist()
+        compose.onNodeWithTag("nav_RESULTS").assertExists()
         compose.onNodeWithTag("nav_PROCESSING").assertDoesNotExist()
         compose.onNodeWithText("خودرو نمونه ۱").assertDoesNotExist()
         compose.onNodeWithTag("nav_IMPORT").performClick()

@@ -1,10 +1,10 @@
 # Roadmap
 
-The current demo request selects [v1.1](docs/SPEC_v1.1.md); later
-[v1.2 additions](docs/SPEC_v1.2.md) remain recorded but are parked for this
-demo. See [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md). The current work
-plan is [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md), and current evidence and
-blockers are in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+The 2026-12-20 user request supersedes the old demo scope. Both live camera and
+video are v1 sources, and manual batch review and evidence export are required.
+See [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md) and current evidence and
+blockers in [PROJECT_STATUS.md](PROJECT_STATUS.md). The older
+[docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) is historical where it conflicts.
 
 Foundations from several phases coexist and are not accepted product features.
 Parser, fusion, database and export writers exist, but no real inference or
@@ -12,8 +12,7 @@ connected review/export workflow exists. Model integration remains blocked by
 the evaluation and license gate.
 
 The following P0–P12 table and diagram describe the previous broader plan and
-are retained for historical context; live camera, violation and ZIP additions
-in the table do not alter the current demo scope.
+are retained for historical context; they do not prove completion.
 
 | Phase | Name | Main folders | Gate / notes |
 |---|---|---|---|
