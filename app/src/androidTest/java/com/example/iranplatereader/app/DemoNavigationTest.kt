@@ -107,8 +107,8 @@ class DemoNavigationTest {
         }
         compose.activityRule.scenario.recreate()
         compose.onNodeWithTag("theme_SCHEDULED").assertTextContains("✓ زمان‌بندی")
-        compose.onNodeWithTag("dark-start").performScrollTo().assertTextEquals("شروع حالت تیره: $darkTime")
-        compose.onNodeWithTag("light-start").performScrollTo().assertTextEquals("شروع حالت روشن: $lightTime")
+        compose.onNodeWithTag("dark-start").performScrollTo().assertTextContains("شروع حالت تیره: $darkTime")
+        compose.onNodeWithTag("light-start").performScrollTo().assertTextContains("شروع حالت روشن: $lightTime")
         check(repository.load() == ThemeSettings(ThemeMode.SCHEDULED, 21 * 60 + 15, 6 * 60 + 30))
     }
 

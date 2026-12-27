@@ -16,9 +16,11 @@ import com.example.iranplatereader.core.model.TrackId
 import com.example.iranplatereader.core.model.VehicleClass
 import com.example.iranplatereader.core.ocr.ConfigurablePlateParser
 import com.example.iranplatereader.core.ocr.PlateValidation
+import java.util.IdentityHashMap
 import java.util.UUID
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -56,10 +58,10 @@ class RecognitionPipelineTest {
             assertTrue(updated.fusion.uncertainCharacterPositions.isNotEmpty())
             assertTrue(updated.fusion.result.needsReview)
             assertTrue(updated.plates.all { it.observation?.status == RecognitionStatus.NEEDS_REVIEW })
-            assertEquals(listOf("۱۲ب۳۴۵۶۷", "12ب34568"), updated.fusion.alternatives)
+            assertEquals(listOf("۱۲ب۳۴۵۶۷", "12ب34567", "12ب34568"), updated.fusion.alternatives)
             assertEquals("۱۲ب۳۴۵۶۷", updated.plates[0].ocr?.rawText)
             assertEquals("upstream", updated.plates[0].ocr?.normalizedText)
-            assertEquals(listOf("12ب34569"), updated.plates[0].ocr?.alternatives)
+            assertEquals(listOf("12ب34567"), updated.plates[0].ocr?.alternatives)
             assertEquals(frame1.id, updated.plates[0].frameId)
             assertEquals(frame1.timestamp, updated.plates[0].observation?.timestamp)
             assertEquals(source, updated.vehicles[0].frame.source)
@@ -71,7 +73,7 @@ class RecognitionPipelineTest {
     }
 
     @Test
-    fun `missing and invalid OCR remain evidence but cannot produce a reading`() {
+    fun `missing and nonstandard OCR remain evidence and nonstandard text remains reviewable`() {
         val source = source(SourceKind.LIVE_CAMERA)
         val pipeline = pipeline(source, readings = mapOf(4L to null, 5L to OcrResult("bad", "claimed", confidence = 0.9f)))
         val noOcr = pipeline.process(frame(source, 4, 20)).single()
@@ -81,10 +83,27 @@ class RecognitionPipelineTest {
         val invalid = pipeline.process(frame(source, 5, 30)).single()
         assertEquals(PlateValidation.INVALID, invalid.plates.last().validation?.validation)
         assertEquals("bad", invalid.plates.last().observation?.rawOcrText)
-        assertNull(invalid.plates.last().observation?.normalizedOcrText)
-        assertNull(invalid.fusion.result.selectedText)
-        assertNull(invalid.bestEvidence.plateCropId)
+        assertEquals("BAD", invalid.plates.last().observation?.normalizedOcrText)
+        assertEquals("BAD", invalid.fusion.result.selectedText)
+        assertEquals(invalid.plates.last().crop.id, invalid.bestEvidence.plateCropId)
         assertTrue(invalid.fusion.result.needsReview)
+    }
+
+    @Test
+    fun `conflicting OCR alternative suppresses definitive selection and preserves evidence`() {
+        val source = source(SourceKind.LIVE_CAMERA)
+        val pipeline = pipeline(source, readings = mapOf(
+            2L to OcrResult("12ب34567", null, listOf("12ب34568"), 0.99f),
+            3L to OcrResult("12ب34567", null, confidence = 0.99f),
+        ))
+        pipeline.process(frame(source, 2, 20))
+        val track = pipeline.process(frame(source, 3, 30)).single()
+        assertNull(track.fusion.result.selectedText)
+        assertTrue(track.fusion.result.disagreement)
+        assertTrue(track.fusion.result.needsReview)
+        assertTrue(7 in track.fusion.uncertainCharacterPositions)
+        assertEquals(listOf("12ب34567", "12ب34568"), track.fusion.alternatives)
+        assertEquals(listOf("12ب34568"), track.plates.first().ocr?.alternatives)
     }
 
     @Test
@@ -118,13 +137,37 @@ class RecognitionPipelineTest {
         bytes[0] = 99
         image.bytes[0] = 88
         pipeline.process(frame)
-        assertArrayEquals(byteArrayOf(10), pipeline.snapshots()[0].vehicles[0].frame.image.bytes)
+        assertArrayEquals(byteArrayOf(10), frame.image.bytes)
+        assertEquals(ImageMetadata(10, 10, "test"), pipeline.snapshots()[0].vehicles[0].frame.image)
+        assertNoImagesOrByteArrays(pipeline.snapshots())
         assertThrows(IllegalArgumentException::class.java) { pipeline.process(frame) }
         assertThrows(IllegalArgumentException::class.java) { pipeline.process(frame(source, 0, 10)) }
         assertThrows(IllegalArgumentException::class.java) {
             pipeline.process(frame(source(SourceKind.LIVE_CAMERA), 2, 10))
         }
         assertEquals(1, pipeline.process(frame(source, 2, 10)).size)
+    }
+
+    @Test
+    fun `frame track crop and OCR limits fail closed without partial updates`() {
+        val source = source(SourceKind.LIVE_CAMERA)
+        val frames = pipeline(source, limits = PipelineLimits(maxFrames = 1))
+        frames.process(frame(source, 2, 20))
+        assertThrows(PipelineCapacityException::class.java) { frames.process(frame(source, 3, 20)) }
+        assertEquals(1, frames.snapshots().single().plates.size)
+        assertThrows(IllegalStateException::class.java) { frames.process(frame(source, 4, 20)) }
+
+        val tracks = pipeline(source, limits = PipelineLimits(maxTracks = 1))
+        assertThrows(PipelineCapacityException::class.java) { tracks.process(frame(source, 1, 20)) }
+        assertTrue(tracks.snapshots().isEmpty())
+
+        val crops = pipeline(source, limits = PipelineLimits(maxCrops = 1))
+        assertThrows(PipelineCapacityException::class.java) { crops.process(frame(source, 1, 20)) }
+        assertTrue(crops.snapshots().isEmpty())
+
+        val text = pipeline(source, limits = PipelineLimits(maxOcrTextLength = 3))
+        assertThrows(PipelineCapacityException::class.java) { text.process(frame(source, 2, 20)) }
+        assertTrue(text.snapshots().isEmpty())
     }
 
     @Test
@@ -146,11 +189,12 @@ class RecognitionPipelineTest {
     private fun pipeline(
         source: ProjectSource,
         readings: Map<Long, OcrResult?> = mapOf(
-            1L to OcrResult("۱۲ب۳۴۵۶۷", "upstream", listOf("12ب34569"), 0.8f),
+            1L to OcrResult("۱۲ب۳۴۵۶۷", "upstream", listOf("12ب34567"), 0.8f),
             2L to OcrResult("۱۲ب۳۴۵۶۷", null, confidence = 0.8f),
             3L to OcrResult("12ب34568", null, confidence = 0.9f),
         ),
         fusion: TrackFusion = TemporalTrackFusion(),
+        limits: PipelineLimits = PipelineLimits(),
     ): RecognitionPipeline {
         val timesByCrop = mutableMapOf<UUID, Long>()
         return RecognitionPipeline(
@@ -170,7 +214,28 @@ class RecognitionPipelineTest {
             recognizer = PlateRecognizer { readings[timesByCrop.getValue(it.id)] },
             validator = ConfigurablePlateParser(),
             fusion = fusion,
+            limits = limits,
         )
+    }
+
+    private fun assertNoImagesOrByteArrays(root: Any) {
+        val visited = IdentityHashMap<Any, Boolean>()
+        fun inspect(value: Any?) {
+            if (value == null || visited.put(value, true) != null) return
+            assertFalse(value is ImageData)
+            assertFalse(value is ByteArray)
+            when (value) {
+                is Iterable<*> -> value.forEach(::inspect)
+                else -> if (value.javaClass.name.startsWith("com.example.iranplatereader.")) {
+                    value.javaClass.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
+                        .forEach { field ->
+                            field.isAccessible = true
+                            inspect(field.get(value))
+                        }
+                }
+            }
+        }
+        inspect(root)
     }
 
     private fun source(kind: SourceKind) = ProjectSource(

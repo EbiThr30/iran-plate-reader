@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BatchEntity::class,
         PlateEntryEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class PlateReaderDatabase : RoomDatabase() {
@@ -194,6 +194,14 @@ abstract class PlateReaderDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE plate_entries ADD COLUMN review_status TEXT NOT NULL DEFAULT 'needs_review'")
+                db.execSQL("ALTER TABLE plate_entries ADD COLUMN reviewed_at_seconds INTEGER")
+                db.execSQL("ALTER TABLE plate_entries ADD COLUMN reviewed_at_nanos INTEGER")
+            }
+        }
+
         private fun createPlateEntryConsistencyTriggers(db: SupportSQLiteDatabase) {
             for (operation in listOf("INSERT", "UPDATE")) {
                 db.execSQL(
@@ -258,6 +266,6 @@ abstract class PlateReaderDatabase : RoomDatabase() {
         }
 
         fun migrations(): Array<Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
     }
 }

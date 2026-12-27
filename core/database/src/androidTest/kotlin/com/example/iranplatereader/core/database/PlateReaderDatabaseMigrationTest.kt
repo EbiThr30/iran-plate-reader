@@ -312,4 +312,49 @@ class PlateReaderDatabaseMigrationTest {
             assertFalse(it.moveToNext())
         }
     }
+
+    @Test
+    fun migration4To5AddsReviewStatusAndTimestamps() {
+        val databaseName = "migration-4-5-test"
+        helper.createDatabase(databaseName, 4).apply {
+            execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+            execSQL("INSERT INTO vehicle_tracks VALUES ('t', 'p', 10, 20, 1, 1000, 1)")
+            execSQL(
+                "INSERT INTO vehicle_results VALUES ('r', 't', NULL, 'raw', 'normalized', " +
+                    "'corrected', 0.8, 'human_confirmed', 123, 456, NULL, NULL, NULL, NULL)",
+            )
+            execSQL("INSERT INTO batches VALUES ('b', 'Batch', 'p', 1, 0, NULL, NULL)")
+            execSQL("INSERT INTO plate_entries VALUES ('e', 'b', 't', 'r', 'manual', NULL, NULL, NULL, NULL, NULL)")
+            close()
+        }
+
+        val migratedDatabase = helper.runMigrationsAndValidate(
+            databaseName,
+            5,
+            true,
+            PlateReaderDatabase.MIGRATION_4_5,
+        )
+        try {
+            migratedDatabase.setForeignKeyConstraintsEnabled(true)
+            migratedDatabase.query(
+                "SELECT review_status, reviewed_at_seconds, reviewed_at_nanos FROM plate_entries WHERE id = 'e'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("needs_review", cursor.getString(0))
+                assertTrue(cursor.isNull(1))
+                assertTrue(cursor.isNull(2))
+            }
+            migratedDatabase.execSQL(
+                "UPDATE plate_entries SET review_status = 'human_confirmed', reviewed_at_seconds = 999, reviewed_at_nanos = 123456 WHERE id = 'e'",
+            )
+            migratedDatabase.query("SELECT review_status, reviewed_at_seconds, reviewed_at_nanos FROM plate_entries WHERE id = 'e'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("human_confirmed", cursor.getString(0))
+                assertEquals(999L, cursor.getLong(1))
+                assertEquals(123456, cursor.getInt(2))
+            }
+        } finally {
+            migratedDatabase.close()
+        }
+    }
 }

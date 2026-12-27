@@ -35,7 +35,7 @@ internal fun filterRecords(
     address: String = "",
 ): List<ReviewRecord> =
     records.filter {
-        (status == null || it.result?.status == status) &&
+        (status == null || it.entry.reviewStatus == status) &&
             normalizePersianSearch(it.plate.orEmpty()).contains(normalizePersianSearch(search), ignoreCase = true) &&
             normalizePersianSearch(it.violation.orEmpty()).contains(normalizePersianSearch(violation), ignoreCase = true) &&
             normalizePersianSearch(it.address.orEmpty()).contains(normalizePersianSearch(address), ignoreCase = true)
@@ -67,23 +67,20 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
         val plate = text.trim()
         require(plate.isNotEmpty())
         val entry = requireNotNull(db.plateEntryDao().findById(entryId))
-        db.plateEntryDao().upsert(entry.copy(manualPlateText = plate))
-        entry.vehicleResultId?.let { id ->
-            val result = requireNotNull(db.vehicleResultDao().findById(id))
-            db.vehicleResultDao().upsert(result.copy(
-                plateText = plate, status = "needs_review", reviewedAtSeconds = null, reviewedAtNanos = null,
-            ))
-        }
+        db.plateEntryDao().upsert(entry.copy(
+            manualPlateText = plate, reviewStatus = "needs_review", reviewedAtSeconds = null, reviewedAtNanos = null,
+        ))
     }
 
     suspend fun decide(entryId: String, approved: Boolean) = db.withTransaction {
         val entry = requireNotNull(db.plateEntryDao().findById(entryId))
-        val result = requireNotNull(entry.vehicleResultId?.let { db.vehicleResultDao().findById(it) })
-        val plate = entry.manualPlateText ?: result.plateText
+        val result = entry.vehicleResultId?.let { db.vehicleResultDao().findById(it) }
+        val plate = entry.manualPlateText ?: result?.plateText
         require(!approved || !plate.isNullOrBlank())
         val now = Instant.now()
-        db.vehicleResultDao().upsert(result.copy(
-            plateText = plate, status = if (approved) "human_confirmed" else "rejected",
+        db.plateEntryDao().upsert(entry.copy(
+            manualPlateText = plate?.takeUnless { it.isBlank() },
+            reviewStatus = if (approved) "human_confirmed" else "rejected",
             reviewedAtSeconds = now.epochSecond, reviewedAtNanos = now.nano,
         ))
     }

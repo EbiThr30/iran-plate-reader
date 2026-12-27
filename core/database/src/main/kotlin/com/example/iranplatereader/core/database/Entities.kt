@@ -258,6 +258,9 @@ data class PlateEntryEntity(
     @ColumnInfo(name = "address_override") val addressOverride: String? = null,
     @ColumnInfo(name = "gps_lat") val gpsLat: Double? = null,
     @ColumnInfo(name = "gps_lon") val gpsLon: Double? = null,
+    @ColumnInfo(name = "review_status", defaultValue = "'needs_review'") val reviewStatus: String = "needs_review",
+    @ColumnInfo(name = "reviewed_at_seconds") val reviewedAtSeconds: Long? = null,
+    @ColumnInfo(name = "reviewed_at_nanos") val reviewedAtNanos: Int? = null,
 ) {
     override fun toString(): String = "PlateEntryEntity(id=$id)"
 }

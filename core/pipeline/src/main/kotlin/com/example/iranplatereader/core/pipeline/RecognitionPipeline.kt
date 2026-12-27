@@ -28,7 +28,8 @@ class PipelineCapacityException(message: String) : IllegalStateException(message
 
 /**
  * One serial, in-memory session for one source. Tracker IDs must never be reused within it.
- * The caller owns lifecycle and persistence; only bounded metadata, not image bytes, is retained.
+ * The caller owns lifecycle and image persistence; evidence IDs must be resolved externally.
+ * Only bounded metadata, not image bytes, is retained. Adapters must not retain image data here.
  * After a stage throws, discard the session: stateful stages cannot be rolled back.
  */
 class RecognitionPipeline(

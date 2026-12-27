@@ -1,5 +1,6 @@
 package com.example.iranplatereader.app.ui.batch
 
+import android.database.sqlite.SQLiteException
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,8 +29,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.iranplatereader.core.database.PlateReaderDatabase
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -78,10 +79,12 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
                     defaultAddress = updated.batch?.defaultAddressPresetId
                 }
                 selected = selected.intersect(updated.records.map { it.entry.id }.toSet())
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                error = "خواندن یا ذخیره انجام نشد؛ دوباره تلاش کنید."
+            } catch (failure: SQLiteException) {
+                error = storageError(failure)
+            } catch (failure: IOException) {
+                error = storageError(failure)
+            } catch (failure: IllegalArgumentException) {
+                error = "داده یا انتخاب نامعتبر است؛ ذخیره انجام نشد."
             } finally {
                 busy = false
             }
@@ -96,11 +99,12 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
             selected = emptySet()
             defaultViolation = loaded.batch?.defaultViolationTypeId
             defaultAddress = loaded.batch?.defaultAddressPresetId
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
+        } catch (failure: SQLiteException) {
             snapshot = null
-            error = "خواندن داده‌ها انجام نشد."
+            error = storageError(failure)
+        } catch (failure: IOException) {
+            snapshot = null
+            error = storageError(failure)
         } finally {
             busy = false
         }
@@ -141,32 +145,26 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
                 val record = currentRecord
                 OutlinedButton(onClick = { recordId = null }) { Text("بازگشت به رکوردها") }
                 Text("بازبینی رکورد", style = MaterialTheme.typography.titleMedium)
-                Text("وضعیت نتیجهٔ مشترک: ${statusLabel(record.result?.status)}")
-                if (record.entry.manualPlateText != null && record.entry.manualPlateText != record.result?.plateText) {
-                    Text("پلاک اختصاصی این گروه با نتیجهٔ مشترک متفاوت است؛ تصمیم نتیجه برای این پلاک قابل اتکا نیست.")
-                }
+                Text("وضعیت بازبینی این رکورد: ${statusLabel(record.entry.reviewStatus)}")
                 Text("تخلف: ${record.violation ?: "انتخاب نشده"}")
                 Text("نشانی: ${record.address ?: "انتخاب نشده"}")
                 Text("تصویر شواهد در دسترس نیست.")
-                Text("تصمیم و پلاک نتیجهٔ متصل ممکن است در گروه‌های دیگر نیز تغییر کند.")
+                Text("پلاک دستی و تصمیم فقط برای این رکورد ذخیره می‌شوند.")
                 OutlinedTextField(plate, { plate = it }, label = { Text("پلاک دستی") }, modifier = Modifier.fillMaxWidth().testTag("manual_plate"))
                 Button(onClick = { runOperation { repository.savePlate(record.entry.id, plate) } }, enabled = plate.isNotBlank()) {
                     Text("ذخیره پلاک و نیازمند بازبینی")
                 }
-                if (record.result == null) {
-                    Text("برای این رکورد نتیجهٔ متصل وجود ندارد؛ ثبت تصمیم ممکن نیست.")
-                } else {
-                    if (plate.trim() != record.plate.orEmpty()) Text("پیش از تصمیم، تغییر پلاک را ذخیره کنید.")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { runOperation { repository.decide(record.entry.id, true) } },
-                            enabled = plate.isNotBlank() && plate.trim() == record.plate.orEmpty(),
-                        ) { Text("تأیید دستی") }
-                        OutlinedButton(
-                            onClick = { runOperation { repository.decide(record.entry.id, false) } },
-                            enabled = plate.trim() == record.plate.orEmpty(),
-                        ) { Text("رد") }
-                    }
+                if (record.result == null) Text("نتیجهٔ متصل وجود ندارد؛ پلاک را می‌توانید دستی ثبت کنید.")
+                if (plate.trim() != record.plate.orEmpty()) Text("پیش از تصمیم، تغییر پلاک را ذخیره کنید.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { runOperation { repository.decide(record.entry.id, true) } },
+                        enabled = plate.isNotBlank() && plate.trim() == record.plate.orEmpty(),
+                    ) { Text("تأیید دستی") }
+                    OutlinedButton(
+                        onClick = { runOperation { repository.decide(record.entry.id, false) } },
+                        enabled = plate.trim() == record.plate.orEmpty(),
+                    ) { Text("رد") }
                 }
             } else {
                 val batch = data.batch
@@ -174,12 +172,12 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
                 Text(batch.name, style = MaterialTheme.typography.titleMedium)
                 val filtered = filterRecords(data.records, search, status, violationSearch, addressSearch)
                 Text("کل: ${data.records.size} | نمایش: ${filtered.size} | انتخاب: ${selected.size}")
-                Text("وضعیت نتیجه‌های متصل — نیازمند بازبینی: ${data.records.count { it.result?.status == "needs_review" }} | تأیید دستی: ${data.records.count { it.result?.status == "human_confirmed" }} | رد: ${data.records.count { it.result?.status == "rejected" }}")
+                Text("وضعیت رکوردها — نیازمند بازبینی: ${data.records.count { it.entry.reviewStatus == "needs_review" }} | تأیید دستی: ${data.records.count { it.entry.reviewStatus == "human_confirmed" }} | رد: ${data.records.count { it.entry.reviewStatus == "rejected" }}")
                 Text("بدون تخلف: ${data.records.count { it.violation.isNullOrBlank() }} | بدون نشانی: ${data.records.count { it.address.isNullOrBlank() }}")
                 OutlinedTextField(search, { search = it }, label = { Text("جستجوی پلاک") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(violationSearch, { violationSearch = it }, label = { Text("فیلتر تخلف") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(addressSearch, { addressSearch = it }, label = { Text("فیلتر نشانی") }, modifier = Modifier.fillMaxWidth())
-                listOf(null, "needs_review", "human_confirmed", "rejected", "auto_confirmed").forEach { value ->
+                listOf(null, "needs_review", "human_confirmed", "rejected").forEach { value ->
                     OutlinedButton(onClick = { status = value }) { Text("${if (status == value) "✓ " else ""}${if (value == null) "همه وضعیت‌ها" else statusLabel(value)}") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -197,7 +195,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
                             },
                         )
                         OutlinedButton(onClick = { recordId = record.entry.id }, modifier = Modifier.weight(1f).testTag("record_${record.entry.id}")) {
-                            Text("${record.plate ?: "پلاک ثبت نشده"} — ${statusLabel(record.result?.status)}")
+                            Text("${record.plate ?: "پلاک ثبت نشده"} — ${statusLabel(record.entry.reviewStatus)}")
                         }
                     }
                 }
@@ -236,8 +234,10 @@ private fun ChoiceButtons(label: String, selected: String?, options: List<Pair<S
 private fun statusLabel(status: String?): String = when (status) {
     "needs_review" -> "نیازمند بازبینی"
     "human_confirmed" -> "تأیید دستی"
-    "auto_confirmed" -> "تأیید خودکار موجود"
     "rejected" -> "رد شده"
     null -> "بدون نتیجه"
     else -> "وضعیت ناشناخته"
 }
+
+private fun storageError(failure: Exception): String =
+    "خواندن یا ذخیره انجام نشد (${failure.javaClass.simpleName})؛ دوباره تلاش کنید."
