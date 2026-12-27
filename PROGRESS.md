@@ -12,8 +12,11 @@
   - مشکل: button text قالب جدید دارد، exact match fail شده بود
 
 **باقی‌مانده:**
-- ⚠️ Schema v5 JSON export (نیازمند build با Android SDK)
-- ⚠️ Commit + push
+- ⚠️ Schema v5 JSON export (نیازمند build با Android SDK) — deferred
+
+**انجام شده:**
+- ✅ Commit و push به GitHub
+- ✅ PROGRESS.md آپدیت
 
 **نکات:**
 - 6 فایل uncommitted: Entities, PlateReaderDatabase, RecognitionPipeline, RoomBatchRepository, RoomBatchScreen, RecognitionPipelineTest
