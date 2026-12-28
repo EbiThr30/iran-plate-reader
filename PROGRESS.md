@@ -1,5 +1,11 @@
 # توسعه Iranian Plate Reader
 
+## 2026-12-29 — Kilo A01 local audit (kilo/continuous-dev @ 8076f9d)
+
+- Dedicated worktree `iran-plate-reader-kilo` on branch `kilo/continuous-dev`, created from committed HEAD `8076f9d`; source checkout and `main` untouched.
+- A01 audit complete: traced PlateProcessor construction in LiveCameraPreview.kt:214-215 (`LIVE_CAMERA`) and VideoImportViewModel.kt:139 (`VIDEO_FILE`, `presentationTimeUs`), `DEFAULT_BACK_CAMERA` at LiveCameraPreview.kt:260, `setZoomRatio` at :130, `PlateSession.record` at PlateSession.kt:24 with `1_500_000L` expiry at :26 and `200_000L` due at :105, `writeBatch` defined at ExportScreen.kt:66 and called at :43; `PlateSessionTest.kt:8-78` covers record and writeBatch.
+- Production source unchanged. Ledger: A01 = VERIFIED. Progress 1/36 (2.8%). NEXT = A02.
+
 ## 2026-12-28 — Codex integration branch
 
 This section supersedes earlier completion notes. See README for the pinned model,

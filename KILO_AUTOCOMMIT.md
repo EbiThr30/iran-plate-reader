@@ -1,0 +1,348 @@
+# پلاک‌خوان ایران | نقشهٔ اجرای پیوسته در Kilo
+
+**مقصد** — با گوشی، ویدئوی ذخیره‌شده یا دوربین خارجی سازگار، برای هر عبور قابل‌تفکیک یک رکورد قابل‌بازبینی بگیر. بهترین تصویر صحنه و برش همان پلاک، متن اصلاح‌شده، نوع تخلف و آدرس را در یک فایل تحویل بده. پردازش روی اندروید و بدون اینترنت انجام شود. تصمیم دربارهٔ تخلف با کاربر است.
+
+## راه‌اندازی یک‌باره در ویندوز
+
+این فایل را کنار settings.gradle.kts در ورک‌تری اختصاصی بگذار. اگر هنوز آن را نساخته‌ای، فایل را در ریشهٔ مخزن فعلی بگذار و فرمان شروع را به Kilo بده. فقط نسخهٔ داخل ورک‌تری به‌روز می‌شود. در پنجرهٔ جدید مطمئن شو پوشهٔ درست باز است. فایل‌های قبلی را نگه دار اما دستورهای اجرای قبلی را دوباره نفرست.
+
+- Agent = Code • Model = Kilo Gateway/Auto Free • Small Model = یک گزینهٔ دارای برچسب رایگان
+- فقط اجازه‌های لازم برای خواندن، ویرایش مسیرهای مجاز، تست و کامیت محلی را بده. مجوز نامحدود ترمینال لازم نیست. اطلاعات خصوصی را وارد چت نکن.
+- این ۳۶ مرحله سهم کارهای تأییدشده را نشان می‌دهند. درصد، معیار دقت مدل یا آمادگی انتشار نیست.
+
+```text
+/goal Execute KILO_AUTOCOMMIT.md continuously. Set up or resume the dedicated worktree per Bootstrap. Finish the missing A01 checks. Verify and locally commit each completed ticket with its updated Markdown, confirm HEAD and immediately continue. Free only, no push or merge. Report in Persian.
+```
+
+## Cursor
+
+```text
+PROGRESS = 1/36 (2.8%)
+BASE = 8076f9d
+WORKTREE = iran-plate-reader-kilo
+NEXT = A02
+ACTIVE = none
+BLOCKED = none
+VERIFIED = A01
+LAST = kilo/continuous-dev @ 8076f9d | [A01] audit: LiveCameraPreview.kt:260 DEFAULT_BACK_CAMERA, :130 setZoomRatio, :214-215 PlateProcessor+LIVE_CAMERA; VideoImportViewModel.kt:120/139/142 VIDEO_FILE+presentationTimeUs+due; PlateSession.kt:24 record, :26 expiry 1_500_000L, :105 due 200_000L; ExportScreen.kt:66 writeBatch def, :43 caller; PlateSessionTest.kt:8-78 covers record and writeBatch; production source unchanged | next A02
+```
+
+## Bootstrap
+
+Read this document through END RULES first. This run replaces the previous one-task, read-only and no-commit prompts. It authorizes local commits only on kilo/continuous-dev. Follow repository ownership and STOP. Respect AGENTS.md, docs/AGENT_PROTOCOL.md and docs/DEVELOPMENT_GUIDE.md, their required startup references and the latest root PROGRESS.md section. Do not feed real data to cloud tools.
+
+1. Inspect git rev-parse --show-toplevel, git branch --show-current, git rev-parse HEAD, git status --short --branch and git worktree list --porcelain. Check STOP before changes. Screenshot claude/finish at 8076f9d is a hint, never a hard-coded checkout instruction. Verify the repository, expected baseline and any divergence. Never commit in the source checkout or on main.
+2. Target a dedicated linked worktree named iran-plate-reader-kilo on kilo/continuous-dev. Reuse its current work, including any newer copy of this file. If already there, skip creation. If absent and the source is the intended clean project apart from the supplied plan, create it from current committed HEAD with the PowerShell commands below. Never overwrite another directory, branch or plan. If the branch exists unattached, inspect its history and use git worktree add ../iran-plate-reader-kilo kilo/continuous-dev only after confirming provenance. No force. If the branch is checked out elsewhere, use its listed path only if clearly the dedicated worktree. If ambiguous or relevant source edits are missing from HEAD, ask once before proceeding.
+3. For an absent branch and path only, run from source root after preflight. If the source already tracks this file, Git may have populated it. Preserve it and verify its version. If the worktree already exists and lacks the plan, copy only this file with the same no-overwrite check.
+
+```powershell
+git worktree add -b kilo/continuous-dev ../iran-plate-reader-kilo HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Worktree creation failed' }
+$plan = '../iran-plate-reader-kilo/KILO_AUTOCOMMIT.md'
+if (!(Test-Path -LiteralPath $plan)) {
+    [System.IO.File]::Copy((Resolve-Path './KILO_AUTOCOMMIT.md').Path, (Join-Path (Resolve-Path '../iran-plate-reader-kilo').Path 'KILO_AUTOCOMMIT.md'), $false)
+}
+git -C ../iran-plate-reader-kilo status --short --branch
+```
+
+4. Scope ALL further tools to that root, using explicit working directories every time. If the editor cannot address it, request opening that folder and rerunning the goal there. Never fall back to source. Before first edit verify branch, worktree registration, original HEAD, Git identity availability without printing private details, clean index and no merge/rebase. Check only assigned files. In this worktree the user assigns this plan, permitted progress notes, and relevant non-reserved feature and test paths for each ticket. Declare exact relative paths per ticket before editing. Integrator-only paths including build files, version catalog, manifest, navigation, MainActivity and wiring remain reserved. Record precise integrator requests as blockers and continue independent work.
+5. On first run record BASE as original start SHA and WORKTREE as basename. On resume never reset either. Inspect ACTIVE, git log -5 --oneline, staged and unstaged diffs, and the last committed ledger. Reuse valid prior results. Preserve user edits, untracked files and other worktrees. Never take over an unknown dirty index.
+
+## Execution loop
+
+- One agent. One ticket at a time, many tickets per goal. No paid fallback, subagents or other autonomous workflows. Search by symbol, read small relevant sections and use native tools or PowerShell. No bash-only pipelines on Windows. Do not change global settings. No new library, model or dataset without approval covering license, size and offline implications.
+- First finish A01, then A02. Resume known ACTIVE work before NEXT. Follow ledger prerequisites, select the earliest ready TODO if NEXT is blocked. Revisit blockers when inputs change. When code already works, prove it with applicable tests and commit the new evidence in the ledger. Do not rewrite correct code.
+- Persist ACTIVE and mark its row ACTIVE before edits. For missing behavior write a focused regression test, observe the relevant failure where feasible, implement minimally, rerun affected tests, review the diff. Split large tasks into small slices. Record every slice in the log. Commit each independently verified slice when split, e.g. C04.a. Keep parent ACTIVE until its final acceptance checks. Never inflate the count.
+- After two unsuccessful focused attempts, or a hardware, approval or environment dependency, record BLOCKED with a precise next action. Do not commit failing changes. Keep unfinished changes isolated. Continue with independent paths when the index is clean and checks are independent. If safe isolation is impossible, pause with recovery details. For a blocked item only, include its ledger note in the next verified commit or a final documentation-only checkpoint if needed. No loops on unavailable devices, permissions or quota.
+- Never fabricate readings, device checks or success. Preserve offline inference, manual review, RTL, previous evidence and release gates. No real plate text, personal data, images, addresses, private URIs, passwords, local.properties, APKs, model weights, caches or unredacted logs in commits or model context. Never auto-approve a violation.
+- At each checkpoint update the actual worktree copy of this Markdown and authorized PROGRESS.md. Keep cursor, ledger and log consistent. Add relative paths, test command, pass/fail/skip counts or N/A with rationale, evidence, remaining risks and NEXT. Use VERIFIED only for fully accepted parent IDs. Recompute PROGRESS as 100 × distinct verified parents / 36 with one decimal. Reopen stale results and affected dependants. Preserve history.
+
+## Local commit transaction — required for every completed stage
+
+1. Confirm STOP absent, correct root, branch exactly kilo/continuous-dev, unchanged pre-step HEAD, no competing edits, no unrelated staging. Inspect git status --short, git diff --check and new files. Review each selected diff including documentation. Do not stage mixed user changes. No git add . or -A, no commit -a, reset, clean, stash, amend, force, hook bypass, remote write, merge, publishing or history rewrite.
+2. Prepare the final ledger row, VERIFIED list, cleared ACTIVE for completed parent, LAST and NEXT in this same commit. Write a deterministic ticket reference in LAST, e.g. [A03], and the parent SHA. Resolve the new hash from git log afterward. Never create an extra commit merely to insert the commit's own hash.
+3. Stage only explicitly reviewed relative files with git add -- followed by literal paths. Inspect git diff --cached --name-status, git diff --cached --check and the complete relevant staged diff. Verify the staged versions match the tested files and allowed list. Confirm every command succeeded. For A01 the only changes should be documentation. Example for A01 if only this file changed:
+
+```powershell
+git add -- KILO_AUTOCOMMIT.md
+git diff --cached --name-status
+git diff --cached --check
+git diff --cached -- KILO_AUTOCOMMIT.md
+```
+
+4. Run each command separately and check exit status. Only after inspection commit locally using the real ID and behavior. Example for A01 only:
+
+```powershell
+git commit -m "docs(audit): [A01] trace camera and video through export" -m "Roadmap-ID: A01"
+git rev-parse HEAD
+git log -1 --format="%h %s"
+git show --name-status --format= HEAD
+git status --short --branch
+```
+
+5. Use feat, fix, test, docs or refactor as appropriate. Confirm new HEAD differs from the saved parent, its sole parent equals that saved SHA, branch and committed paths are correct and git show HEAD:KILO_AUTOCOMMIT.md contains the expected ledger. The commit is authoritative. Record actual short SHA in chat and in the next normal log entry. At final completion retrieve the final hash from Git. No empty or duplicate commits. If a hook, signing or permission check fails, keep the index intact, never skip checks, report the failure and treat that stage as pending until committed. Reconcile any pending ledger against HEAD on resume before counting it.
+6. Immediately continue to the next eligible ticket after commit verification. Do not ask for routine confirmation. Respect host permissions and user pause. On STOP follow repository stop procedure. When nothing is ready, set NEXT = WAIT with exact outstanding actions, or DONE only at 36/36 with all gates met. Include the final state in the last stage commit when possible. Return a short Persian summary of verified count, percentage, commits, pending checks and blockers. Never push, merge, sign a release or publish.
+
+## Checks | Windows PowerShell
+
+Use the repository wrapper, process-scoped environment and one Gradle command at a time. Read local scripts before running. Prefer offline. If caches are missing report the missing component, do not silently install or switch providers. Inspect only the relevant module's tasks if a name differs.
+
+```powershell
+git status --short --branch
+git rev-parse --short HEAD
+git worktree list
+. .\scripts\env.ps1
+.\gradlew.bat --offline :app:tasks --all
+.\gradlew.bat --offline :app:testDebugUnitTest --tests "*PlateSessionTest"
+.\gradlew.bat --offline :app:testDebugUnitTest --tests "*IranianYoloTest"
+.\gradlew.bat --offline :app:testDebugUnitTest --tests "*ReviewExportIntegrationTest"
+.\gradlew.bat --offline :app:assembleDebug
+git diff --check
+```
+
+These are alternatives, not a batch. Verify the matched test count in Gradle XML. NO-SOURCE, excluded filters and skipped checks do not prove behavior. A cache hit must be labelled. Follow the emulator lock protocol if available, otherwise use authorized hardware or mark device checks blocked. Device work needs permission and isolated test data. Never uninstall or clear user data.
+
+## Source anchors
+
+M = app/src/main/java/com/example/iranplatereader/app/media
+
+T = app/src/test/java/com/example/iranplatereader/app
+Search by symbol when paths move. The suffix after each ID lists prerequisites. DEVICE requires real evidence. OWNER requires a decision only where the repository has no approved answer. For R01 read the whole ticket index and Cursor.
+
+## Ledger
+
+Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED, VERIFIED. The task text below defines acceptance. DEVICE and OWNER checks require actual evidence.
+
+| ID | Requires | Status | Evidence or blocker |
+|---|---|---|---|
+| A01 | start | VERIFIED | kilo/continuous-dev @ 8076f9d; traced PlateProcessor/LiveCameraPreview.kt:260 DEFAULT_BACK_CAMERA, :130 setZoomRatio, :214-215 PlateProcessor+LIVE_CAMERA; VideoImportViewModel.kt:120/139/142 VIDEO_FILE+presentationTimeUs; PlateSession.kt:24 record, expiry 1_500_000L at :26, due 200_000L at :105; writeBatch ExportScreen.kt:66 def, :43 caller; PlateSessionTest.kt:8-78 covers record+writeBatch; one test per path (camera/video paths not unit-testable on host); source unchanged; no divergences vs progress notes |
+| A02 | A01 | TODO | — |
+| A03 | A02 | TODO | — |
+| A04 | A02 | TODO | — |
+| B01 | A04 | TODO | — |
+| B02 | A02 | TODO | — |
+| B03 | A02 | TODO | — |
+| B04 | B03 | TODO | — |
+| B05 | B04 | TODO | — |
+| B06 | A02 | TODO | — |
+| C01 | A03 | TODO | — |
+| C02 | C01 | TODO | — |
+| C03 | C01 | TODO | — |
+| C04 | C03,C02 | TODO | — |
+| C05 | C04 | TODO | — |
+| C06 | A03 | TODO | — |
+| C07 | B01,C05,C06 | TODO | — |
+| D01 | A02 | TODO | — |
+| D02 | D01 | TODO | — |
+| D03 | D02 | TODO | — |
+| D04 | D03 | TODO | — |
+| D05 | D03 | TODO | — |
+| D06 | D05 | TODO | — |
+| D07 | D05,C06 | TODO | — |
+| E01 | A04 | TODO | — |
+| E02 | E01,B03 | TODO | — |
+| E03 | E01 | TODO | — |
+| E04 | E03 | TODO | — |
+| E05 | E04 | TODO | — |
+| E06 | E05 | TODO | — |
+| Q01 | A02 | TODO | — |
+| Q02 | Q01,B01,C07 | TODO | — |
+| Q03 | E02,Q01 | TODO | — |
+| Q04 | A04 | TODO | — |
+| R01 | B02,B05,B06,C07,D04,D06,D07,E02,Q02,Q03,Q04 | TODO | — |
+| R02 | R01,E06 | TODO | — |
+
+<!-- END RULES -->
+
+## A • نقطهٔ شروع و اولین تست
+
+### A01 | start | تطبیق نسخهٔ محلی
+
+Application source stays unchanged for this ticket. Documentation writes and the local A01 commit are required. The earlier screenshot did not establish the full chain. Verify live camera and decoded video call sites through PlateProcessor, PlateSession.record, actual persisted review and writeBatch. Check DEFAULT_BACK_CAMERA and setZoomRatio. Record file:line evidence for each link, one relevant test per path, current branch and differences from the latest progress notes. Document any proven gap as a follow-up with an owner. Missing searches are not evidence. Commit this audit and proceed directly to A02.
+
+### A02 | A01 | خط مبنای تست
+
+Confirm JDK/SDK against local instructions and run only PlateSessionTest. Check the actual assertions for one saved result, manual correction and image-bearing ZIP. Record test count and baseline. If red, isolate the first failing assertion as A02.a and resolve only that failure before feature edits. Distinguish environment failure from app failure.
+
+### A03 | A02 | اولین تغییر کوچک
+
+In T/media/PlateSessionTest.kt reuse its current fixtures. Add a separate expiration test if absent. For the same valid reading and box at t=0 and t=1,500,001 µs, expect two tracks and two persisted entries under the observed 1.5 s policy. In a separate fresh session exactly 1,500,000 µs should still match once. Confirm local constant and units first. No production change if green. If the approved policy changed, test that policy and record the difference. Run only PlateSessionTest.
+
+### A04 | A02 | بیلد قابل نصب
+
+Build :app:assembleDebug. Record APK relative path, build variant and HEAD. Check local model picker availability and release gate in code. Keep the existing pinned digest. No model bundling. Hand the owner the short phone checklist below as soon as the APK exists.
+
+## B • تشخیص واقعی و صحت مختصات
+
+### B01 | A04 | DEVICE | آزمایش زودهنگام ویدئو
+
+Run phone checklist steps 1–3. Verify model rejection, successful approved local import and one real authorized clip through review. No supplied footage or weights means BLOCKED, never substitute a test fixture for real accuracy. Log only aggregate counts and device conditions. Continue independent tests next session.
+
+### B02 | A02 | نصب مدل
+
+Inspect M/LocalModel.kt and ModelPicker.kt. Test an invalid digest or truncated candidate after a valid prior installation. Rejection must preserve the prior working model and show a useful Persian error. Check cancellation separately. Test at the validation boundary without bypassing the real digest. Device-only parts belong to B01.
+
+### B03 | A02 | تبدیل مختصات
+
+Inspect M/IranianYolo.kt and T/media/IranianYoloTest.kt. Add one deterministic portrait or landscape letterbox round-trip test using a known box. Assert pixel tolerance justified by rounding, in-bounds positive crop and rejection of padding-only boxes. Check the other orientation in the next slice.
+
+### B04 | B03 | چند پلاک در یک تصویر
+
+Use synthetic output tensors or existing decoded-hit fixtures. Put adjacent boxes and an overlapping duplicate in one frame. Assert duplicate suppression keeps two independent plates, each glyph assigned only to its correct box. A box without readable glyphs produces no invented text. Inspect current thresholds before changes.
+
+### B05 | B04 | قالب فارسی
+
+Test passenger ordering, regional digits, incomplete readings and an ambiguous marker with the actual parser. Preserve raw evidence, never guess rare glyphs. Incomplete supported readings require review. Keep unsupported markers explicitly unsupported until labelled examples and mapping are approved. Run IranianYoloTest or actual parser tests.
+
+### B06 | A02 | زمان‌بندی و توقف ویدئو
+
+Trace VideoFrameDecoder, DecodeProgressGuard and PlateProcessor.due. Test timestamps just before and at the current video interval, then cancellation and restart in separate slices. Use presentation timestamps, not wall-clock delays. New sessions cannot inherit old tracks. Verify no late writes after finalization. Check FrameResumeTrackerTest before claiming checkpoint support.
+
+## C • یک عبور، یک رکورد و بهترین تصویر
+
+### C01 | A03 | اتصال درست مشاهده‌ها
+
+In PlateSession.record test same text at distant boxes, two candidates near a crossing, equal timestamps and a backward timestamp separately. Reuse existing distant-box coverage. Never merge by text alone or silently select an ambiguous candidate. Check counts, IDs and observation ownership. Document unresolved split risk without changing timeouts.
+
+### C02 | C01 | حفظ اصلاح کاربر
+
+Using Room test fixtures, save a reading, correct manually and set per-record metadata, then deliver a stronger observation for that same active track if reachable. Reopen through the actual review query. Assert correction, review decision and overrides survive. Inspect VehicleResult and PlateEntry ownership before changing an upsert. If editing is impossible during capture, verify that guard and test persisted re-entry instead.
+
+### C03 | C01 | معیار وضوح مستقل
+
+Check for an existing sharpness scorer first. Add or test a pure bounded scorer on the plate region using existing pixels, e.g. normalized edge energy on a fixed-size luminance sample. Compare a crisp pattern with its blurred copy at equal dimensions. Uniform, tiny and overexposed crops must stay finite and safe. No new library. Record the metric as a heuristic, not model confidence.
+
+### C04 | C03,C02 | تفکیک متن و عکس
+
+Inspect evidence-to-observation relationships. Test a valid high-score reading on a soft frame followed by a sharper compatible frame with slightly lower OCR score. Preserve the strongest valid text and manual edits. Select sharper usable evidence only within the same unambiguous track. Require the frame and crop to originate from one observation and retain provenance for the text. If schema cannot represent both, stop before mixing IDs. Propose the minimal approved migration as C04.a with upgrade and rollback-failure tests. Preserve both old evidence files until the new pair commits.
+
+### C05 | C04 | اتصال به مسیر فعال
+
+Wire the tested policy into M/PlateSession.kt only after checking existing code. Test both arrival orders, a tie and a blurred late frame, one case per slice. Assert stable result ID, no extra entry, preserved manual values and matched image pair. Score only candidate crops. No full-frame history in RAM. Run PlateSessionTest and relevant EvidenceStoreTest.
+
+### C06 | A03 | خرابی هنگام ذخیره
+
+Inject failure on the second image write, then separately on the DB transaction. Reopen DB and private test store. The old pair must remain readable, the failed new pair must leave no dangling references, and a retry must not duplicate a record. Inspect M/EvidenceStore.kt and test cleanup without deleting real files.
+
+### C07 | B01,C05,C06 | DEVICE | مقایسهٔ قبل و بعد
+
+Replay the identical authorized clip against baseline and candidate builds in isolated batches. Compare duplicate counts, missed passages, exact text and sharper usable pairs by blind human choice. Include pauses, fast motion and two plates crossing. If worse, isolate the failing case before tuning. Do not add a vehicle detector or temporal voting without measured need and approval.
+
+## D • بازبینی، دیتابیس و تحویل یک فایل
+
+### D01 | A02 | نسخهٔ واقعی دیتابیس
+
+Find the current Room version, exported schemas and migration tests. Verify the supported previous version upgrades with existing records and image links intact. Check review_status ownership. Do not recreate migration 4→5 if already covered. No destructive migration. Run the database module’s actual test task and record separately any instrumentation still required.
+
+### D02 | D01 | آدرس و تخلف گروهی
+
+Trace the real group editor and repository. With two records in batch A and one in B, set address and violation type once on A. Verify both A entries inherit values and B stays unchanged after reopen. If a UI path is missing, implement only the smallest assigned piece and request integrator wiring separately.
+
+### D03 | D02 | ویرایش موردی
+
+Override only the address of A1 and only the violation of A2. Change group defaults. Assert explicit fields survive while inherited fields follow the group. Verify reset-to-default and distinguish blank from inherited according to the agreed semantics. Use actual persisted queries. Test plate text correction independently.
+
+### D04 | D03 | بازبینی فارسی
+
+Check the active review screen in RTL. Correct one plate, reject another, leave one pending. Reopen and verify status, digit order, letter position, readable image pair and validation feedback. Never auto-approve after editing. Use T/ui/ReviewExportIntegrationTest.kt where applicable and track device visuals in R01.
+
+### D05 | D03 | خروجی یک‌فایلی
+
+Extend existing writeBatch integration tests for two records with distinct edits. Read the actual nested workbook in the ZIP and assert row-to-image relationships, corrected plate, effective violation, address and review status per record. Verify frame and crop correspond to the same entry. Counting JPG files alone is insufficient. Preserve standalone CSV/XLSX behavior.
+
+### D06 | D05 | انتخاب و حریم خصوصی خروجی
+
+Test selected-only versus no selection, including rejected items. Preserve documented semantics unless explicitly changed. Before exporting all, make the scope and rejected count visible to the operator. Check that spreadsheet values beginning with formula characters remain inert as text in supported formats. Never alter original DB values to solve formatting.
+
+### D07 | D05,C06 | خطاهای ZIP
+
+Check actual caps first. README baseline is 2 MiB per image and 8 MiB total. Test exact boundaries and one byte over separately. Missing images, insufficient space, cancellation and write failure must never report success. Avoid opening a destination when preflight already fails. If a partial document cannot be removed safely, identify it to the operator without logging its URI. Do not silently drop records or raise limits.
+
+## E • دوربین و ورودی خارجی
+
+### E01 | A04 | دوربین گوشی
+
+Trace LiveCameraPreview.kt and actual analyzer ownership. Test permission denial, model absent, start/stop and a second start, one case per slice. Ensure frames close exactly once on error and cancellation. Avoid blocking UI and unbounded queues. Preserve existing sampling until measurements justify change. Confirm the restart instruction after model selection or prove hot reload works.
+
+### E02 | E01,B03 | DEVICE | زوم و چرخش
+
+Keep the existing setZoomRatio control. Check min/max, unsupported zoom, rapid slider changes and rotation during capture. Confirm preview and saved crop align at 0/90/180/270 degrees where supported. No stale callbacks after leaving the screen. Record device and observations only. Never claim zoom support across all cameras.
+
+### E03 | E01 | تشخیص امکان دوربین خارجی
+
+Check existing external camera support beyond DEFAULT_BACK_CAMERA. Inspect actual CameraX version and camera enumeration on the target phone. Distinguish an Android-exposed camera from a USB device visible only through USB host. Return supported / unsupported / unknown with evidence. A USB attachment alone does not establish a usable camera. If hardware is unavailable, report the exact device test and continue D tickets.
+
+### E04 | E03 | مسیر اتصال
+
+For an exposed external camera use the existing camera stack and a supported selector. Offer an explicit choice, handle no-match honestly and keep internal camera usable. If only direct UVC is possible, prepare an owner decision covering hardware, permission flow, license, binary size, ABI and maintenance before adding anything. Never silently fall back while showing an external-camera label. Manifest or navigation requests go to integrator.
+
+### E05 | E04 | اتصال به پردازش مشترک
+
+Connect selected input to the same PlateProcessor after confirming local architecture. Verify pixel format, stride, orientation and timestamp units with a controlled fixture. Switching source must end the previous session without blending batches. No second OCR stack. Disable unsupported controls with a Persian explanation.
+
+### E06 | E05 | DEVICE | قطع و وصل
+
+On compatible hardware deny permission, reconnect, unplug during capture and resume internal input. Each cycle must release resources, preserve already committed rows and avoid duplicate analyzers. Verify a real permitted reading reaches review and ZIP. If unsupported, mark external support blocked, not completed.
+
+## Q • اندازه‌گیری و تصمیم انتشار
+
+### Q01 | A02 | تعریف سنجه‌ها
+
+Inspect benchmark/ and data-collection/ first. Reuse existing harness. Add only missing metric tests with synthetic IDs. Define a passage as one annotated continuous appearance. Match predictions one-to-one using time and location before comparing text. Additional records for that passage are duplicates. Report missed passages, duplicates, unmatched predictions and review count separately. Anonymous aggregate results only.
+
+### Q02 | Q01,B01,C07 | DEVICE | ارزیابی روز و شب
+
+Use owner-authorized held-out footage, disjoint from tuning. Count N eligible passages, M matched, X full normalized exact matches before manual correction, D extra duplicate records. Report M/N, X/N, X/M and D/N with counts, N/A on zero denominators. Break down by lighting, motion, occlusion and source. Report unsupported markers separately. Do not invent accuracy, targets or clearance.
+
+### Q03 | E02,Q01 | DEVICE | پایداری
+
+Compare same-device runs using equal durations and resolution. Record warm-up, sample count, p50/p95 processing time, dropped frames, peak memory, battery change, thermal status and crashes. Separate camera and video. Start with a proposed 10-minute run, report actual duration. Fix only one measured bottleneck per follow-up and rerun the same scenario.
+
+### Q04 | A04 | حفاظت از داده و نسخهٔ انتشار
+
+Inspect logs, release variant, demo gating, backup policy, model storage and export destinations. Verify no real evidence in logs, screenshots for CI, source control or network inference. Run relevant ReleaseScopeTest and DemoScopeTest. Inspect NOTICE and model license evidence. Keep rights unresolved until documented. Never unlock Release from a green unit test.
+
+### R01 | B02,B05,B06,C07,D04,D06,D07,E02,Q02,Q03,Q04 | DEVICE | پذیرش نسخهٔ گوشی
+
+Run a fresh authorized video and phone-camera capture through real review, correction, app restart and ZIP. Validate the workbook and photos offline. Run relevant integration checks, Debug build, test and lint per current CI in separate slices. Record build ID, commands, actual results and outstanding risks. Without E06 call it phone/video candidate only. Do not publish.
+
+### R02 | R01,E06 | OWNER | پذیرش نهایی
+
+Require evidence for all required tickets, supported external device list, approved accuracy and performance targets, model and distribution rights, documented operator review and explicit release approval. If any gate is missing report NO-GO and the exact missing evidence. This ticket produces a decision report only. Signing, enabling inference in Release and publishing require a separate owner instruction.
+
+## Phone checklist | آزمایش با گوشی
+
+1. نسخهٔ Debug را روی دستگاه آزمایشی بدون دادهٔ شخصی اجرا کن. پیش از هر نصب ناسازگار، داده‌های لازم را حفظ کن. بدون مدل، پیش‌نمایش و پیام وضعیت را بررسی کن. نباید رکورد ساختگی ظاهر شود.
+2. یک فایل نامعتبر و سپس مدل مجاز منطبق با نسخه را از انتخابگر محلی امتحان کن. اگر پیش‌نمایش روشن بوده، دوربین را متوقف و دوباره شروع کن. به‌هیچ‌وجه بررسی مدل را غیرفعال نکن.
+3. در حالت هواپیما یک ویدئوی کوتاه مجاز با تعداد عبور معلوم اجرا کن. تعداد عبور، رکورد، تکرار، خوانش درست و موارد جاافتاده را ثبت کن. تصویر و متن واقعی را برای ایجنت نفرست.
+4. روی دوربین گوشی زوم، چرخش، خروج و بازگشت را بیازما. آدرس و تخلف گروه را تعیین کن، یک مورد را تغییر بده، برنامه را دوباره باز کن و مقادیر را بررسی کن.
+5. ZIP انتخابی را در مقصد محلی ذخیره کن. فایل اکسل داخل آن را باز کن. متن، آدرس، تخلف و عکس‌های هر ردیف را با همان رکورد تطبیق بده. آزمایش دوربین خارجی را جداگانه ثبت کن.
+
+## Resume | ادامه پس از وقفه
+
+```text
+/goal Resume KILO_AUTOCOMMIT.md on the dedicated worktree. Reconcile Git HEAD, index, diff and ledger. Verify and locally commit each completed stage. Continue all eligible tickets. Free only. No push or merge.
+```
+
+If this file is read-only, pause before further changes and request access to the assigned worktree. Log format below.
+
+```text
+ID | branch + base | paths | assertion | command + count | PASS / FAIL / BLOCKED / NOT RUN | next ID
+```
+
+## حدود این برنامه و منابع
+
+مبنای برنامه، نمای بررسی‌شده از شاخهٔ main و یادداشت یکپارچه‌سازی ۲۸ دسامبر ۲۰۲۶ است. بخش قدیمی AGENT_HANDOFF.md وضعیت پیش از اتصال مدل را شرح می‌دهد. برای تشخیص وضعیت فعلی، کد و تست نسخهٔ محلی را بررسی کن و محدودیت‌های مالکیت فایل‌ها را رعایت کن. شماره‌ها ترتیب بررسی‌اند و نشان نمی‌دهند که همهٔ قابلیت‌ها خراب‌اند. A03 و C03 نمونهٔ کار کوچک‌اند. ارتقای مدل، تشخیص کل خودرو، رأی‌گیری زمانی حروف، دوربین شبکه‌ای و بازنویسی معماری در اجرای پیش‌فرض نیستند. ردیابی پلاک تضمین شناسایی یکتای خودرو نمی‌دهد.
+
+- [Repository and README](https://github.com/EbiThr30/iran-plate-reader)
+- [Integration status](https://github.com/EbiThr30/iran-plate-reader/blob/main/PROGRESS.md)
+- [Ownership and verification](https://github.com/EbiThr30/iran-plate-reader/blob/main/docs/AGENT_PROTOCOL.md)
+- [Tracking and persistence](https://github.com/EbiThr30/iran-plate-reader/blob/main/app/src/main/java/com/example/iranplatereader/app/media/PlateSession.kt)
+- [Camera controls](https://github.com/EbiThr30/iran-plate-reader/blob/main/app/src/main/java/com/example/iranplatereader/app/media/LiveCameraPreview.kt)
+- [Existing integration assertions](https://github.com/EbiThr30/iran-plate-reader/blob/main/app/src/test/java/com/example/iranplatereader/app/media/PlateSessionTest.kt)
+
+## Checkpoint log
+
+Append one compact line per slice below. Never include personal data or raw device output.
+
+A01 | kilo/continuous-dev @ 8076f9d | KILO_AUTOCOMMIT.md cursor+ledger+log | audit of camera/video/record/writeBatch call sites and one test per path; production source unchanged | documentation-only, no test command | PASS | A02
