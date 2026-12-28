@@ -1,5 +1,10 @@
 # توسعه Iranian Plate Reader
 
+## 2026-12-29 — Kilo B02 model install validation (kilo/continuous-dev @ 0cf5edf)
+
+- B02 verified: added `app/src/test/.../media/LocalModelTest.kt` (4 tests, 0 failures). Pinned digest `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd` at `LocalModel.kt:14`; wrong-digest and oversized (16_000_000-byte boundary at `LocalModel.kt:30`) candidates rejected by `require` before `Engine`/rename, prior model bytes preserved; `installed()` is DEBUG && file exists (`LocalModel.kt:16`); `ModelPicker.kt:29-30` rethrows `CancellationException` (device-level install flow in B01).
+- Ledger: B02 = VERIFIED. Progress 5/36 (13.9%). NEXT = B03.
+
 ## 2026-12-29 — Kilo A02 baseline + A04 installable build (kilo/continuous-dev @ fc27b12)
 
 - A02 verified: JDK 17 (Temurin) and Android SDK confirmed via `scripts/env.ps1`; `:app:testDebugUnitTest --tests "*PlateSessionTest"` → tests=1, failures=0 at db0891a; XML results verified. Saved result covers one persisted result, manual plate correction and image-bearing ZIP; no failing assertion, no A02.a needed.

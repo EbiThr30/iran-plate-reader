@@ -17,14 +17,14 @@
 ## Cursor
 
 ```text
-PROGRESS = 4/36 (11.1%)
+PROGRESS = 5/36 (13.9%)
 BASE = 8076f9d
 WORKTREE = iran-plate-reader-kilo
-NEXT = B02
+NEXT = B03
 ACTIVE = none
 BLOCKED = none
-VERIFIED = A01,A02,A03,A04
-LAST = kilo/continuous-dev @ fc27b12 | [A04] assembleDebug → app/build/outputs/apk/debug/app-debug.apk, variant debug, HEAD fc27b12; LocalModel.installed debug-only (LocalModel.kt:16); ModelPicker release gate non-DEBUG (ModelPicker.kt:12-15); pinned DIGEST kept (LocalModel.kt:14); no model bundled. [A02] verified earlier @ db0891a: JDK 17+SDK via scripts/env.ps1, PlateSessionTest baseline tests=1 failures=0 (XML verified), saved result/manual correction/ZIP assertions present | next B02
+VERIFIED = A01,A02,A03,A04,B02
+LAST = kilo/continuous-dev @ 0cf5edf | [B02] LocalModelTest.kt: pinned digest 64-hex (LocalModel.kt:14), wrong-digest and oversized (16_000_000 byte boundary at LocalModel.kt:30) rejection preserves prior model file; installed() debug-only file check; cancellation rethrown by ModelPicker.kt:29-30 (device-level in B01) | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*LocalModelTest" → tests=4 failures=0 | next B03
 ```
 
 ## Bootstrap
@@ -120,7 +120,7 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 | A03 | A02 | VERIFIED | kilo/continuous-dev @ db0891a; PlateSessionTest.kt: added splitsTrackAfterOnePointFiveSecondGap and matchesOnceAtExactlyOnePointFiveSeconds reusing existing fixtures; 1_500_000L µs expiry at PlateSession.kt:26 confirmed; units µs per VideoImportViewModel.kt:142; gradle tests=3 failures=0; no production change |
 | A04 | A02 | VERIFIED | kilo/continuous-dev @ fc27b12; app/build/outputs/apk/debug/app-debug.apk, variant debug; LocalModel.installed = DEBUG && model file exists (LocalModel.kt:16); ModelPicker release gate: non-DEBUG shows disabled message (ModelPicker.kt:12-15); pinned DIGEST 548116b7b15a… kept at LocalModel.kt:14; no model bundled in assets |
 | B01 | A04 | TODO | — |
-| B02 | A02 | TODO | — |
+| B02 | A02 | VERIFIED | kilo/continuous-dev @ 0cf5edf; app/src/test/.../media/LocalModelTest.kt: 4 tests — pinned digest hex64 (LocalModel.kt:14), wrong digest rejected (require before Engine/rename), oversized 16_000_001-byte candidate rejected at LocalModel.kt:30 boundary, prior model bytes preserved in both cases; installed() = DEBUG && file exists (LocalModel.kt:16); CancellationException rethrown by ModelPicker.kt:29-30 |
 | B03 | A02 | TODO | — |
 | B04 | B03 | TODO | — |
 | B05 | B04 | TODO | — |
@@ -349,3 +349,4 @@ A01 | kilo/continuous-dev @ 8076f9d | KILO_AUTOCOMMIT.md cursor+ledger+log | aud
 A02 | kilo/continuous-dev @ db0891a | — | PlateSessionTest baseline: JDK/SDK confirmed, tests=1 failures=0, XML verified; saved result, manual correction, ZIP assertions | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*PlateSessionTest" → tests=1 failures=0 | PASS | A03
 A03 | kilo/continuous-dev @ db0891a | app/src/test/.../media/PlateSessionTest.kt | 1.5 s expiry policy: two tracks/entries at t=1,500,001 µs, single match at t=1,500,000 µs | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*PlateSessionTest" → tests=3 failures=0 | PASS | A04
 A04 | kilo/continuous-dev @ fc27b12 | app/build/outputs/apk/debug/app-debug.apk | assembleDebug success, variant debug, HEAD fc27b12; LocalModel.installed debug-only, ModelPicker release gate, pinned digest kept, no bundling | .\gradlew.bat --offline :app:assembleDebug → BUILD SUCCESSFUL | PASS | B02
+B02 | kilo/continuous-dev @ 0cf5edf | app/src/test/.../media/LocalModelTest.kt | wrong digest and oversized candidate rejected, prior model preserved, digest boundary checked | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*LocalModelTest" → tests=4 failures=0 | PASS | B03
