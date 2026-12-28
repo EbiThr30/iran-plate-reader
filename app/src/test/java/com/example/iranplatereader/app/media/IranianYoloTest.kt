@@ -71,4 +71,41 @@ class IranianYoloTest {
         val (x, y) = modelToImage(10f, 320f, lb)
         assertTrue(x < 0f || x > 480f || y < 0f || y > 640f)
     }
+
+    private fun tensorOf(vararg hits: Hit): Array<FloatArray> {
+        val tensor = Array(45) { FloatArray(8400) }
+        hits.forEachIndexed { i, b ->
+            tensor[0][i] = b.x
+            tensor[1][i] = b.y
+            tensor[2][i] = b.w
+            tensor[3][i] = b.h
+            tensor[4 + b.label][i] = b.score
+        }
+        return tensor
+    }
+
+    @Test fun twoAdjacentPlatesAreKeptIndependently() {
+        val plate1 = Hit(0, .95f, 100f, 200f, 120f, 60f)   // covers x 40..160
+        val plate2 = Hit(0, .90f, 300f, 200f, 120f, 60f)   // covers x 240..360, no overlap with plate1
+        val g1 = listOf(2, 3, 12, 4, 5, 6, 7, 8).mapIndexed { i, l -> Hit(l, .91f, 50f + 15f * i, 200f, 18f, 28f) }
+        val g2 = listOf(9, 10, 33, 2, 3, 4, 5, 6).mapIndexed { i, l -> Hit(l, .91f, 250f + 15f * i, 200f, 18f, 28f) }
+        val result = IranianYolo.decode(tensorOf(plate1, plate2, *g1.toTypedArray(), *g2.toTypedArray()))
+        assertEquals(2, result.size)
+        assertTrue(result.any { it.text == "12ب34567" && it.valid })
+        assertTrue(result.any { it.text == "89ی12345" && it.valid })
+    }
+
+    @Test fun overlappingDuplicatePlateIsSuppressed() {
+        val plate = Hit(0, .95f, 160f, 200f, 240f, 60f)   // covers x 40..280
+        val dup = plate.copy(score = .88f)                 // same box, lower score
+        val glyphs = listOf(2, 3, 12, 4, 5, 6, 7, 8).mapIndexed { i, l -> Hit(l, .91f, 60f + 15f * i, 200f, 18f, 28f) }
+        val result = IranianYolo.decode(tensorOf(plate, dup, *glyphs.toTypedArray()))
+        assertEquals(1, result.size)
+        assertEquals("12ب34567", result.single().text)
+    }
+
+    @Test fun plateWithNoGlyphsProducesNoInventedText() {
+        val plate = Hit(0, .95f, 160f, 200f, 240f, 60f)
+        assertTrue(IranianYolo.decode(tensorOf(plate)).isEmpty())
+    }
 }
