@@ -129,4 +129,60 @@ class PlateSessionTest {
             }
         } finally { db.close() }
     }
+
+    private fun <T> withSession(block: suspend (PlateSession, PlateReaderDatabase, EvidenceStore, Bitmap) -> T): T =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = EvidenceStore(context)
+            val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+            try {
+                withContext(Dispatchers.IO) {
+                    val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                    val session = PlateSession(SourceKind.LIVE_CAMERA)
+                    block(session, db, store, bitmap)
+                }
+            } finally { db.close() }
+        }
+
+    @Test fun sameTextAtDistantBoxesCreatesSeparateTracks() = withSession { session, db, store, bitmap ->
+        val close = Hit(0, .9f, 160f, 100f, 160f, 36f)   // y 82..118
+        val far = close.copy(y = 170f)                   // y 152..188, no overlap
+        session.record(db, store, bitmap, 0, Reading(close, "12ب34567", .83f))
+        session.record(db, store, bitmap, 100_000L, Reading(far, "12ب34567", .83f))
+        assertEquals(2, session.count)
+        val projectId = db.batchDao().getAll().single().projectId
+        assertEquals(2, db.vehicleTrackDao().getByProject(projectId).size)
+        assertEquals(2, db.vehicleTrackDao().getByProject(projectId).sumOf { it.observationCount })
+    }
+
+    @Test fun twoCandidatesNearCrossingAreNotSilentlyMerged() = withSession { session, db, store, bitmap ->
+        val left = Hit(0, .9f, 80f, 100f, 60f, 36f)     // x 50..110
+        val right = Hit(0, .9f, 240f, 100f, 60f, 36f)    // x 210..270
+        val middle = Hit(0, .9f, 160f, 100f, 120f, 36f)  // x 100..220, overlaps both
+        session.record(db, store, bitmap, 0, Reading(left, "12ب34567", .83f))
+        session.record(db, store, bitmap, 100_000L, Reading(right, "12ب34567", .83f))
+        assertEquals(2, session.count)
+        session.record(db, store, bitmap, 200_000L, Reading(middle, "12ب34567", .83f))
+        assertEquals(3, session.count)
+        val projectId = db.batchDao().getAll().single().projectId
+        assertEquals(3, db.vehicleTrackDao().getByProject(projectId).size)
+    }
+
+    @Test fun equalTimestampsCreateSeparateTrack() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .83f))
+        session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .83f))
+        assertEquals(2, session.count)
+        val projectId = db.batchDao().getAll().single().projectId
+        assertEquals(2, db.vehicleTrackDao().getByProject(projectId).size)
+    }
+
+    @Test fun backwardTimestampDoesNotMergeOldTrack() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 500_000L, Reading(box, "12ب34567", .83f))
+        session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .83f))
+        assertEquals(2, session.count)
+        val projectId = db.batchDao().getAll().single().projectId
+        assertEquals(2, db.vehicleTrackDao().getByProject(projectId).size)
+    }
 }

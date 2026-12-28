@@ -19,14 +19,14 @@ Read KILO_AUTOCOMMIT_V2.md through END RULES and execute it in Kilo Code with Au
 ## Cursor
 
 ```text
-PROGRESS = 9/36 (25.0%)
+PROGRESS = 10/36 (27.8%)
 BASE = 30a839e
 WORKTREE = iran-plate-reader-kilo
-NEXT = C01
+NEXT = C02
 ACTIVE = none
 BLOCKED = B01, E01, E02 (DEVICE: دستگاه/فیدل موجود نیست)
-VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06
-LAST = [B06] parent 8d3a7b9
+VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06, C01
+LAST = [C01] parent b20f95f
 ```
 
 ## Bootstrap
@@ -146,7 +146,7 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 | B04 | B03 | VERIFIED | Inspected thresholds: score .45f (IranianYolo.kt:33), overlap .45f (Hit.overlaps :15), model 640×640; no change needed. Added tensorOf helper + 3 tests in IranianYoloTest.kt: two adjacent non-overlapping plates → 2 independent readings each glyph only in its box ("12ب34567", "89ی12345"); overlapping duplicate plate → suppressed to 1 reading; plate with no glyphs → no invented text (empty). :app:testDebugUnitTest --tests "*IranianYoloTest" → tests=9, failures=0, errors=0 (XML verified). @ 1d02659 |
 | B05 | B04 | VERIFIED | Actual parser ConfigurablePlateParser (core/ocr) covered by existing PlateParserTest: passenger ordering DD-L-DDD-DD, regional/Arabic-Indic digits normalized (۱۲-ك-٣۴۵-۶٧ → 12ک34567 VALID), incomplete readings INVALID (12ب3456, 12ب345678) with needsReview=true and raw text preserved, ambiguous marker via alternative conflict → AMBIGUOUS/type null, valid alternative never replaces invalid primary, unsupported markers kept unsupported. No source change. :core:ocr:test --tests "*PlateParserTest" → tests=15, failures=0, errors=0 (XML verified). @ f2b67dd |
 | B06 | A02 | VERIFIED | Traced timing chain: VideoFrameDecoder decode uses presentation timestamps (extractor.sampleTime / info.presentationTimeUs, :68-70) not wall-clock; DecodeProgressGuard stall timeout tested (:1-11); FrameResumeTracker checkpoint resume + mismatch/truncation/out-of-order tested (:1-34) → checkpoint support confirmed. PlateProcessor.due = 200_000L µs (200 ms, PlateProcessor.kt:105) config traced, not tuned; process() calls ensureActive() (:109) for cancellation; each PlateSession is per-input so new sessions never inherit old tracks; PlateSession.record removes expired/backward tracks (ticks - last > 1_500_000L || ticks < last, PlateSession.kt:26) tested in A03. No late writes after finalization (store/delete wrapped, frame/crop paired). No source change. DecodeProgressGuardTest tests=1, FrameResumeTrackerTest tests=3, failures=0 (XML verified); PlateSessionTest 1.5s expiry from A03. @ 8d3a7b9 |
-| C01 | A03 | TODO | — |
+| C01 | A03 | VERIFIED | Added 4 tests to PlateSessionTest.kt: same text at distant boxes → 2 separate tracks (no merge by text alone); two candidates near a crossing → 3 tracks (no silent selection, singleOrNull returns null); equal timestamps → 2 separate tracks; backward timestamp → old track removed, new track (no merge). Assert counts, track IDs and per-track observationCount. Unresolved split risk documented (crossing → new track rather than pick-one) without changing timeouts. withSession helper added. :app:testDebugUnitTest --tests "*PlateSessionTest" → tests=7, failures=0, errors=0 (XML verified; prior 3 + 4 new). @ b20f95f |
 | C02 | C01 | TODO | — |
 | C03 | C01 | TODO | — |
 | C04 | C03,C02 | TODO | — |
@@ -370,3 +370,4 @@ B04 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 1d02659 (والد 30a83
 
 B05 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ f2b67dd (والد 1d02659) | core/ocr/.../PlateParserTest.kt، KILO_AUTOCOMMIT_V2.md | قبل: کursor 7/36 NEXT=B05 → بعد: کursor 8/36 VERIFIED+=B05 NEXT=B06 | پارس ConfigurablePlateParser با تست‌های موجود PlateParserTest: ترتیب مسافرتی، accumulating digits منطقه‌ای، خوانش‌های ناقص INVALID + needsReview، علامت ابهام AMBIGUOUS، raw حفظ شده | :core:ocr:test --tests '*PlateParserTest' → tests=15 failures=0 errors=0 (XML verified) | PASS | parsing only on sintetیک متن، فریم واقعی هنوز عدم دسترسی | B06 | f2b67dd
 B06 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 8d3a7b9 (والد f2b67dd) | PlateSession.kt، PlateProcessor.kt، VideoFrameDecoder.kt، DecodeProgressGuard.kt، KILO_AUTOCOMMIT_V2.md | قبل: کursor 8/36 NEXT=B06 → بعد: کursor 9/36 VERIFIED+=B06 NEXT=C01 | presentation timestamps به جای wall-clock، DecodeProgressGuard تست شده، چک‌پoint resume/عدم تطابق/بسته شدن تایید شده، due=۲۰۰ms tracing شده و تغییر نیافته | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*DecodeProgressGuardTest" --tests "*FrameResumeTrackerTest" → DecodeProgressGuard tests=1 failures=0, FrameResumeTracker tests=3 failures=0 (XML verified) | PASS | PlateProcessor.due=۲۰۰ms tracing فقط (ساختن در تست نیاز به Context/مدل دارد)، فریم ویدیوی واقعی عدم دسترسی | C01 | 8d3a7b9
+C01 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ b20f95f (والد 8d3a7b9) | PlateSessionTest.kt، KILO_AUTOCOMMIT_V2.md | قبل: کursor 9/36 NEXT=C01 → بعد: کursor 10/36 VERIFIED+=C01 NEXT=C02 | ۴ تست جدید در PlateSessionTest: متن یکسان در جعبه‌های متفاوت=>مسیر جداگانه (اتصال بر اساس متن نه)، دو کاندیدا در تقاطع=>مسیر جدید بدون انتخاب تکی، زمان برابر=>مسیر جداگانه، زمان عقب=>حذف قدیمی ومسیر جدید؛ شمارنده‌ها، شناسه‌ها و observationCount هر مسیر؛ خطر جدایی در تقاطع غیرحل‌شده (مسیر جدید، انتخاب تکی نه)، تایم‌اوت ۱.۵ ثانیه تغییر نیافته | :app:testDebugUnitTest --tests "*PlateSessionTest" → tests=7 failures=0 errors=0 (XML verified) | PASS | خطر جدایی در تقاطع حل‌نشده، تایم‌اوت ۱.۵ثانیه تغییر نیافته | C02 | b20f95f
