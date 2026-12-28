@@ -8,7 +8,7 @@
 - Python benchmark and dataset suites pass: 9 and 19 tests respectively.
 - `:app:testDebugUnitTest` passes fully; the `EvidenceStoreTest.oversizedAndCancelledWritesLeaveNoEvidenceFiles` failure was fixed in commit `e25e343` by preserving the bounded-stream `IOException` in `BoundedOutputStream` and ensuring coroutine cancellation takes precedence over late encoder errors.
 - GitHub Actions `build-test-lint` was failing at Android SDK setup; the `sdkmanager` package arguments in `.github/workflows/android.yml` were corrected in commit `3000958` (`platforms;android-37` and `build-tools;36.0.0` — the previous slash form is not valid sdkmanager syntax). Verification pending on the next CI run.
-- The requested `docs/claude/01.md` through `10.md` instruction files are absent from this checkout.
+- `docs/claude/01.md` through `10.md` phase guides now exist (created 2026-12-28, commit `35e2293`) and encode the requested page-by-page order; phases 04+ remain blocked on the P4 model gate.
 - No pretrained model weights are present; P4 remains NO-GO and recognition accuracy is not measured.
 
 ## Assessment update — 2026-12-20

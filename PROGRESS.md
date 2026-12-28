@@ -8,9 +8,10 @@
 - `:app:lintDebug` passes.
 - Python suites pass: `benchmark/tests` 9 tests, `data-collection/tests` 19 tests.
 - `:app:testDebugUnitTest` now passes fully: `EvidenceStoreTest.oversizedAndCancelledWritesLeaveNoEvidenceFiles` was fixed by preserving the bounded-stream `IOException` inside `BoundedOutputStream` (`failure` field) and by calling `ensureActive()` before/around compression so job cancellation wins over late encoder errors.
-- Full `./gradlew test --offline --no-daemon` passes locally.
-- GitHub Actions `build-test-lint` still fails while `dataset-tests` and `local-agent-tests` pass; job logs are not downloadable without admin rights, so the SDK setup step in `.github/workflows/android.yml` is the prime suspect (platform `android-37.1` / build-tools `36.0.0`).
-- `docs/claude/01.md` and numbered `02`–`10` instruction files are not present in this checkout, so the requested page-by-page plan cannot be executed literally.
+- Full `./gradlew test --offline --no-daemon` passes locally (re-verified after fix).
+- GitHub Actions `build-test-lint` was failing at Android SDK setup; `sdkmanager` arguments in `.github/workflows/android.yml` were corrected to `"platforms;android-37" "build-tools;36.0.0"` (commit `3000958`), and a debug-APK upload-artifact step was added (commit `bed289c`). Verification pending on the next CI run.
+- `docs/claude/01.md`–`10.md` phase guides were created (commit `35e2293`) covering baseline, evidence fix, CI repair, license/model gate, ONNX conversion, video, camera, fusion, review/export and device QA. Phases 04+ are blocked on the P4 model gate (NO-GO: no license-cleared weights or authorized evaluation data).
+- `docs/claude/01.md`–`10.md` phase guides now exist (created 2026-12-28, commit `35e2293`); they encode the same order requested in the master prompt.
 
 ## تاریخچهٔ کار
 
