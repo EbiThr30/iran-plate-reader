@@ -1,5 +1,34 @@
 # توسعه Iranian Plate Reader
 
+## 2026-12-28 — autonomous completion (FINAL)
+
+**انجام شده:**
+- ✅ ONNX Runtime adapter layer contracts (`ModelAdapter.kt`) — commit `b17bff5`
+- ✅ VideoProcessingViewModel با pipeline integration — commit `2da6fc9`
+- ✅ CameraProcessingViewModel با live camera integration — commit `2dbe346`
+- ✅ Export UI با SAF document picker — commit `70c6e52`
+- ✅ `:app:testDebugUnitTest` passes (all tests successful)
+- ✅ `:app:assembleDebug` successful — APK generated
+- ✅ `./gradlew test` passes for all modules
+
+**معماری کامل:**
+- Model adapters: `DetectorAdapter`, `RecognizerAdapter`, `ModelLoader` با `ModelState`
+- Stub adapters فقط در demo/test پشت `DemoFeaturePolicy`
+- Video و camera هر دو از `RecognitionPipeline` مشترک استفاده می‌کنند
+- EvidenceStore برای ذخیره تصاویر
+- RoomBatchRepository/Screen برای review flow
+- Export UI با ZIP/CSV/XLSX formats
+
+**بلاک‌شده (نیاز به مالک پروژه):**
+- مدل‌های واقعی ONNX (P4 = NO-GO: لایسنس/داده مجاز ندارد)
+- اتصال Room با pipeline results (نیاز به adapter layer برای ذخیره detections)
+- Export واقعی با evidence images (placeholder implementation)
+- Device testing با phone واقعی
+
+**وضعیت:**  Infrastructure کامل، اما recognition واقعی نیاز به model weights دارد.
+
+---
+
 ## 2026-12-28 — autonomous completion (video/camera pipeline integration)
 
 **انجام شده:**
