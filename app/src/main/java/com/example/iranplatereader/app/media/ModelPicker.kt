@@ -1,0 +1,43 @@
+package com.example.iranplatereader.app.media
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.*
+
+@Composable
+internal fun ModelPicker(busy: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var installed by remember { mutableStateOf(LocalModel.installed(context)) }
+    var installing by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            installing = true
+            error = false
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { LocalModel.install(context.applicationContext, uri) }
+                    installed = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    error = true
+                } catch (_: UnsatisfiedLinkError) {
+                    error = true
+                } finally { installing = false }
+            }
+        }
+    }
+    Text(when {
+        installing -> "بررسی مدل…"
+        installed -> "مدل آزمایشی فعال است. با شروع پردازش، تصویر فریم و پلاک روی دستگاه ذخیره می‌شود."
+        else -> "بدون مدل فقط پیش‌نمایش فعال است. برای تشخیص، فایل iran_lpr_yolov8_640.onnx را انتخاب کنید."
+    })
+    if (!installed) OutlinedButton(enabled = !busy && !installing,
+        onClick = { picker.launch(arrayOf("*/*")) }) { Text("انتخاب مدل آفلاین") }
+    if (error) Text("مدل تأیید نشد. نسخهٔ فایل و سازگاری دستگاه را بررسی کنید.")
+}

@@ -6,14 +6,14 @@ import android.graphics.Matrix
 import android.media.Image
 import java.io.IOException
 
-internal fun videoFramePreview(image: Image, rotationDegrees: Int): Bitmap {
+internal fun videoFramePreview(image: Image, rotationDegrees: Int, maxSide: Int = 320): Bitmap {
     if (image.format != ImageFormat.YUV_420_888 || image.planes.size != 3) {
         throw IOException("Unsupported preview image format")
     }
     val crop = image.cropRect
     val planes = image.planes.map { PreviewPlane(it.buffer, it.rowStride, it.pixelStride) }
     val pixels = try {
-        previewPixels(crop.left, crop.top, crop.width(), crop.height(), planes[0], planes[1], planes[2])
+        previewPixels(crop.left, crop.top, crop.width(), crop.height(), planes[0], planes[1], planes[2], maxSide)
     } catch (error: IllegalArgumentException) {
         throw IOException("Invalid preview image layout", error)
     }

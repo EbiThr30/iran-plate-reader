@@ -89,6 +89,7 @@ private enum class Screen(val title: String) {
     IMPORT("ورودی"),
     PROCESSING("پردازش"),
     RESULTS("نتایج"),
+    SAVED("گروه‌های ثبت‌شده"),
     VEHICLE("جزئیات خودرو"),
     REPORTS("گزارش و خروجی"),
     HISTORY("تاریخچه"),
@@ -176,7 +177,7 @@ internal fun DemoNavigation(
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text(if (demoMode) "پلاک‌خوان — نسخه نمایشی" else "پلاک‌خوان", style = MaterialTheme.typography.titleLarge)
         if (demoMode) DemoBanner()
-        Text(if (demoMode) "نتایج پلاک نمایشی‌اند؛ تشخیص پلاک و خروجی واقعی هنوز فعال نیست." else "تشخیص پلاک و خروجی واقعی هنوز فعال نیست.")
+        Text("تشخیص آزمایشی به مدل محلی نیاز دارد. همهٔ رکوردها نیازمند بازبینی‌اند.")
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -200,6 +201,7 @@ internal fun DemoNavigation(
             composable(Screen.DASHBOARD.name) { Dashboard(navigate, demoMode) }
             composable(Screen.IMPORT.name) { ImportScreen(videoImport, navigate, demoMode, featurePolicy) }
             if (demoMode) {
+                composable(Screen.SAVED.name) { RoomBatchScreen() }
                 composable(Screen.PROCESSING.name) { ProcessingScreen(navigate) }
                 composable(Screen.RESULTS.name) { ResultsScreen(navigate, featurePolicy) }
                 composable(Screen.VEHICLE.name) { VehicleScreen() }
@@ -259,6 +261,9 @@ private fun ImportScreen(
     }
     DemoCard("فایل ویدئو", "فایل را انتخاب کنید؛ می‌توانید رمزگشایی فریم‌ها را بدون تشخیص پلاک بررسی کنید.")
     val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
+    com.example.iranplatereader.app.media.ModelPicker(busy)
+    Text("پلاک‌های ثبت‌شده در ویدئو: ${state.recognized}")
+    OutlinedButton(onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) }) { Text("بازبینی و خروجی گروه‌ها") }
     Button(onClick = { launcher.launch(arrayOf("video/*")) }, enabled = !busy) { Text("انتخاب فایل ویدئو") }
     if (state.reading) Text("در حال خواندن مشخصات ویدئو…")
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -284,7 +289,7 @@ private fun ImportScreen(
         state.previewError?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
         when (state.decodeStatus) {
             DecodeStatus.RUNNING -> {
-                Text("در حال رمزگشایی فریم‌ها؛ تشخیص پلاک انجام نمی‌شود.")
+                Text("در حال رمزگشایی فریم‌ها .")
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = videoImport::pause) { Text("توقف موقت") }
@@ -300,7 +305,7 @@ private fun ImportScreen(
                 }
             }
             else -> {
-                if (state.decodeStatus == DecodeStatus.COMPLETE) Text("رمزگشایی فریم‌ها تمام شد؛ پلاکی تشخیص داده نشده است.")
+                if (state.decodeStatus == DecodeStatus.COMPLETE) Text("رمزگشایی فریم‌ها تمام شد.")
                 Button(onClick = videoImport::startOrResume) { Text("شروع رمزگشایی فریم‌ها") }
             }
         }
@@ -430,7 +435,7 @@ private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (Them
     }
     OutlinedButton(onClick = { chooseTime(true) }, enabled = !saving, modifier = Modifier.testTag("dark-start")) { Text("شروع حالت تیره: ${formatTime(settings.darkStart)}") }
     OutlinedButton(onClick = { chooseTime(false) }, enabled = !saving, modifier = Modifier.testTag("light-start")) { Text("شروع حالت روشن: ${formatTime(settings.lightStart)}") }
-    DemoCard("اطلاعات مدل", "هنوز مدلی نصب یا ارزیابی نشده است.")
+    DemoCard("اطلاعات مدل", "وضعیت مدل را در بخش ورودی ببینید.")
 }
 
 @Composable

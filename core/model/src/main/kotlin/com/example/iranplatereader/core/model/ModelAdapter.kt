@@ -55,7 +55,7 @@ interface RecognizerAdapter {
  */
 object StubModelFactory {
     fun createStubDetector(): DetectorAdapter = object : DetectorAdapter {
-        override val modelState: ModelState = ModelState.Available
+        override val modelState: ModelState = ModelState.Unavailable("Test stub")
         override val inputSpec: ModelInputSpec = ModelInputSpec(640, 480, "RGB")
         override val outputSpec: ModelOutputSpec = ModelOutputSpec("xyxy", 4)
 
@@ -66,7 +66,7 @@ object StubModelFactory {
     }
 
     fun createStubRecognizer(): RecognizerAdapter = object : RecognizerAdapter {
-        override val modelState: ModelState = ModelState.Available
+        override val modelState: ModelState = ModelState.Unavailable("Test stub")
         override val inputSpec: ModelInputSpec = ModelInputSpec(128, 64, "GRAY")
         override val outputSpec: ModelOutputSpec = ModelOutputSpec("text", 1)
 

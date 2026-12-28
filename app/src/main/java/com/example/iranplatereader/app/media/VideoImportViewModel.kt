@@ -24,6 +24,7 @@ data class VideoImportState(
     val metadata: VideoMetadata? = null,
     val reading: Boolean = false,
     val decodeStatus: DecodeStatus = DecodeStatus.IDLE,
+    val recognized: Int = 0,
     val decodedFrames: Long = 0,
     val checkpoint: DecodeCheckpoint? = null,
     val preview: Bitmap? = null,
@@ -35,6 +36,7 @@ data class VideoImportState(
 
 class VideoImportViewModel(application: Application) : AndroidViewModel(application) {
     private val reader = VideoMetadataReader(application)
+    private var plateSession: PlateSession? = null
     private val decoder = VideoFrameDecoder(application)
     private val resumeStore = DecodeResumeStore(application)
     private val mutableState = MutableStateFlow(VideoImportState())
@@ -114,7 +116,11 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         }
         val checkpoint = if (current.decodeStatus == DecodeStatus.PAUSED) current.checkpoint else null
         discardOnStop = false
+        if (checkpoint == null || plateSession == null) {
+            plateSession = PlateSession(com.example.iranplatereader.core.model.SourceKind.VIDEO_FILE, uri.toString())
+        }
         mutableState.value = current.copy(
+            recognized = plateSession?.count ?: 0,
             decodeStatus = DecodeStatus.RUNNING,
             decodedFrames = if (checkpoint == null) 0 else current.decodedFrames,
             checkpoint = checkpoint,
@@ -129,7 +135,15 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 var previewAvailable = true
                 val summary = withContext(Dispatchers.IO) {
                     requireSameSource(fingerprint, fingerprint(uri))
+                    val app = getApplication<Application>()
+                    val processor = if (LocalModel.installed(app)) PlateProcessor(app, checkNotNull(plateSession)) else null
+                    processor.use {
                     decoder.decode(uri, checkpoint) { image, frame ->
+                        val time = frame.presentationTimeUs
+                        val count = if (processor != null && processor.due(time)) {
+                            val bitmap = videoFramePreview(image, current.metadata.rotationDegrees, 640)
+                            try { processor.process(bitmap, time) } finally { bitmap.recycle() }
+                        } else null
                         val now = SystemClock.elapsedRealtime()
                         var preview: Bitmap? = null
                         var previewError: String? = null
@@ -144,6 +158,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                         }
                         withContext(Dispatchers.Main.immediate) {
                             mutableState.value = mutableState.value.copy(
+                                recognized = count ?: mutableState.value.recognized,
                                 decodedFrames = frame.frameIndex + 1,
                                 checkpoint = frame,
                                 preview = preview ?: mutableState.value.preview,
@@ -159,6 +174,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                                 )
                             }
                         }
+                    }
                     }
                 }
                 withContext(Dispatchers.IO) { resumeStore.clear() }
@@ -213,6 +229,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 reportDecodeError("رمزگشا نتوانست ویدئو را پردازش کند.")
             } catch (_: RuntimeException) {
                 reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
+            } catch (_: Exception) {
+                reportDecodeError("خطای پردازش مدل یا ذخیره شواهد")
             }
         }
     }

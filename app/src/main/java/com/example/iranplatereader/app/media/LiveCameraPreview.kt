@@ -78,7 +78,9 @@ fun LiveCameraPreview() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Text("دوربین موبایل: فقط پیش‌نمایش زنده؛ تشخیص یا ذخیره انجام نمی‌شود.")
+    var records by remember { mutableStateOf<Int?>(null) }
+    Text("دوربین موبایل — مدل را پیش از شروع دوربین انتخاب کنید.")
+    records?.let { Text("پلاک‌های ثبت‌شده در این نوبت: $it") }
     Text("با خروج از این صفحه دوربین متوقف می‌شود. زمان فریم، ساعت واقعی نیست.")
     if (!active) {
         Button(onClick = {
@@ -99,6 +101,7 @@ fun LiveCameraPreview() {
         AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(240.dp))
         CameraBinding(
             view = view,
+            onCount = { records = it },
             onTimestamp = { timestampNs = it },
             onError = { error = it },
             onCamera = {
@@ -160,6 +163,7 @@ fun LiveCameraPreview() {
 @Composable
 private fun CameraBinding(
     view: PreviewView,
+    onCount: (Int) -> Unit,
     onTimestamp: (Long) -> Unit,
     onError: (String?) -> Unit,
     onCamera: (Camera?) -> Unit,
@@ -196,14 +200,40 @@ private fun CameraBinding(
         updateRotation()
         displayManager.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
         var lastUpdate: Long? = null
+        var processor: PlateProcessor? = null
+        var attempted = false
+        onCount(null)
         analysis.setAnalyzer(executor) { frame ->
             try {
                 val now = SystemClock.elapsedRealtime()
                 if (!disposed.get() && (lastUpdate?.let { now - it >= 500 } != false)) {
                     lastUpdate = now
                     val timestamp = frame.imageInfo.timestamp
+                    if (!attempted) {
+                        attempted = true
+                        if (LocalModel.installed(context)) processor = PlateProcessor(context,
+                            PlateSession(com.example.iranplatereader.core.model.SourceKind.LIVE_CAMERA))
+                    }
+                    processor?.let { pipeline ->
+                        val bitmap = frame.toBitmap()
+                        val rotation = frame.imageInfo.rotationDegrees
+                        val oriented = if (rotation == 0) bitmap else android.graphics.Bitmap.createBitmap(
+                            bitmap, 0, 0, bitmap.width, bitmap.height,
+                            android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }, true)
+                        try {
+                            val count = kotlinx.coroutines.runBlocking { pipeline.process(oriented, timestamp / 1000) }
+                            mainExecutor.execute { if (!disposed.get()) onCount(count) }
+                        } finally {
+                            if (oriented !== bitmap) oriented.recycle()
+                            bitmap.recycle()
+                        }
+                    }
                     mainExecutor.execute { if (!disposed.get()) onTimestamp(timestamp) }
                 }
+            } catch (_: Exception) {
+                processor?.close()
+                processor = null
+                mainExecutor.execute { if (!disposed.get()) onError("تشخیص متوقف شد. مدل و فضای ذخیره‌سازی را بررسی کنید.") }
             } finally {
                 frame.close()
             }
@@ -255,6 +285,7 @@ private fun CameraBinding(
             onZoom(null)
             analysis.clearAnalyzer()
             provider?.unbind(preview, analysis)
+            executor.execute { processor?.close() }
             executor.shutdown()
         }
     }
