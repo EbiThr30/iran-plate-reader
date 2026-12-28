@@ -19,14 +19,14 @@ Read KILO_AUTOCOMMIT_V2.md through END RULES and execute it in Kilo Code with Au
 ## Cursor
 
 ```text
-PROGRESS = 8/36 (22.2%)
+PROGRESS = 9/36 (25.0%)
 BASE = 30a839e
 WORKTREE = iran-plate-reader-kilo
-NEXT = B06
+NEXT = C01
 ACTIVE = none
 BLOCKED = B01, E01, E02 (DEVICE: دستگاه/فیدل موجود نیست)
-VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05
-LAST = [B05] parent f2b67dd
+VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06
+LAST = [B06] parent 8d3a7b9
 ```
 
 ## Bootstrap
@@ -145,7 +145,7 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 | B03 | A02 | VERIFIED | Extracted pure letterbox helpers letterboxFor/modelToImage into LocalModel.kt; predict refactored to them with identical math. IranianYoloTest.kt +3 tests: round-trip ≤1 px portrait/landscape/wide, positive in-bounds crop, padding-only box → out of bounds. :app:testDebugUnitTest --tests "*IranianYoloTest" → tests=6, failures=0 (XML verified). @ 30a839e |
 | B04 | B03 | VERIFIED | Inspected thresholds: score .45f (IranianYolo.kt:33), overlap .45f (Hit.overlaps :15), model 640×640; no change needed. Added tensorOf helper + 3 tests in IranianYoloTest.kt: two adjacent non-overlapping plates → 2 independent readings each glyph only in its box ("12ب34567", "89ی12345"); overlapping duplicate plate → suppressed to 1 reading; plate with no glyphs → no invented text (empty). :app:testDebugUnitTest --tests "*IranianYoloTest" → tests=9, failures=0, errors=0 (XML verified). @ 1d02659 |
 | B05 | B04 | VERIFIED | Actual parser ConfigurablePlateParser (core/ocr) covered by existing PlateParserTest: passenger ordering DD-L-DDD-DD, regional/Arabic-Indic digits normalized (۱۲-ك-٣۴۵-۶٧ → 12ک34567 VALID), incomplete readings INVALID (12ب3456, 12ب345678) with needsReview=true and raw text preserved, ambiguous marker via alternative conflict → AMBIGUOUS/type null, valid alternative never replaces invalid primary, unsupported markers kept unsupported. No source change. :core:ocr:test --tests "*PlateParserTest" → tests=15, failures=0, errors=0 (XML verified). @ f2b67dd |
-| B06 | A02 | TODO | — |
+| B06 | A02 | VERIFIED | Traced timing chain: VideoFrameDecoder decode uses presentation timestamps (extractor.sampleTime / info.presentationTimeUs, :68-70) not wall-clock; DecodeProgressGuard stall timeout tested (:1-11); FrameResumeTracker checkpoint resume + mismatch/truncation/out-of-order tested (:1-34) → checkpoint support confirmed. PlateProcessor.due = 200_000L µs (200 ms, PlateProcessor.kt:105) config traced, not tuned; process() calls ensureActive() (:109) for cancellation; each PlateSession is per-input so new sessions never inherit old tracks; PlateSession.record removes expired/backward tracks (ticks - last > 1_500_000L || ticks < last, PlateSession.kt:26) tested in A03. No late writes after finalization (store/delete wrapped, frame/crop paired). No source change. DecodeProgressGuardTest tests=1, FrameResumeTrackerTest tests=3, failures=0 (XML verified); PlateSessionTest 1.5s expiry from A03. @ 8d3a7b9 |
 | C01 | A03 | TODO | — |
 | C02 | C01 | TODO | — |
 | C03 | C01 | TODO | — |
@@ -369,3 +369,4 @@ RESUME | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 30a839e | KILO_AUTOC
 B04 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 1d02659 (والد 30a839e) | IranianYoloTest.kt، KILO_AUTOCOMMIT_V2.md | قبل: ۶ تست فقط تبدیل مختصات → بعد: ۹ تست (افزوده: دو پلاک مجاور مجزا، کتمان پلاک تکراری، پلاك بدون حروف بدون متن اختراعی) | تست رفتار تکرار/برقراری و اختصاص هر حروف فقط به صندوق خود؛ آستانه‌ها بررسی شده و تغییر نیافتند | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*IranianYoloTest" → tests=9, failures=0, errors=0 (XML verified) | PASS | تانسور مصنوعی؛ فریم ویدیوی واقعی هنوز عدم دسترسی (B01/E01 مسدود) | B05 | 1d02659
 
 B05 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ f2b67dd (والد 1d02659) | core/ocr/.../PlateParserTest.kt، KILO_AUTOCOMMIT_V2.md | قبل: کursor 7/36 NEXT=B05 → بعد: کursor 8/36 VERIFIED+=B05 NEXT=B06 | پارس ConfigurablePlateParser با تست‌های موجود PlateParserTest: ترتیب مسافرتی، accumulating digits منطقه‌ای، خوانش‌های ناقص INVALID + needsReview، علامت ابهام AMBIGUOUS، raw حفظ شده | :core:ocr:test --tests '*PlateParserTest' → tests=15 failures=0 errors=0 (XML verified) | PASS | parsing only on sintetیک متن، فریم واقعی هنوز عدم دسترسی | B06 | f2b67dd
+B06 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 8d3a7b9 (والد f2b67dd) | PlateSession.kt، PlateProcessor.kt، VideoFrameDecoder.kt، DecodeProgressGuard.kt، KILO_AUTOCOMMIT_V2.md | قبل: کursor 8/36 NEXT=B06 → بعد: کursor 9/36 VERIFIED+=B06 NEXT=C01 | presentation timestamps به جای wall-clock، DecodeProgressGuard تست شده، چک‌پoint resume/عدم تطابق/بسته شدن تایید شده، due=۲۰۰ms tracing شده و تغییر نیافته | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*DecodeProgressGuardTest" --tests "*FrameResumeTrackerTest" → DecodeProgressGuard tests=1 failures=0, FrameResumeTracker tests=3 failures=0 (XML verified) | PASS | PlateProcessor.due=۲۰۰ms tracing فقط (ساختن در تست نیاز به Context/مدل دارد)، فریم ویدیوی واقعی عدم دسترسی | C01 | 8d3a7b9
