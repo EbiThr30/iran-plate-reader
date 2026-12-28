@@ -19,14 +19,14 @@ Read KILO_AUTOCOMMIT_V2.md through END RULES and execute it in Kilo Code with Au
 ## Cursor
 
 ```text
-PROGRESS = 7/36 (19.4%)
+PROGRESS = 8/36 (22.2%)
 BASE = 30a839e
 WORKTREE = iran-plate-reader-kilo
-NEXT = B05
+NEXT = B06
 ACTIVE = none
 BLOCKED = B01, E01, E02 (DEVICE: دستگاه/فیدل موجود نیست)
-VERIFIED = A01, A02, A03, A04, B02, B03, B04
-LAST = [B04] parent 1d02659
+VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05
+LAST = [B05] parent f2b67dd
 ```
 
 ## Bootstrap
@@ -144,7 +144,7 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 | B02 | A02 | VERIFIED | LocalModelTest.kt 4 tests, 0 failures. Pinned digest 548116b7… at LocalModel.kt:14; wrong-digest and 16_000_000-byte candidates rejected by require before Engine/rename, prior model bytes preserved; installed() = DEBUG && file exists (LocalModel.kt:16); ModelPicker.kt:29-30 rethrows CancellationException. @ b46b022 |
 | B03 | A02 | VERIFIED | Extracted pure letterbox helpers letterboxFor/modelToImage into LocalModel.kt; predict refactored to them with identical math. IranianYoloTest.kt +3 tests: round-trip ≤1 px portrait/landscape/wide, positive in-bounds crop, padding-only box → out of bounds. :app:testDebugUnitTest --tests "*IranianYoloTest" → tests=6, failures=0 (XML verified). @ 30a839e |
 | B04 | B03 | VERIFIED | Inspected thresholds: score .45f (IranianYolo.kt:33), overlap .45f (Hit.overlaps :15), model 640×640; no change needed. Added tensorOf helper + 3 tests in IranianYoloTest.kt: two adjacent non-overlapping plates → 2 independent readings each glyph only in its box ("12ب34567", "89ی12345"); overlapping duplicate plate → suppressed to 1 reading; plate with no glyphs → no invented text (empty). :app:testDebugUnitTest --tests "*IranianYoloTest" → tests=9, failures=0, errors=0 (XML verified). @ 1d02659 |
-| B05 | B04 | TODO | — |
+| B05 | B04 | VERIFIED | Actual parser ConfigurablePlateParser (core/ocr) covered by existing PlateParserTest: passenger ordering DD-L-DDD-DD, regional/Arabic-Indic digits normalized (۱۲-ك-٣۴۵-۶٧ → 12ک34567 VALID), incomplete readings INVALID (12ب3456, 12ب345678) with needsReview=true and raw text preserved, ambiguous marker via alternative conflict → AMBIGUOUS/type null, valid alternative never replaces invalid primary, unsupported markers kept unsupported. No source change. :core:ocr:test --tests "*PlateParserTest" → tests=15, failures=0, errors=0 (XML verified). @ f2b67dd |
 | B06 | A02 | TODO | — |
 | C01 | A03 | TODO | — |
 | C02 | C01 | TODO | — |
@@ -367,3 +367,5 @@ ID + date | branch + base | paths | before → after + reason (Persian) | comman
 RESUME | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 30a839e | KILO_AUTOCOMMIT_V2.md (کپی به ورک‌تِree بدون نویrose)، PROGRESS.md | قبل: کursor 0/36 NEXT=A01 → بعد: کursor 6/36 VERIFIED=A01,A02,A03,A04,B02,B03، BLOCKED=B01,E01,E02 (دستگاه/فیدل موجود نیست)، NEXT=B04؛ تیکت‌های تاییدشده حفظ شد | git status/worktree list؛ 6 تایید، 3 مسدود | PASS | پایه 90a5128 در دسترس محلّی نیست؛ نیاز به دستگاه مجاز و فیدل | B04 | 30a839e
 
 B04 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 1d02659 (والد 30a839e) | IranianYoloTest.kt، KILO_AUTOCOMMIT_V2.md | قبل: ۶ تست فقط تبدیل مختصات → بعد: ۹ تست (افزوده: دو پلاک مجاور مجزا، کتمان پلاک تکراری، پلاك بدون حروف بدون متن اختراعی) | تست رفتار تکرار/برقراری و اختصاص هر حروف فقط به صندوق خود؛ آستانه‌ها بررسی شده و تغییر نیافتند | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*IranianYoloTest" → tests=9, failures=0, errors=0 (XML verified) | PASS | تانسور مصنوعی؛ فریم ویدیوی واقعی هنوز عدم دسترسی (B01/E01 مسدود) | B05 | 1d02659
+
+B05 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ f2b67dd (والد 1d02659) | core/ocr/.../PlateParserTest.kt، KILO_AUTOCOMMIT_V2.md | قبل: کursor 7/36 NEXT=B05 → بعد: کursor 8/36 VERIFIED+=B05 NEXT=B06 | پارس ConfigurablePlateParser با تست‌های موجود PlateParserTest: ترتیب مسافرتی، accumulating digits منطقه‌ای، خوانش‌های ناقص INVALID + needsReview، علامت ابهام AMBIGUOUS، raw حفظ شده | :core:ocr:test --tests '*PlateParserTest' → tests=15 failures=0 errors=0 (XML verified) | PASS | parsing only on sintetیک متن، فریم واقعی هنوز عدم دسترسی | B06 | f2b67dd
