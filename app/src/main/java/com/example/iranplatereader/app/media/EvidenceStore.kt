@@ -36,6 +36,7 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
         try {
             return withContext(Dispatchers.IO) {
                 require(!bitmap.isRecycled) { "Cannot save a recycled bitmap" }
+                currentCoroutineContext().ensureActive()
                 if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
                     throw IOException("Cannot create private evidence directory")
                 }
@@ -43,8 +44,16 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
                 try {
                     FileOutputStream(temporary).use { output ->
                         val bounded = BoundedOutputStream(output, ZipExportLimits.MAX_IMAGE_BYTES)
-                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, bounded)) {
-                            throw IOException("Cannot encode evidence as JPEG")
+                        try {
+                            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, bounded)) {
+                                currentCoroutineContext().ensureActive()
+                                bounded.failure?.let { throw it }
+                                throw IOException("Cannot encode evidence as JPEG")
+                            }
+                        } catch (error: IOException) {
+                            currentCoroutineContext().ensureActive()
+                            bounded.failure?.let { throw it }
+                            throw error
                         }
                         bounded.flush()
                         output.fd.sync()
@@ -90,18 +99,30 @@ private class BoundedOutputStream(
     private val limit: Int,
 ) : OutputStream() {
     private var count = 0
+    var failure: IOException? = null
+        private set
 
     override fun write(value: Int) {
-        ensureCapacity(1)
-        output.write(value)
-        count++
+        try {
+            ensureCapacity(1)
+            output.write(value)
+            count++
+        } catch (error: IOException) {
+            failure = error
+            throw error
+        }
     }
 
     override fun write(bytes: ByteArray, offset: Int, length: Int) {
         require(offset >= 0 && length >= 0 && offset <= bytes.size - length)
-        ensureCapacity(length)
-        output.write(bytes, offset, length)
-        count += length
+        try {
+            ensureCapacity(length)
+            output.write(bytes, offset, length)
+            count += length
+        } catch (error: IOException) {
+            failure = error
+            throw error
+        }
     }
 
     override fun flush() = output.flush()

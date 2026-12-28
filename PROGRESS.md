@@ -7,7 +7,9 @@
 - `:core:database:testDebugUnitTest`, `:app:assembleDebug`, `:app:assembleDebugAndroidTest`, and `:core:database:assembleDebugAndroidTest` pass.
 - `:app:lintDebug` passes.
 - Python suites pass: `benchmark/tests` 9 tests, `data-collection/tests` 19 tests.
-- `:app:testDebugUnitTest` still has one known Robolectric failure: `EvidenceStoreTest.oversizedAndCancelledWritesLeaveNoEvidenceFiles` reports `Cannot encode evidence as JPEG` inside `EvidenceStore.save`; a minimal fix attempt was reverted because the emulator bitmap compressor still failed.
+- `:app:testDebugUnitTest` now passes fully: `EvidenceStoreTest.oversizedAndCancelledWritesLeaveNoEvidenceFiles` was fixed by preserving the bounded-stream `IOException` inside `BoundedOutputStream` (`failure` field) and by calling `ensureActive()` before/around compression so job cancellation wins over late encoder errors.
+- Full `./gradlew test --offline --no-daemon` passes locally.
+- GitHub Actions `build-test-lint` still fails while `dataset-tests` and `local-agent-tests` pass; job logs are not downloadable without admin rights, so the SDK setup step in `.github/workflows/android.yml` is the prime suspect (platform `android-37.1` / build-tools `36.0.0`).
 - `docs/claude/01.md` and numbered `02`–`10` instruction files are not present in this checkout, so the requested page-by-page plan cannot be executed literally.
 
 ## تاریخچهٔ کار
