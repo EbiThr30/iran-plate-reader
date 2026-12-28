@@ -1,5 +1,27 @@
 # توسعه Iranian Plate Reader
 
+## 2026-12-28 — autonomous completion (video/camera pipeline integration)
+
+**انجام شده:**
+- ✅ ONNX Runtime adapter layer contracts (`ModelAdapter.kt`) — commit `b17bff5`
+- ✅ VideoProcessingViewModel با pipeline integration — commit `2da6fc9`
+- ✅ CameraProcessingViewModel با live camera integration — commit `2dbe346`
+- ✅ `:app:testDebugUnitTest` passes (all tests successful)
+- ✅ `:app:compileDebugKotlin` successful
+
+**معماری:**
+- Model adapters: `DetectorAdapter`, `RecognizerAdapter`, `ModelLoader` با `ModelState` (Available/Unavailable/Error)
+- Stub adapters فقط در demo/test پشت `DemoFeaturePolicy` فعال می‌شوند
+- Video و camera هر دو از `RecognitionPipeline` مشترک استفاده می‌کنند
+- EvidenceStore برای ذخیره تصاویر
+
+**بلاک‌شده:**
+- مدل‌های واقعی ONNX (P4 = NO-GO: لایسنس/داده مجاز ندارد)
+- Room integration برای pipeline results (نیاز به adapter layer)
+- Export UI wiring (نیاز به SAF document picker)
+
+---
+
 ## 2026-12-28 — baseline verification
 
 - `cloud/complete` is synchronized with `origin/cloud/complete` and `origin/main` at `8cd0f54`.
