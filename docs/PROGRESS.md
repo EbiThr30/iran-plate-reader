@@ -1,5 +1,15 @@
 # Master-orchestrator progress
 
+## Baseline verification — 2026-12-28
+
+- `cloud/complete` is synchronized with `origin/cloud/complete` and `origin/main` at `8cd0f54`.
+- Pure Kotlin module tests pass for model, common, OCR, fusion, pipeline, media, export and review.
+- `:core:database:testDebugUnitTest` and debug/test APK assembly pass; `:app:lintDebug` passes.
+- Python benchmark and dataset suites pass: 9 and 19 tests respectively.
+- `:app:testDebugUnitTest` has one known Robolectric failure in `EvidenceStoreTest.oversizedAndCancelledWritesLeaveNoEvidenceFiles` (`Cannot encode evidence as JPEG`). A minimal `EvidenceStore` fix was tried and reverted because the test still failed.
+- The requested `docs/claude/01.md` through `10.md` instruction files are absent from this checkout.
+- No pretrained model weights are present; P4 remains NO-GO and recognition accuracy is not measured.
+
 ## Assessment update — 2026-12-20
 
 The project is a partial demo/foundation, not a real recognition app. The latest

@@ -1,5 +1,15 @@
 # توسعه Iranian Plate Reader
 
+## 2026-12-28 — baseline verification
+
+- `cloud/complete` is synchronized with `origin/cloud/complete` and `origin/main` at `8cd0f54`.
+- Pure Kotlin module tests pass: `:core:model:test`, `:core:common:test`, `:core:ocr:test`, `:core:fusion:test`, `:core:pipeline:test`, `:core:media:test`, `:core:export:test`, `:feature:review:test`.
+- `:core:database:testDebugUnitTest`, `:app:assembleDebug`, `:app:assembleDebugAndroidTest`, and `:core:database:assembleDebugAndroidTest` pass.
+- `:app:lintDebug` passes.
+- Python suites pass: `benchmark/tests` 9 tests, `data-collection/tests` 19 tests.
+- `:app:testDebugUnitTest` still has one known Robolectric failure: `EvidenceStoreTest.oversizedAndCancelledWritesLeaveNoEvidenceFiles` reports `Cannot encode evidence as JPEG` inside `EvidenceStore.save`; a minimal fix attempt was reverted because the emulator bitmap compressor still failed.
+- `docs/claude/01.md` and numbered `02`–`10` instruction files are not present in this checkout, so the requested page-by-page plan cannot be executed literally.
+
 ## تاریخچهٔ کار
 
 ### Step 1: تکمیل uncommitted work (2026-12-28)
