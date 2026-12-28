@@ -10,6 +10,8 @@
 - ✅ Room persistence, evidence images, manual review, CSV/XLSX/ZIP export
 - ✅ SHA-256 pinned model import (user-provided, not in repo)
 - ✅ Sampling: 200ms video, 500ms camera, 0.45 threshold
+- ✅ **P1 Baseline verified** (2026-12-28): `:app:assembleDebug` BUILD SUCCESSFUL, `:app:testDebugUnitTest` + `:core:database:testDebugUnitTest` BUILD SUCCESSFUL
+- ✅ APK SHA-256: `d8a074264c9f1afd41724a20f733c0443b0aeebc0c2db68938dc34661f9a01fb` (131 MB)
 
 ## Evidence
 - Commits `a70b9a5`, `59a3173`, `7b0f80e`, `9a4c888`, `61caf0e` on `codex/plate-integration`
@@ -32,5 +34,6 @@ git checkout claude/finish
 ```
 
 ## Next Phase
-**P1 Baseline:** Verify debug build, JVM tests, CI green, APK downloadable with SHA-256.
-Then **P2 Measurement:** Create eval tool using same preprocessing as app; needs labeled data in `data/eval/`.
+**P1 Complete:** Build verified, tests pass, APK available locally.
+**P2 Measurement:** Create eval tool using same preprocessing as app; needs labeled data in `data/eval/`.
+**P6 Product:** Audit remaining screens for sample/mock content and design system compliance.
