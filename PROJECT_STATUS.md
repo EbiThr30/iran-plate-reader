@@ -1,5 +1,39 @@
 # Project status
 
+## Orchestrated integration update — 2026-12-28
+
+Verified on `claude/finish` @ `a453814` (102 commits; contains all of
+`codex/plate-integration` plus 11 integration commits). Working tree clean.
+
+- Offline build green: `test` + `lint` + `assembleDebug` all pass; **151 JVM
+  tests, 0 failures/errors** across app, core modules and feature:review.
+- The app DOES have a real recognition path: `VideoImportViewModel` →
+  `VideoFrameDecoder`/`VideoFrameSource` → `PlateProcessor` (`LocalModel`/
+  `Engine` ONNX, SHA-256-pinned `iran-640.onnx`, DEBUG-only install) →
+  `IranianYolo.decode` → `PlateSession.record` → Room (`PlateReaderDatabase`
+  v5). Live camera path exists via `CameraFrameSource` + `LiveCameraPreview`
+  but `CameraProcessingViewModel` is a stub (never instantiates the pipeline).
+- `core:pipeline` `RecognitionPipeline` (staged quality/detect/track/crop/OCR/
+  fusion) is **not wired** into the app; `VideoProcessingViewModel` and
+  `CameraProcessingViewModel` hold a null pipeline field. Wiring is in progress
+  on branch `claude/media-pipeline`.
+- Review UI (`RoomBatchScreen`) is text-only; evidence thumbnails, full filter
+  set and XLSX image embedding verification are in progress on
+  `claude/review-export`.
+- Demo screens (Processing/Vehicle/History/Reports/Models) are gated behind
+  `BuildConfig.DEMO` (debug=true, release=false); release shows only
+  Dashboard/Import/Results(RoomBatch)/Settings/About. New real screens are in
+  progress on `claude/ui-workflow`.
+- P4 remains **NO-GO**: `model-assets/` contains only `.gitkeep` + manifest;
+  model weights are user-installed at runtime (DEBUG only), no licensed
+  evaluated weights or authorized dataset in repo.
+- Instrumented tests last ran on API 36.1 emulator (22 app + 5 DB passed);
+  no physical-device acceptance yet.
+
+Active mission branches: `claude/ui-workflow`, `claude/media-pipeline`,
+`claude/review-export` (worktrees under `../wt/ipr-*`). Integrator merges to
+`claude/finish`.
+
 ## Latest foundation update — 2026-12-20
 
 This update supersedes earlier implementation and verification claims below.
