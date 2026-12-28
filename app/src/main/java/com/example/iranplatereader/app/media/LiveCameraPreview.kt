@@ -163,7 +163,7 @@ fun LiveCameraPreview() {
 @Composable
 private fun CameraBinding(
     view: PreviewView,
-    onCount: (Int) -> Unit,
+    onCount: (Int?) -> Unit,
     onTimestamp: (Long) -> Unit,
     onError: (String?) -> Unit,
     onCamera: (Camera?) -> Unit,

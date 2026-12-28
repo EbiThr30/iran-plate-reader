@@ -20,13 +20,13 @@ import java.util.UUID
 import kotlinx.coroutines.*
 
 @Composable
-internal fun ExportScreen(batchId: String, database: PlateReaderDatabase) = key(batchId) {
+internal fun ExportScreen(batchId: String, database: PlateReaderDatabase, selected: Set<String>) = key(batchId, selected) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
-    Text("خروجی کل گروه، شامل وضعیت بازبینی")
+    Text(if (selected.isEmpty()) "خروجی کل گروه، شامل وضعیت بازبینی" else "خروجی رکوردهای انتخاب‌شده")
     for ((extension, mime) in listOf(
         "csv" to "text/csv", "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "zip" to "application/zip",
@@ -40,7 +40,7 @@ internal fun ExportScreen(batchId: String, database: PlateReaderDatabase) = key(
                 scope.launch {
                     try {
                         val count = withContext(Dispatchers.IO) {
-                            writeBatch(database, owner, extension, EvidenceStore(context)) {
+                            writeBatch(database, owner, extension, EvidenceStore(context), selected) {
                                 checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
                             }
                         }
@@ -65,7 +65,7 @@ internal fun ExportScreen(batchId: String, database: PlateReaderDatabase) = key(
 
 internal suspend fun writeBatch(
     db: PlateReaderDatabase, batchId: String, extension: String,
-    evidence: EvidenceImageSource, open: () -> OutputStream,
+    evidence: EvidenceImageSource, selected: Set<String> = emptySet(), open: () -> OutputStream,
 ): Int {
     val (snapshot, tracks, source) = db.withTransaction {
         val data = RoomBatchRepository(db).load(batchId)
@@ -76,7 +76,9 @@ internal suspend fun writeBatch(
     val project = ProjectId.parse(requireNotNull(snapshot.batch).projectId)
     val images = mutableMapOf<VehicleResultId, ZipEvidenceAssociation>()
     val rows = mutableListOf<ExportRecord>()
-    val results = snapshot.records.map { record ->
+    val records = snapshot.records.filter { selected.isEmpty() || it.entry.id in selected }
+    require(selected.isEmpty() || records.size == selected.size)
+    val results = records.map { record ->
         val entry = record.entry
         val result = record.result
         val track = tracks.getValue(entry.trackId)

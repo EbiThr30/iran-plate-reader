@@ -13,7 +13,7 @@ import kotlin.math.*
 internal object LocalModel {
     const val DIGEST = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
     private fun file(context: Context) = File(context.noBackupFilesDir, "iran-640.onnx")
-    fun installed(context: Context) = file(context).isFile
+    fun installed(context: Context) = com.example.iranplatereader.BuildConfig.DEBUG && file(context).isFile
 
     fun install(context: Context, uri: Uri) {
         val temp = File.createTempFile("onnx", ".tmp", context.noBackupFilesDir)
@@ -76,7 +76,7 @@ internal class Engine(file: File) : Closeable {
                     val b = r.box
                     if (b.x !in dx..(640-dx) || b.y !in dy..(640-dy)) return@mapNotNull null
                     Reading(b.copy(x=(b.x-dx)/scale, y=(b.y-dy)/scale, w=b.w/scale, h=b.h/scale),
-                        r.text, r.confidence)
+                        r.text, r.confidence, r.valid)
                 }
             }
         }

@@ -16,7 +16,7 @@ internal data class Hit(val label: Int, val score: Float, val x: Float, val y: F
     }
 }
 
-internal class Reading(val box: Hit, val text: String, val confidence: Float)
+internal class Reading(val box: Hit, val text: String, val confidence: Float, val valid: Boolean = true)
 
 // The single-stage model locates plates and glyphs, never whole vehicles.
 internal object IranianYolo {
@@ -45,12 +45,12 @@ internal object IranianYolo {
         val plates = kept.filter { it.label == 0 }
         return plates.mapNotNull { plate ->
             val chars = kept.filter { it.label != 0 && plate.contains(it) }.sortedBy { it.x }
-            if (chars.size != 8 || chars.any { c -> c.label !in 1..labels.length ||
+            if (chars.isEmpty() || chars.size > 12 || chars.any { c -> c.label !in 1..labels.length ||
                     plates.any { it !== plate && it.contains(c) } }) return@mapNotNull null
             val text = chars.joinToString("") { labels[it.label - 1].toString() }
             val score = min(plate.score, chars.minOf { it.score })
             val parsed = parser.parse(OcrResult(text, null, confidence = score))
-            if (parsed.validation != PlateValidation.VALID) null else Reading(plate, text, score)
+            Reading(plate, text, score, parsed.validation == PlateValidation.VALID)
         }
     }
 }

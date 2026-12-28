@@ -9,6 +9,10 @@ import kotlinx.coroutines.*
 
 @Composable
 internal fun ModelPicker(busy: Boolean) {
+    if (!com.example.iranplatereader.BuildConfig.DEBUG) {
+        Text("تشخیص تا تأیید مدل برای انتشار غیرفعال است.")
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var installed by remember { mutableStateOf(LocalModel.installed(context)) }

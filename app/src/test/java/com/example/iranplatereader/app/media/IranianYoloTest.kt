@@ -28,11 +28,11 @@ class IranianYoloTest {
 
     @Test fun rejectsIncompleteUnsupportedAndMisplacedGlyphs() {
         assertTrue(IranianYolo.read(glyphs).isEmpty())
-        assertTrue(IranianYolo.read(glyphs.dropLast(1) + plate).isEmpty())
+        assertFalse(IranianYolo.read(glyphs.dropLast(1) + plate).single().valid)
         for (invalid in listOf(1,35,40)) {
             val changed = glyphs.toMutableList()
             changed[2] = changed[2].copy(label=invalid)
-            assertTrue(IranianYolo.read(changed + plate).isEmpty())
+            assertTrue(IranianYolo.read(changed + plate).none { it.valid })
         }
         assertTrue(IranianYolo.read(glyphs + plate.copy(y=300f)).isEmpty())
     }

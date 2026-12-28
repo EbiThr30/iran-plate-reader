@@ -174,7 +174,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
             } else {
                 val batch = data.batch
                 if (data.records.isNotEmpty()) {
-                    com.example.iranplatereader.app.ui.export.ExportScreen(batch.id, database)
+                    com.example.iranplatereader.app.ui.export.ExportScreen(batch.id, database, selected)
                 }
                 OutlinedButton(onClick = { snapshot = null; batchId = null; recordId = null }) { Text("بازگشت به گروه‌ها") }
                 Text(batch.name, style = MaterialTheme.typography.titleMedium)
