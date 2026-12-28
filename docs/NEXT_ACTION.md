@@ -22,18 +22,30 @@
 ## Blockers
 - **P2 Measurement:** No labeled videos/images in `data/eval/` (git-ignored)
 - **P4 Tracking:** No vehicle detection model (license-compatible)
-- **P6 Product:** Sample/mock screens may remain (needs audit)
+- **P6 Product:** Demo/sample screens remain in MainActivity (RESULTS, VEHICLE, HISTORY, MODELS, REPORTS show sample data when demoMode=true; real mode only shows DASHBOARD/IMPORT/RESULTS/SETTINGS/ABOUT)
 - **P7 Release:** Commercial rights not cleared for YOLOv8 weights
 - **Device testing:** No physical Android device available
 
 ## Next Exact Command
 ```bash
 # Verify build and tests on claude/finish
-git checkout claude/finish
 ./gradlew :app:assembleDebug :app:testDebugUnitTest --offline --no-daemon
 ```
 
-## Next Phase
-**P1 Complete:** Build verified, tests pass, APK available locally.
-**P2 Measurement:** Create eval tool using same preprocessing as app; needs labeled data in `data/eval/`.
-**P6 Product:** Audit remaining screens for sample/mock content and design system compliance.
+## Phase Status
+- **P1 Baseline:** ✅ COMPLETE — build verified, tests pass, APK SHA-256 recorded
+- **P2 Measurement:** ❌ BLOCKED — needs labeled eval data in `data/eval/`
+- **P3 Accuracy:** ❌ BLOCKED — depends on P2 measurement
+- **P4 Tracking:** ❌ BLOCKED — needs vehicle detection model (license-compatible)
+- **P5 Robustness:** ⚠️ PARTIAL — pause/resume/cancel implemented in VideoImportViewModel; camera zoom/backpressure untested on device
+- **P6 Product:** ⚠️ IN PROGRESS — demo screens exist behind DemoFeaturePolicy; need audit for release mode
+- **P7 Release:** ❌ BLOCKED — commercial rights unclear, no device testing
+
+## What Owner Must Provide
+1. **Labeled eval dataset** for P2: videos/images with ground-truth plate numbers in `data/eval/` (CSV format: filename,plate_number,timestamp)
+2. **Vehicle detection model** for P4: license-compatible ONNX model or decision to skip vehicle detection
+3. **Commercial license clarification** for YOLOv8 weights (currently debug-only)
+4. **Physical Android device** for P5/P7 device testing
+
+## Next Step
+Audit demo screens for P6: verify which screens show sample data vs real data in release mode (demoMode=false). The current navigation shows only DASHBOARD/IMPORT/RESULTS/SETTINGS/ABOUT in release mode — RESULTS maps to RoomBatchScreen (real data). Demo screens (PROCESSING, VEHICLE, HISTORY, MODELS, REPORTS) are gated behind demoMode=true.
