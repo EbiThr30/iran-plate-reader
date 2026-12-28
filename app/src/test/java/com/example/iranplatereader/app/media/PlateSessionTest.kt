@@ -185,4 +185,32 @@ class PlateSessionTest {
         val projectId = db.batchDao().getAll().single().projectId
         assertEquals(2, db.vehicleTrackDao().getByProject(projectId).size)
     }
+
+    @Test fun manualCorrectionSurvivesStrongerObservation() = withSession { session, db, store, bitmap ->
+        val repo = RoomBatchRepository(db)
+        repo.addViolation("تجاوز سرعت")
+        repo.addAddress("تهران، آزادي")
+        val violation = db.violationTypeDao().getAll().single()
+        val address = db.addressPresetDao().getAll().single()
+
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+        val batch = db.batchDao().getAll().single()
+        val entry = db.plateEntryDao().getByBatch(batch.id).single()
+        val entryId = entry.id
+        val batchId = batch.id
+
+        repo.savePlate(entryId, "12ب34568")
+        repo.decide(entryId, true)
+        repo.setOverrides(batchId, setOf(entryId), violation.id, address.id, null)
+
+        session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .95f))
+
+        val snapshot = repo.load(batchId)
+        val record = snapshot.records.single()
+        assertEquals("12ب34568", record.plate)
+        assertEquals("human_confirmed", record.entry.reviewStatus)
+        assertEquals("تجاوز سرعت", record.violation)
+        assertEquals("تهران، آزادي", record.address)
+    }
 }
