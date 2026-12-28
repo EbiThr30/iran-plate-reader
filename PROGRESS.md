@@ -1,5 +1,12 @@
 # توسعه Iranian Plate Reader
 
+## 2026-12-29 — Kilo A03 expiration test (kilo/continuous-dev @ db0891a)
+
+- A03 verified: added `splitsTrackAfterOnePointFiveSecondGap` (same reading/box at t=0 and t=1,500,001 µs → 2 tracks, 2 persisted entries) and `matchesOnceAtExactlyOnePointFiveSeconds` (t=1,500,000 µs → 1 track, observationCount 2) to `app/src/test/.../media/PlateSessionTest.kt`, reusing existing fixtures.
+- Policy `1_500_000L` µs at `media/PlateSession.kt:26` confirmed correct; units µs per `media/VideoImportViewModel.kt:142` (`presentationTimeUs`). No production change.
+- `:\:app:testDebugUnitTest --tests "*PlateSessionTest"` → tests=3, failures=0 (XML results verified).
+- Ledger: A03 = VERIFIED. Progress 2/36 (5.6%). NEXT = A04.
+
 ## 2026-12-29 — Kilo A01 local audit (kilo/continuous-dev @ 8076f9d)
 
 - Dedicated worktree `iran-plate-reader-kilo` on branch `kilo/continuous-dev`, created from committed HEAD `8076f9d`; source checkout and `main` untouched.

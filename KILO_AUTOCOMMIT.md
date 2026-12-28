@@ -17,14 +17,14 @@
 ## Cursor
 
 ```text
-PROGRESS = 1/36 (2.8%)
+PROGRESS = 2/36 (5.6%)
 BASE = 8076f9d
 WORKTREE = iran-plate-reader-kilo
-NEXT = A02
+NEXT = A04
 ACTIVE = none
 BLOCKED = none
-VERIFIED = A01
-LAST = kilo/continuous-dev @ 8076f9d | [A01] audit: LiveCameraPreview.kt:260 DEFAULT_BACK_CAMERA, :130 setZoomRatio, :214-215 PlateProcessor+LIVE_CAMERA; VideoImportViewModel.kt:120/139/142 VIDEO_FILE+presentationTimeUs+due; PlateSession.kt:24 record, :26 expiry 1_500_000L, :105 due 200_000L; ExportScreen.kt:66 writeBatch def, :43 caller; PlateSessionTest.kt:8-78 covers record and writeBatch; production source unchanged | next A02
+VERIFIED = A01,A03
+LAST = kilo/continuous-dev @ db0891a | [A03] added expiration tests splitsTrackAfterOnePointFiveSecondGap (t=1,500,001 µs → 2 tracks/entries) and matchesOnceAtExactlyOnePointFiveSeconds (t=1,500,000 µs → 1 track) to PlateSessionTest.kt; policy 1_500_000L µs at PlateSession.kt:26 confirmed, units µs per VideoImportViewModel.kt:142; no production change | gradle :app:testDebugUnitTest --tests *PlateSessionTest → tests=3 failures=0 | next A04
 ```
 
 ## Bootstrap
@@ -117,7 +117,7 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 |---|---|---|---|
 | A01 | start | VERIFIED | kilo/continuous-dev @ 8076f9d; traced PlateProcessor/LiveCameraPreview.kt:260 DEFAULT_BACK_CAMERA, :130 setZoomRatio, :214-215 PlateProcessor+LIVE_CAMERA; VideoImportViewModel.kt:120/139/142 VIDEO_FILE+presentationTimeUs; PlateSession.kt:24 record, expiry 1_500_000L at :26, due 200_000L at :105; writeBatch ExportScreen.kt:66 def, :43 caller; PlateSessionTest.kt:8-78 covers record+writeBatch; one test per path (camera/video paths not unit-testable on host); source unchanged; no divergences vs progress notes |
 | A02 | A01 | TODO | — |
-| A03 | A02 | TODO | — |
+| A03 | A02 | VERIFIED | kilo/continuous-dev @ db0891a; PlateSessionTest.kt: added splitsTrackAfterOnePointFiveSecondGap and matchesOnceAtExactlyOnePointFiveSeconds reusing existing fixtures; 1_500_000L µs expiry at PlateSession.kt:26 confirmed; units µs per VideoImportViewModel.kt:142; gradle tests=3 failures=0; no production change |
 | A04 | A02 | TODO | — |
 | B01 | A04 | TODO | — |
 | B02 | A02 | TODO | — |
@@ -346,3 +346,4 @@ ID | branch + base | paths | assertion | command + count | PASS / FAIL / BLOCKED
 Append one compact line per slice below. Never include personal data or raw device output.
 
 A01 | kilo/continuous-dev @ 8076f9d | KILO_AUTOCOMMIT.md cursor+ledger+log | audit of camera/video/record/writeBatch call sites and one test per path; production source unchanged | documentation-only, no test command | PASS | A02
+A03 | kilo/continuous-dev @ db0891a | app/src/test/.../media/PlateSessionTest.kt | 1.5 s expiry policy: two tracks/entries at t=1,500,001 µs, single match at t=1,500,000 µs | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*PlateSessionTest" → tests=3 failures=0 | PASS | A04

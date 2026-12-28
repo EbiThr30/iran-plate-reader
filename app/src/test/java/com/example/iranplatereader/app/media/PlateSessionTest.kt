@@ -85,4 +85,48 @@ class PlateSessionTest {
             }
         } finally { db.close() }
     }
+
+    @Test fun splitsTrackAfterOnePointFiveSecondGap() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = EvidenceStore(context)
+        val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+        try {
+            withContext(Dispatchers.IO) {
+                val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                val session = PlateSession(SourceKind.LIVE_CAMERA)
+                val reading = Reading(Hit(0, .9f, 160f, 100f, 160f, 36f), "12ب34567", .83f)
+                session.record(db, store, bitmap, 0, reading)
+                assertEquals(1, session.count)
+                session.record(db, store, bitmap, 1_500_001, reading)
+                assertEquals(2, session.count)
+                val projectId = db.batchDao().getAll().single().projectId
+                val tracks = db.vehicleTrackDao().getByProject(projectId)
+                assertEquals(2, tracks.size)
+                assertEquals(2, tracks.sumOf { it.observationCount })
+                assertEquals(2, tracks.sumOf { db.plateObservationDao().countByTrack(it.id) })
+            }
+        } finally { db.close() }
+    }
+
+    @Test fun matchesOnceAtExactlyOnePointFiveSeconds() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = EvidenceStore(context)
+        val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+        try {
+            withContext(Dispatchers.IO) {
+                val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                val session = PlateSession(SourceKind.LIVE_CAMERA)
+                val reading = Reading(Hit(0, .9f, 160f, 100f, 160f, 36f), "12ب34567", .83f)
+                session.record(db, store, bitmap, 0, reading)
+                assertEquals(1, session.count)
+                session.record(db, store, bitmap, 1_500_000, reading)
+                assertEquals(1, session.count)
+                val projectId = db.batchDao().getAll().single().projectId
+                val tracks = db.vehicleTrackDao().getByProject(projectId)
+                assertEquals(1, tracks.size)
+                assertEquals(2, tracks.single().observationCount)
+                assertEquals(2, db.plateObservationDao().countByTrack(tracks.single().id))
+            }
+        } finally { db.close() }
+    }
 }
