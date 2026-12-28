@@ -23,11 +23,8 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: ""
-          accept-android-sdk-licenses: "no"
-
-      - name: Install required SDK packages
-        run: printf 'y\n' | sdkmanager "platforms;android-37" "build-tools;36.0.0"
+          packages: "platforms;android-37 build-tools;36.0.0"
+          accept-android-sdk-licenses: "yes"
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
