@@ -36,6 +36,9 @@ jobs:
       - name: Compile debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      - name: Report generated Room schema
+        run: find core/database/schemas -name 6.json -exec cat {} \;
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

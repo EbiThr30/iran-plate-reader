@@ -40,7 +40,7 @@ class RoomBatchScreenTest {
     fun emptyDatabaseDoesNotShowSampleData() {
         compose.setContent { MaterialTheme { RoomBatchScreen(db) } }
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("هیچ گروه ذخیره‌شده‌ای وجود ندارد؛ ورودی فعلی هنوز گروه یا تشخیص ایجاد نمی‌کند.")
+            compose.onAllNodesWithText("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("خودرو نمونه ۱").assertDoesNotExist()

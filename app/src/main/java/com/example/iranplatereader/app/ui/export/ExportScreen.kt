@@ -11,6 +11,7 @@ import com.example.iranplatereader.app.media.EvidenceStore
 import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
 import com.example.iranplatereader.core.common.DomainResult
 import com.example.iranplatereader.core.database.PlateReaderDatabase
+import com.example.iranplatereader.core.database.toDomain
 import com.example.iranplatereader.core.export.*
 import com.example.iranplatereader.core.model.*
 import java.io.OutputStream
@@ -66,9 +67,11 @@ internal suspend fun writeBatch(
     db: PlateReaderDatabase, batchId: String, extension: String,
     evidence: EvidenceImageSource, open: () -> OutputStream,
 ): Int {
-    val (snapshot, tracks) = db.withTransaction {
+    val (snapshot, tracks, source) = db.withTransaction {
         val data = RoomBatchRepository(db).load(batchId)
-        data to db.vehicleTrackDao().getByProject(requireNotNull(data.batch).projectId).associateBy { it.id }
+        val projectId = requireNotNull(data.batch).projectId
+        Triple(data, db.vehicleTrackDao().getByProject(projectId).associateBy { it.id },
+            requireNotNull(db.projectDao().findById(projectId)).toDomain().source)
     }
     val project = ProjectId.parse(requireNotNull(snapshot.batch).projectId)
     val images = mutableMapOf<VehicleResultId, ZipEvidenceAssociation>()
@@ -78,7 +81,6 @@ internal suspend fun writeBatch(
         val result = record.result
         val track = tracks.getValue(entry.trackId)
         val timebase = SourceTimebase(track.timebaseNumerator, track.timebaseDenominator)
-        val source = ProjectSource(SourceKind.LIVE_CAMERA, null, timebase)
         fun time(t: Long) = ExportTimestamp.fromSource(SourceTimestamp(t, timebase), source)
         val id = VehicleResultId.parse(result?.id ?: entry.id)
         val trackId = TrackId.parse(track.id)

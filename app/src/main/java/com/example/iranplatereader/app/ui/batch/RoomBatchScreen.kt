@@ -1,5 +1,6 @@
 package com.example.iranplatereader.app.ui.batch
 
+import androidx.compose.ui.graphics.asImageBitmap
 import android.database.sqlite.SQLiteException
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -148,7 +149,11 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
                 Text("وضعیت بازبینی این رکورد: ${statusLabel(record.entry.reviewStatus)}")
                 Text("تخلف: ${record.violation ?: "انتخاب نشده"}")
                 Text("نشانی: ${record.address ?: "انتخاب نشده"}")
-                Text("تصویر شواهد در دسترس نیست.")
+                val frame = record.result?.frameImageId
+                val crop = record.result?.cropImageId
+                if (frame == null && crop == null) Text("تصویر شواهد در دسترس نیست.")
+                frame?.let { EvidencePreview(it, "فریم ثبت‌شده") }
+                crop?.let { EvidencePreview(it, "برش پلاک") }
                 Text("پلاک دستی و تصمیم فقط برای این رکورد ذخیره می‌شوند.")
                 OutlinedTextField(plate, { plate = it }, label = { Text("پلاک دستی") }, modifier = Modifier.fillMaxWidth().testTag("manual_plate"))
                 Button(onClick = { runOperation { repository.savePlate(record.entry.id, plate) } }, enabled = plate.isNotBlank()) {
@@ -244,3 +249,22 @@ private fun statusLabel(status: String?): String = when (status) {
 
 private fun storageError(failure: Exception): String =
     "خواندن یا ذخیره انجام نشد (${failure.javaClass.simpleName})؛ دوباره تلاش کنید."
+
+@Composable
+private fun EvidencePreview(id: String, description: String) = androidx.compose.runtime.key(id) {
+    val context = LocalContext.current
+    var image by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(id) {
+        image = withContext(Dispatchers.IO) {
+            try {
+                val store = com.example.iranplatereader.app.media.EvidenceStore(context)
+                val imageId = com.example.iranplatereader.core.export.EvidenceImageId(java.util.UUID.fromString(id))
+                store.openImage(imageId)?.inputStream?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
+        }
+        failed = image == null
+    }
+    image?.let { androidx.compose.foundation.Image(it.asImageBitmap(), description, Modifier.fillMaxWidth()) }
+    if (failed) Text("تصویر شواهد در دسترس نیست.")
+}

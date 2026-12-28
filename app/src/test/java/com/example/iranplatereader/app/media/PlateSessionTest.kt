@@ -1,0 +1,67 @@
+package com.example.iranplatereader.app.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
+import com.example.iranplatereader.app.ui.export.writeBatch
+import com.example.iranplatereader.core.database.PlateReaderDatabase
+import com.example.iranplatereader.core.export.EvidenceImageSource
+import com.example.iranplatereader.core.model.SourceKind
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipInputStream
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PlateSessionTest {
+    @Test fun savesOnceAndExportsCorrectionsWithEvidence() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = EvidenceStore(context)
+        val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+        try {
+            withContext(Dispatchers.IO) {
+                val bitmap = Bitmap.createBitmap(320,200,Bitmap.Config.ARGB_8888)
+                val session = PlateSession(SourceKind.LIVE_CAMERA)
+                val reading = Reading(Hit(0,.9f,160f,100f,160f,36f),"12ب34567",.83f)
+                repeat(2) { session.record(db,store,bitmap,it.toLong(),reading) }
+                assertEquals(1,session.count)
+                val batch = db.batchDao().getAll().single()
+                val entry = db.plateEntryDao().getByBatch(batch.id).single()
+                assertEquals("needs_review",entry.reviewStatus)
+                val repository = RoomBatchRepository(db)
+                repository.savePlate(entry.id,"12ب34568")
+                repository.decide(entry.id,true)
+                for (format in listOf("csv","xlsx","zip")) {
+                    val bytes = ByteArrayOutputStream()
+                    assertEquals(1,writeBatch(db,batch.id,format,store) { bytes })
+                    assertTrue(bytes.size() > 0)
+                    if (format == "csv") {
+                        assertTrue(bytes.toString("UTF-8").contains("12ب34568"))
+                    } else {
+                        ZipInputStream(bytes.toByteArray().inputStream()).use { input ->
+                            val names = generateSequence { input.nextEntry?.name }.toList()
+                            if (format == "zip") assertEquals(2,names.count { it.endsWith(".jpg") })
+                            else assertTrue("xl/worksheets/sheet1.xml" in names)
+                        }
+                    }
+                }
+                var opened = false
+                val failure = runCatching {
+                    writeBatch(db,batch.id,"zip",EvidenceImageSource { null }) {
+                        opened = true
+                        ByteArrayOutputStream()
+                    }
+                }
+                assertTrue(failure.isFailure)
+                assertFalse(opened)
+            }
+        } finally { db.close() }
+    }
+}
