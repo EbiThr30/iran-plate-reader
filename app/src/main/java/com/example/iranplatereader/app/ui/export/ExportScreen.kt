@@ -1,190 +1,111 @@
 package com.example.iranplatereader.app.ui.export
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.room.withTransaction
+import com.example.iranplatereader.app.media.EvidenceStore
+import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
+import com.example.iranplatereader.core.common.DomainResult
 import com.example.iranplatereader.core.database.PlateReaderDatabase
-import com.example.iranplatereader.core.export.CsvTabularExporter
-import com.example.iranplatereader.core.export.XlsxTabularExporter
-import com.example.iranplatereader.core.export.ZipExporter
-import com.example.iranplatereader.core.export.ZipEvidenceAssociation
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.example.iranplatereader.core.export.*
+import com.example.iranplatereader.core.model.*
 import java.io.OutputStream
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.*
 
 @Composable
-fun ExportScreen(
-    batchId: String,
-    database: PlateReaderDatabase,
-    onBack: () -> Unit,
-) {
+internal fun ExportScreen(batchId: String, database: PlateReaderDatabase) = key(batchId) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var exportStatus by remember { mutableStateOf<ExportStatus>(ExportStatus.Idle) }
-    var selectedFormat by remember { mutableStateOf<ExportFormat>(ExportFormat.ZIP) }
-
-    val createDocument = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip"),
-    ) { uri ->
-        uri?.let {
-            performExport(context, it, batchId, database, selectedFormat) { status ->
-                exportStatus = status
-            }
-        }
-    }
-
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("خروجی گزارش", style = MaterialTheme.typography.titleLarge)
-        Text("انتخاب قالب خروجی و ذخیره با SAF")
-
-        when (val status = exportStatus) {
-            is ExportStatus.Idle -> {
-                ExportFormatSelector(selectedFormat) { selectedFormat = it }
-                Button(
-                    onClick = {
-                        val fileName = "plate_report_${System.currentTimeMillis()}.zip"
-                        createDocument.launch(fileName)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("ایجاد فایل خروجی")
-                }
-            }
-            is ExportStatus.Exporting -> {
-                Text("در حال ایجاد خروجی…")
-            }
-            is ExportStatus.Success -> {
-                Text("خروجی با موفقیت ایجاد شد: ${status.fileName}")
-                OutlinedButton(onClick = onBack) { Text("بازگشت") }
-            }
-            is ExportStatus.Error -> {
-                Text("خطا: ${status.message}", color = MaterialTheme.colorScheme.error)
-                Button(onClick = { exportStatus = ExportStatus.Idle }) { Text("تلاش مجدد") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExportFormatSelector(
-    selected: ExportFormat,
-    onSelect: (ExportFormat) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("قالب خروجی:")
-        ExportFormat.entries.forEach { format ->
-            OutlinedButton(
-                onClick = { onSelect(format) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (format == selected) "✓ ${format.displayName}" else format.displayName)
-            }
-        }
-    }
-}
-
-enum class ExportFormat(val displayName: String) {
-    ZIP("ZIP با تصاویر و اکسل"),
-    CSV("CSV"),
-    XLSX("Excel"),
-}
-
-sealed class ExportStatus {
-    object Idle : ExportStatus()
-    object Exporting : ExportStatus()
-    data class Success(val fileName: String) : ExportStatus()
-    data class Error(val message: String) : ExportStatus()
-}
-
-private fun performExport(
-    context: Context,
-    uri: Uri,
-    batchId: String,
-    database: PlateReaderDatabase,
-    format: ExportFormat,
-    onStatusChange: (ExportStatus) -> Unit,
-) {
-    onStatusChange(ExportStatus.Exporting)
-
-    kotlinx.coroutines.MainScope().launch {
-        try {
-            withContext(Dispatchers.IO) {
-                val outputStream = context.contentResolver.openOutputStream(uri)
-                    ?: throw IllegalStateException("Cannot open output stream")
-
-                outputStream.use { stream ->
-                    when (format) {
-                        ExportFormat.ZIP -> exportZip(stream, batchId, database)
-                        ExportFormat.CSV -> exportCsv(stream, batchId, database)
-                        ExportFormat.XLSX -> exportXlsx(stream, batchId, database)
+    var status by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    Text("خروجی کل گروه، شامل وضعیت بازبینی")
+    for ((extension, mime) in listOf(
+        "csv" to "text/csv", "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "zip" to "application/zip",
+    )) {
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mime)) { uri ->
+            val owner = pending
+            pending = null
+            if (uri != null && owner == batchId) {
+                running = true
+                status = "در حال ذخیره…"
+                scope.launch {
+                    try {
+                        val count = withContext(Dispatchers.IO) {
+                            writeBatch(database, owner, extension, EvidenceStore(context)) {
+                                checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
+                            }
+                        }
+                        status = "ذخیره شد ($extension) — $count رکورد"
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        status = "خروجی کامل نشد. مقصد و موجود بودن تصاویر برای ZIP را بررسی کنید."
+                    } finally {
+                        running = false
                     }
                 }
             }
-
-            onStatusChange(ExportStatus.Success("plate_report.zip"))
-        } catch (e: Exception) {
-            onStatusChange(ExportStatus.Error(e.message ?: "Export failed"))
         }
+        OutlinedButton(enabled = !running && pending == null, onClick = {
+            pending = batchId
+            picker.launch("plate_report_${System.currentTimeMillis()}.$extension")
+        }) { Text(extension.uppercase()) }
     }
+    if (status.isNotEmpty()) Text(status)
 }
 
-private suspend fun exportZip(
-    outputStream: OutputStream,
-    batchId: String,
-    database: PlateReaderDatabase,
-) {
-    // Create ZipDestination wrapper
-    val destination = object : com.example.iranplatereader.core.export.ZipDestination {
-        override fun openOutputStream(): OutputStream = outputStream
+internal suspend fun writeBatch(
+    db: PlateReaderDatabase, batchId: String, extension: String,
+    evidence: EvidenceImageSource, open: () -> OutputStream,
+): Int {
+    val (snapshot, tracks) = db.withTransaction {
+        val data = RoomBatchRepository(db).load(batchId)
+        data to db.vehicleTrackDao().getByProject(requireNotNull(data.batch).projectId).associateBy { it.id }
     }
-
-    // TODO: Implement actual ZIP export with evidence images
-    // For now, create a minimal ZIP structure
-    val exporter = ZipExporter(destination)
-    // This is a placeholder - needs proper session creation from database records
-}
-
-private suspend fun exportCsv(
-    outputStream: OutputStream,
-    batchId: String,
-    database: PlateReaderDatabase,
-) {
-    // TODO: Implement CSV export
-    // Placeholder implementation
-}
-
-private suspend fun exportXlsx(
-    outputStream: OutputStream,
-    batchId: String,
-    database: PlateReaderDatabase,
-) {
-    // TODO: Implement XLSX export
-    // Placeholder implementation
+    val project = ProjectId.parse(requireNotNull(snapshot.batch).projectId)
+    val images = mutableMapOf<VehicleResultId, ZipEvidenceAssociation>()
+    val rows = mutableListOf<ExportRecord>()
+    val results = snapshot.records.map { record ->
+        val entry = record.entry
+        val result = record.result
+        val track = tracks.getValue(entry.trackId)
+        val timebase = SourceTimebase(track.timebaseNumerator, track.timebaseDenominator)
+        val source = ProjectSource(SourceKind.LIVE_CAMERA, null, timebase)
+        fun time(t: Long) = ExportTimestamp.fromSource(SourceTimestamp(t, timebase), source)
+        val id = VehicleResultId.parse(result?.id ?: entry.id)
+        val trackId = TrackId.parse(track.id)
+        val status = RecognitionStatus.entries.single { it.wireValue == entry.reviewStatus }
+        val frame = result?.frameImageId?.let { EvidenceImageId(UUID.fromString(it)) }
+        val crop = result?.cropImageId?.let { EvidenceImageId(UUID.fromString(it)) }
+        if (frame != null && crop != null) images[id] = ZipEvidenceAssociation(frame, crop)
+        rows += ExportRecord(project, id, trackId, record.plate, result?.originalOcrText,
+            result?.confidence, status, time(track.firstSeenTicks), null, time(track.lastSeenTicks),
+            track.observationCount, null, frame, crop, null)
+        VehicleResult(id, trackId, result?.selectedObservationId?.let { ObservationId.parse(it) },
+            result?.originalOcrText, result?.normalizedOcrText, record.plate, result?.confidence,
+            status, entry.reviewedAtSeconds?.let { Instant.ofEpochSecond(it, entry.reviewedAtNanos?.toLong() ?: 0L) },
+            record.violation, record.address, entry.gpsLat, entry.gpsLon)
+    }
+    require(rows.isNotEmpty())
+    if (extension == "zip") {
+        val target = object : ZipDestination { override fun openOutputStream() = open() }
+        ZipExporter(target, evidence, images).export(ExportSession(project, results))
+    } else {
+        val target = object : UserSelectedDestination { override fun openOutputStream() = open() }
+        val writer: TabularExporter = when (extension) {
+            "csv" -> CsvTabularExporter()
+            "xlsx" -> XlsxTabularExporter()
+            else -> error("Unsupported format")
+        }
+        check(writer.export(TabularExportRequest(writer.format, target, rows)) is DomainResult.Success)
+    }
+    return rows.size
 }

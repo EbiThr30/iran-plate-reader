@@ -106,6 +106,8 @@ data class VehicleResultEntity(
     val address: String? = null,
     val gps_lat: Double? = null,
     val gps_lon: Double? = null,
+    val frameImageId: String? = null,
+    val cropImageId: String? = null,
 ) {
     override fun toString(): String =
         "VehicleResultEntity(id=$id, trackId=$trackId, confidence=$confidence, status=$status)"

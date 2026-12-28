@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BatchEntity::class,
         PlateEntryEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class PlateReaderDatabase : RoomDatabase() {
@@ -265,7 +265,14 @@ abstract class PlateReaderDatabase : RoomDatabase() {
             )
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE vehicle_results ADD COLUMN frameImageId TEXT")
+                db.execSQL("ALTER TABLE vehicle_results ADD COLUMN cropImageId TEXT")
+            }
+        }
+
         fun migrations(): Array<Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
     }
 }

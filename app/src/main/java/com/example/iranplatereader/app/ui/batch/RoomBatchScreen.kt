@@ -129,7 +129,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
         val data = snapshot
         if (data != null && !busy) {
             if (batchId == null) {
-                if (data.batches.isEmpty()) Text("هیچ گروه ذخیره‌شده‌ای وجود ندارد؛ ورودی فعلی هنوز گروه یا تشخیص ایجاد نمی‌کند.")
+                if (data.batches.isEmpty()) Text("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
                 data.batches.forEach { batch ->
                     OutlinedButton(onClick = { snapshot = null; batchId = batch.id }, modifier = Modifier.fillMaxWidth().testTag("batch_${batch.id}")) {
                         Text(batch.name)
@@ -168,6 +168,9 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
                 }
             } else {
                 val batch = data.batch
+                if (data.records.isNotEmpty()) {
+                    com.example.iranplatereader.app.ui.export.ExportScreen(batch.id, database)
+                }
                 OutlinedButton(onClick = { snapshot = null; batchId = null; recordId = null }) { Text("بازگشت به گروه‌ها") }
                 Text(batch.name, style = MaterialTheme.typography.titleMedium)
                 val filtered = filterRecords(data.records, search, status, violationSearch, addressSearch)

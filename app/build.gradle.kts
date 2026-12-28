@@ -62,6 +62,9 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:ocr"))
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     implementation(project(":core:model"))
     implementation(project(":core:database"))
     implementation(project(":core:export"))
