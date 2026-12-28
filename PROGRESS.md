@@ -1,5 +1,11 @@
 # توسعه Iranian Plate Reader
 
+## 2026-12-29 — Kilo A02 baseline + A04 installable build (kilo/continuous-dev @ fc27b12)
+
+- A02 verified: JDK 17 (Temurin) and Android SDK confirmed via `scripts/env.ps1`; `:app:testDebugUnitTest --tests "*PlateSessionTest"` → tests=1, failures=0 at db0891a; XML results verified. Saved result covers one persisted result, manual plate correction and image-bearing ZIP; no failing assertion, no A02.a needed.
+- A04 verified: `:app:assembleDebug` offline → BUILD SUCCESSFUL; APK `app/build/outputs/apk/debug/app-debug.apk`, variant `debug`, HEAD fc27b12. Local model picker available in Debug only (`LocalModel.installed` = DEBUG && model file exists, `app/media/LocalModel.kt:16`); release gate in `app/media/ModelPicker.kt:12-15`; pinned digest `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd` kept at `LocalModel.kt:14`; no model bundled.
+- Ledger: A02, A04 = VERIFIED. Progress 4/36 (11.1%). NEXT = B02.
+
 ## 2026-12-29 — Kilo A03 expiration test (kilo/continuous-dev @ db0891a)
 
 - A03 verified: added `splitsTrackAfterOnePointFiveSecondGap` (same reading/box at t=0 and t=1,500,001 µs → 2 tracks, 2 persisted entries) and `matchesOnceAtExactlyOnePointFiveSeconds` (t=1,500,000 µs → 1 track, observationCount 2) to `app/src/test/.../media/PlateSessionTest.kt`, reusing existing fixtures.

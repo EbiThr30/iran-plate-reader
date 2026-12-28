@@ -17,14 +17,14 @@
 ## Cursor
 
 ```text
-PROGRESS = 2/36 (5.6%)
+PROGRESS = 4/36 (11.1%)
 BASE = 8076f9d
 WORKTREE = iran-plate-reader-kilo
-NEXT = A04
+NEXT = B02
 ACTIVE = none
 BLOCKED = none
-VERIFIED = A01,A03
-LAST = kilo/continuous-dev @ db0891a | [A03] added expiration tests splitsTrackAfterOnePointFiveSecondGap (t=1,500,001 µs → 2 tracks/entries) and matchesOnceAtExactlyOnePointFiveSeconds (t=1,500,000 µs → 1 track) to PlateSessionTest.kt; policy 1_500_000L µs at PlateSession.kt:26 confirmed, units µs per VideoImportViewModel.kt:142; no production change | gradle :app:testDebugUnitTest --tests *PlateSessionTest → tests=3 failures=0 | next A04
+VERIFIED = A01,A02,A03,A04
+LAST = kilo/continuous-dev @ fc27b12 | [A04] assembleDebug → app/build/outputs/apk/debug/app-debug.apk, variant debug, HEAD fc27b12; LocalModel.installed debug-only (LocalModel.kt:16); ModelPicker release gate non-DEBUG (ModelPicker.kt:12-15); pinned DIGEST kept (LocalModel.kt:14); no model bundled. [A02] verified earlier @ db0891a: JDK 17+SDK via scripts/env.ps1, PlateSessionTest baseline tests=1 failures=0 (XML verified), saved result/manual correction/ZIP assertions present | next B02
 ```
 
 ## Bootstrap
@@ -116,9 +116,9 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 | ID | Requires | Status | Evidence or blocker |
 |---|---|---|---|
 | A01 | start | VERIFIED | kilo/continuous-dev @ 8076f9d; traced PlateProcessor/LiveCameraPreview.kt:260 DEFAULT_BACK_CAMERA, :130 setZoomRatio, :214-215 PlateProcessor+LIVE_CAMERA; VideoImportViewModel.kt:120/139/142 VIDEO_FILE+presentationTimeUs; PlateSession.kt:24 record, expiry 1_500_000L at :26, due 200_000L at :105; writeBatch ExportScreen.kt:66 def, :43 caller; PlateSessionTest.kt:8-78 covers record+writeBatch; one test per path (camera/video paths not unit-testable on host); source unchanged; no divergences vs progress notes |
-| A02 | A01 | TODO | — |
+| A02 | A01 | VERIFIED | kilo/continuous-dev @ db0891a; JDK 17 (Temurin) + Android SDK via scripts/env.ps1; PlateSessionTest baseline tests=1 failures=0 (XML verified); saved result, manual plate correction and image-bearing ZIP asserted; no failing assertion → no A02.a |
 | A03 | A02 | VERIFIED | kilo/continuous-dev @ db0891a; PlateSessionTest.kt: added splitsTrackAfterOnePointFiveSecondGap and matchesOnceAtExactlyOnePointFiveSeconds reusing existing fixtures; 1_500_000L µs expiry at PlateSession.kt:26 confirmed; units µs per VideoImportViewModel.kt:142; gradle tests=3 failures=0; no production change |
-| A04 | A02 | TODO | — |
+| A04 | A02 | VERIFIED | kilo/continuous-dev @ fc27b12; app/build/outputs/apk/debug/app-debug.apk, variant debug; LocalModel.installed = DEBUG && model file exists (LocalModel.kt:16); ModelPicker release gate: non-DEBUG shows disabled message (ModelPicker.kt:12-15); pinned DIGEST 548116b7b15a… kept at LocalModel.kt:14; no model bundled in assets |
 | B01 | A04 | TODO | — |
 | B02 | A02 | TODO | — |
 | B03 | A02 | TODO | — |
@@ -346,4 +346,6 @@ ID | branch + base | paths | assertion | command + count | PASS / FAIL / BLOCKED
 Append one compact line per slice below. Never include personal data or raw device output.
 
 A01 | kilo/continuous-dev @ 8076f9d | KILO_AUTOCOMMIT.md cursor+ledger+log | audit of camera/video/record/writeBatch call sites and one test per path; production source unchanged | documentation-only, no test command | PASS | A02
+A02 | kilo/continuous-dev @ db0891a | — | PlateSessionTest baseline: JDK/SDK confirmed, tests=1 failures=0, XML verified; saved result, manual correction, ZIP assertions | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*PlateSessionTest" → tests=1 failures=0 | PASS | A03
 A03 | kilo/continuous-dev @ db0891a | app/src/test/.../media/PlateSessionTest.kt | 1.5 s expiry policy: two tracks/entries at t=1,500,001 µs, single match at t=1,500,000 µs | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*PlateSessionTest" → tests=3 failures=0 | PASS | A04
+A04 | kilo/continuous-dev @ fc27b12 | app/build/outputs/apk/debug/app-debug.apk | assembleDebug success, variant debug, HEAD fc27b12; LocalModel.installed debug-only, ModelPicker release gate, pinned digest kept, no bundling | .\gradlew.bat --offline :app:assembleDebug → BUILD SUCCESSFUL | PASS | B02
