@@ -1,34 +1,28 @@
 package com.example.iranplatereader.app.media
 
 import android.content.Context
-import android.graphics.Bitmap
-import com.example.iranplatereader.core.model.ModelState
-import com.example.iranplatereader.core.model.StubModelFactory
-import com.example.iranplatereader.core.model.UnavailableDetectorAdapter
-import com.example.iranplatereader.core.model.UnavailableRecognizerAdapter
-import com.example.iranplatereader.core.model.ProjectId
-import com.example.iranplatereader.core.model.ProjectSource
-import com.example.iranplatereader.core.model.SourceKind
-import com.example.iranplatereader.core.model.SourceTimebase
-import com.example.iranplatereader.core.model.SourceTimestamp
-import com.example.iranplatereader.core.model.DetectorAdapter
-import com.example.iranplatereader.core.model.RecognizerAdapter
-import com.example.iranplatereader.core.pipeline.ImageData
-import com.example.iranplatereader.core.pipeline.InputFrame
-import com.example.iranplatereader.core.pipeline.PlateCrop
-import com.example.iranplatereader.core.pipeline.RecognitionPipeline
-import com.example.iranplatereader.core.pipeline.PipelineLimits
 import com.example.iranplatereader.core.model.DemoFeaturePolicy
+import com.example.iranplatereader.core.model.SourceKind
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.MainScope
-import java.io.ByteArrayOutputStream
-import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 
 /**
- * Integrates CameraFrameSource with RecognitionPipeline.
- * Provides live camera processing with bounded backpressure.
+ * Integrates [CameraFrameSource] with [RecognitionPipeline] via
+ * [PipelineFrameProcessor]. Camera frames keep the CAMERA_SENSOR timestamp
+ * domain and CameraX KEEP_ONLY_LATEST backpressure is preserved: the analyzer
+ * drops frames while the pipeline is busy rather than queueing them.
+ *
+ * The processor must only be created when the local model is installed; callers
+ * check [LocalModel.installed] first.
  */
 class CameraProcessingViewModel(
     private val context: Context,
@@ -37,65 +31,76 @@ class CameraProcessingViewModel(
     private val mutableState = MutableStateFlow(CameraProcessingState())
     val state = mutableState.asStateFlow()
 
-    private var pipeline: RecognitionPipeline? = null
-    private var evidenceStore: EvidenceStore? = null
-    private var detectorAdapter: DetectorAdapter? = null
-    private var recognizerAdapter: RecognizerAdapter? = null
+    private var processor: PipelineFrameProcessor? = null
+    private var session: PlateSession? = null
     private var currentSourceId: String? = null
     private var frameSource: CameraFrameSource? = null
+    private val scope = CoroutineScope(SupervisorJob())
 
     data class CameraProcessingState(
         val isProcessing: Boolean = false,
-        val framesProcessed: Int = 0,
-        val modelState: ModelState = ModelState.Unavailable("No model loaded"),
+        val framesProcessed: Long = 0,
+        val recognized: Int = 0,
         val error: String? = null,
         val cameraActive: Boolean = false,
+        val modelAvailable: Boolean = false,
     )
 
     fun initialize(sourceId: String) {
         currentSourceId = sourceId
-        evidenceStore = EvidenceStore(context)
-
-        // Initialize model adapters based on feature policy
-        if (demoFeaturePolicy.modelManagerEnabled) {
-            detectorAdapter = StubModelFactory.createStubDetector()
-            recognizerAdapter = StubModelFactory.createStubRecognizer()
-        } else {
-            detectorAdapter = UnavailableDetectorAdapter("No detector model available")
-            recognizerAdapter = UnavailableRecognizerAdapter("No OCR model available")
-        }
-
         mutableState.value = mutableState.value.copy(
-            modelState = detectorAdapter?.modelState ?: ModelState.Unavailable("Unknown"),
+            modelAvailable = LocalModel.installed(context),
         )
     }
 
-    fun startCamera() {
+    fun startCamera(sourceId: String? = null) {
         val state = mutableState.value
         if (state.isProcessing || state.cameraActive) return
+        val id = sourceId ?: currentSourceId ?: UUID.randomUUID().toString()
+        currentSourceId = id
+        if (!LocalModel.installed(context)) {
+            mutableState.value = state.copy(
+                error = "مدل محلی نصب نیست؛ پردازش در دسترس نیست.",
+                modelAvailable = false,
+            )
+            return
+        }
 
         mutableState.value = state.copy(
             isProcessing = true,
             cameraActive = true,
             error = null,
+            modelAvailable = true,
         )
 
-        frameSource = CameraFrameSource(currentSourceId ?: UUID.randomUUID().toString())
+        val app = context.applicationContext
+        val plateSession = PlateSession(SourceKind.LIVE_CAMERA, "camera://$id")
+        val frameProcessor = PipelineFrameProcessor(
+            app, SourceKind.LIVE_CAMERA, "camera://$id", plateSession,
+        )
+        session = plateSession
+        processor = frameProcessor
 
-        // Start collecting frames
-        kotlinx.coroutines.MainScope().launch {
+        val source = CameraFrameSource(id)
+        frameSource = source
+
+        scope.launch {
             try {
-                frameSource?.collect { packet ->
-                    processFrame(packet)
+                source.collect { packet ->
+                    currentCoroutineContext().ensureActive()
+                    frameProcessor.process(packet)
                     mutableState.value = mutableState.value.copy(
                         framesProcessed = mutableState.value.framesProcessed + 1,
+                        recognized = session?.count ?: 0,
                     )
                 }
-            } catch (e: Exception) {
+            } catch (cancelled: CancellationException) {
+                // stopCamera/close cancels collection; state is updated there.
+            } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(
                     isProcessing = false,
                     cameraActive = false,
-                    error = e.message ?: "Camera processing failed",
+                    error = error.message ?: "Camera processing failed",
                 )
             }
         }
@@ -104,59 +109,18 @@ class CameraProcessingViewModel(
     fun stopCamera() {
         frameSource?.close()
         frameSource = null
+        processor?.close()
+        processor = null
+        session = null
         mutableState.value = mutableState.value.copy(
             isProcessing = false,
             cameraActive = false,
         )
     }
 
-    private suspend fun processFrame(packet: FramePacket) {
-        // Convert bitmap to ImageData
-        val imageData = bitmapToImageData(packet.bitmap)
-
-        // Create InputFrame for camera source
-        val inputFrame = InputFrame(
-            id = UUID.randomUUID(),
-            projectId = ProjectId.newId(),
-            source = ProjectSource(
-                kind = SourceKind.LIVE_CAMERA,
-                locator = currentSourceId?.let { "camera://$it" },
-                timebase = SourceTimebase(1, 30), // Camera typically 30fps
-            ),
-            timestamp = SourceTimestamp(
-                ticks = packet.index,
-                timebase = SourceTimebase(1, 30),
-            ),
-            image = imageData,
-        )
-
-        // Process through pipeline if available
-        pipeline?.process(inputFrame)
-
-        // Save evidence if we have detections
-        // This is a placeholder - actual implementation would save plate crops
-    }
-
-    private fun bitmapToImageData(bitmap: Bitmap): ImageData {
-        val stream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, stream)
-        val bytes = stream.toByteArray()
-
-        return ImageData(
-            bytes = bytes,
-            width = bitmap.width,
-            height = bitmap.height,
-            format = "JPEG",
-        )
-    }
-
     fun release() {
-        frameSource?.close()
-        frameSource = null
-        pipeline = null
-        evidenceStore = null
-        detectorAdapter = null
-        recognizerAdapter = null
+        stopCamera()
+        scope.cancel()
         currentSourceId = null
     }
 }
