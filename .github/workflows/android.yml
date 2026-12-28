@@ -27,7 +27,7 @@ jobs:
           accept-android-sdk-licenses: "no"
 
       - name: Install required SDK packages
-        run: printf 'y\n' | sdkmanager "platforms/android-37.1" "build-tools/36.0.0"
+        run: printf 'y\n' | sdkmanager "platforms;android-37" "build-tools;36.0.0"
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
