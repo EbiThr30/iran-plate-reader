@@ -6,7 +6,8 @@
 - Pure Kotlin module tests pass for model, common, OCR, fusion, pipeline, media, export and review.
 - `:core:database:testDebugUnitTest` and debug/test APK assembly pass; `:app:lintDebug` passes.
 - Python benchmark and dataset suites pass: 9 and 19 tests respectively.
-- `:app:testDebugUnitTest` has one known Robolectric failure in `EvidenceStoreTest.oversizedAndCancelledWritesLeaveNoEvidenceFiles` (`Cannot encode evidence as JPEG`). A minimal `EvidenceStore` fix was tried and reverted because the test still failed.
+- `:app:testDebugUnitTest` passes fully; the `EvidenceStoreTest.oversizedAndCancelledWritesLeaveNoEvidenceFiles` failure was fixed in commit `e25e343` by preserving the bounded-stream `IOException` in `BoundedOutputStream` and ensuring coroutine cancellation takes precedence over late encoder errors.
+- GitHub Actions `build-test-lint` was failing at Android SDK setup; the `sdkmanager` package arguments in `.github/workflows/android.yml` were corrected in commit `3000958` (`platforms;android-37` and `build-tools;36.0.0` — the previous slash form is not valid sdkmanager syntax). Verification pending on the next CI run.
 - The requested `docs/claude/01.md` through `10.md` instruction files are absent from this checkout.
 - No pretrained model weights are present; P4 remains NO-GO and recognition accuracy is not measured.
 
