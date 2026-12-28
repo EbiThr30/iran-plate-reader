@@ -66,6 +66,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:export"))
     implementation(project(":core:pipeline"))
+    implementation(project(":core:common"))
     implementation(project(":feature:review"))
     implementation("androidx.room:room-ktx:2.8.5")
     implementation(platform(libs.androidx.compose.bom))
