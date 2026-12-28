@@ -39,4 +39,36 @@ class IranianYoloTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun refusesOtherModelShapes() { IranianYolo.decode(arrayOf(FloatArray(10))) }
+
+    @Test fun letterboxRoundTripStaysWithinOnePixel() {
+        for (d in listOf(
+            listOf(480f, 640f, 240f, 320f, 120f, 50f),    // portrait
+            listOf(640f, 480f, 320f, 240f, 120f, 50f),    // landscape
+            listOf(1000f, 500f, 500f, 250f, 100f, 40f)    // wide landscape
+        )) {
+            val lb = letterboxFor(d[0].toInt(), d[1].toInt())
+            val (mx, my) = modelToImage(d[2] * lb.scale + lb.dx, d[3] * lb.scale + lb.dy, lb)
+            assertEquals(d[2], mx, 1f)
+            assertEquals(d[3], my, 1f)
+        }
+    }
+
+    @Test fun mappedBoxYieldsPositiveInBoundsCrop() {
+        val lb = letterboxFor(480, 640)
+        val (cx, cy) = modelToImage(320f, 320f, lb)
+        val cw = 120f / lb.scale
+        val ch = 50f / lb.scale
+        val left = cx - cw / 2
+        val right = cx + cw / 2
+        val top = cy - ch / 2
+        val bottom = cy + ch / 2
+        assertTrue(left < right && top < bottom)
+        assertTrue(left in 0f..480f && right in 0f..480f && top in 0f..640f && bottom in 0f..640f)
+    }
+
+    @Test fun paddingOnlyBoxMapsOutsideImageBounds() {
+        val lb = letterboxFor(480, 640)   // dx = 80: left 80 px are padding
+        val (x, y) = modelToImage(10f, 320f, lb)
+        assertTrue(x < 0f || x > 480f || y < 0f || y > 640f)
+    }
 }

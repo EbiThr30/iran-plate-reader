@@ -42,6 +42,16 @@ internal object LocalModel {
     fun open(context: Context) = Engine(file(context))
 }
 
+internal data class Letterbox(val scale: Float, val dx: Float, val dy: Float)
+
+internal fun letterboxFor(imageWidth: Int, imageHeight: Int): Letterbox {
+    val scale = 640f / max(imageWidth, imageHeight)
+    return Letterbox(scale, (640f - imageWidth * scale) / 2f, (640f - imageHeight * scale) / 2f)
+}
+
+internal fun modelToImage(modelX: Float, modelY: Float, lb: Letterbox): Pair<Float, Float> =
+    Pair((modelX - lb.dx) / lb.scale, (modelY - lb.dy) / lb.scale)
+
 internal class Engine(file: File) : Closeable {
     private val env = OrtEnvironment.getEnvironment()
     private val session = OrtSession.SessionOptions().use {
@@ -55,9 +65,10 @@ internal class Engine(file: File) : Closeable {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     fun predict(image: Bitmap): List<Reading> {
-        val scale = 640f / max(image.width, image.height)
-        val dx = (640 - image.width * scale) / 2
-        val dy = (640 - image.height * scale) / 2
+        val lb = letterboxFor(image.width, image.height)
+        val scale = lb.scale
+        val dx = lb.dx
+        val dy = lb.dy
         val canvas = Canvas(canvasImage)
         canvas.drawColor(Color.rgb(114,114,114))
         canvas.drawBitmap(image, null, RectF(dx, dy, 640-dx, 640-dy), paint)

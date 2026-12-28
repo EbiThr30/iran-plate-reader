@@ -17,14 +17,14 @@
 ## Cursor
 
 ```text
-PROGRESS = 5/36 (13.9%)
+PROGRESS = 6/36 (16.7%)
 BASE = 8076f9d
 WORKTREE = iran-plate-reader-kilo
-NEXT = B03
+NEXT = B04
 ACTIVE = none
 BLOCKED = none
-VERIFIED = A01,A02,A03,A04,B02
-LAST = kilo/continuous-dev @ 0cf5edf | [B02] LocalModelTest.kt: pinned digest 64-hex (LocalModel.kt:14), wrong-digest and oversized (16_000_000 byte boundary at LocalModel.kt:30) rejection preserves prior model file; installed() debug-only file check; cancellation rethrown by ModelPicker.kt:29-30 (device-level in B01) | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*LocalModelTest" → tests=4 failures=0 | next B03
+VERIFIED = A01,A02,A03,A04,B02,B03
+LAST = kilo/continuous-dev @ b46b022 | [B03] letterbox mapping extracted to pure helpers letterboxFor/modelToImage in LocalModel.kt (predict refactored, behavior identical); IranianYoloTest: round-trip within 1 px for portrait/landscape/wide, positive in-bounds crop, padding-only box maps out of bounds | .\gradlew.bat --offline :app:testDebugUnitTest --tests "*IranianYoloTest" → tests=6 failures=0 | next B04
 ```
 
 ## Bootstrap
@@ -120,8 +120,8 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 | A03 | A02 | VERIFIED | kilo/continuous-dev @ db0891a; PlateSessionTest.kt: added splitsTrackAfterOnePointFiveSecondGap and matchesOnceAtExactlyOnePointFiveSeconds reusing existing fixtures; 1_500_000L µs expiry at PlateSession.kt:26 confirmed; units µs per VideoImportViewModel.kt:142; gradle tests=3 failures=0; no production change |
 | A04 | A02 | VERIFIED | kilo/continuous-dev @ fc27b12; app/build/outputs/apk/debug/app-debug.apk, variant debug; LocalModel.installed = DEBUG && model file exists (LocalModel.kt:16); ModelPicker release gate: non-DEBUG shows disabled message (ModelPicker.kt:12-15); pinned DIGEST 548116b7b15a… kept at LocalModel.kt:14; no model bundled in assets |
 | B01 | A04 | TODO | — |
-| B02 | A02 | VERIFIED | kilo/continuous-dev @ 0cf5edf; app/src/test/.../media/LocalModelTest.kt: 4 tests — pinned digest hex64 (LocalModel.kt:14), wrong digest rejected (require before Engine/rename), oversized 16_000_001-byte candidate rejected at LocalModel.kt:30 boundary, prior model bytes preserved in both cases; installed() = DEBUG && file exists (LocalModel.kt:16); CancellationException rethrown by ModelPicker.kt:29-30 |
-| B03 | A02 | TODO | — |
+| B02 | A02 | VERIFIED | kilo/continuous-dev @ b46b022; app/src/test/.../media/LocalModelTest.kt: 4 tests — pinned digest hex64 (LocalModel.kt:14), wrong digest rejected (require before Engine/rename), oversized 16_000_001-byte candidate rejected at LocalModel.kt:30 boundary, prior model bytes preserved in both cases; installed() = DEBUG && file exists (LocalModel.kt:16); CancellationException rethrown by ModelPicker.kt:29-30 |
+| B03 | A02 | VERIFIED | kilo/continuous-dev @ b46b022; app/src/main/.../media/LocalModel.kt: letterboxFor/modelToImage pure helpers, predict refactored (identical math); app/src/test/.../media/IranianYoloTest.kt: +3 tests — round-trip ≤1 px (portrait/landscape/wide), in-bounds positive crop, padding-only box out of bounds; gradle tests=6 failures=0 |
 | B04 | B03 | TODO | — |
 | B05 | B04 | TODO | — |
 | B06 | A02 | TODO | — |

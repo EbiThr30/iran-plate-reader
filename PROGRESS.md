@@ -1,5 +1,10 @@
 # توسعه Iranian Plate Reader
 
+## 2026-12-29 — Kilo B03 coordinate conversion (kilo/continuous-dev @ b46b022)
+
+- B03 verified: extracted pure letterbox helpers `letterboxFor`/`modelToImage` into `app/media/LocalModel.kt`; `predict` refactored to them with identical math. Added 3 tests to `app/media/IranianYoloTest.kt`: round-trip within 1 px for portrait/landscape/wide, positive in-bounds crop, padding-only box maps out of image bounds. `:\:app:testDebugUnitTest --tests "*IranianYoloTest"` → tests=6, failures=0 (XML verified).
+- Ledger: B03 = VERIFIED. Progress 6/36 (16.7%). NEXT = B04.
+
 ## 2026-12-29 — Kilo B02 model install validation (kilo/continuous-dev @ 0cf5edf)
 
 - B02 verified: added `app/src/test/.../media/LocalModelTest.kt` (4 tests, 0 failures). Pinned digest `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd` at `LocalModel.kt:14`; wrong-digest and oversized (16_000_000-byte boundary at `LocalModel.kt:30`) candidates rejected by `require` before `Engine`/rename, prior model bytes preserved; `installed()` is DEBUG && file exists (`LocalModel.kt:16`); `ModelPicker.kt:29-30` rethrows `CancellationException` (device-level install flow in B01).
