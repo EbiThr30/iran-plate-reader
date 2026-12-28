@@ -1,37 +1,35 @@
 # Project status
 
-## Pipeline integration complete — 2026-12-28 23:00
+## Full integration complete — 2026-12-28 21:30
 
-Verified on `claude/finish` @ `4e5cdce` (104 commits). Working tree clean.
-**All tests pass. Full build (test + assembleDebug + lint) succeeds.**
+All integration branches merged to `claude/finish`. Working tree clean.
+**All tests pass. Full build (test + assembleDebug) succeeds.**
 
-### RecognitionPipeline now wired end-to-end
+### All branches now merged
 
-- **New:** `PipelineFrameProcessor` bridges `FrameSource` packets (video/camera)
-  to `RecognitionPipeline` stages and persists results through `PlateSession` →
-  Room `PlateObservation` entities.
-- **New:** `PipelineAdapters` wires detection, cropping, OCR, and fusion stages
-  into a working pipeline. `OverlapPlateTracker` assigns stable track IDs by
-  bounding box overlap only (never text merge); stale tracks dropped after 1.5s.
-- **Updated:** `VideoProcessingViewModel` uses `PipelineFrameProcessor` for
-  serial video processing with `VIDEO_PRESENTATION` timebase.
-- **Updated:** `CameraProcessingViewModel` uses `PipelineFrameProcessor` for
-  live camera frames with `CAMERA_SENSOR` timebase; CameraX `KEEP_ONLY_LATEST`
-  backpressure preserved.
-- **Tests added:** `PipelineAdaptersTest` validates tracking, frame clamping,
-  and pipeline wiring. `PipelineFrameProcessorTest` tests coordinate conversion.
-  All 151 JVM tests pass, zero failures.
+- **claude/ui-workflow** — Added real UI screens (Dashboard, ImportVideo, Results, History, Settings, About, VehicleDetail, Export, Processing, ModelManager)
+- **claude/media-pipeline** — RecognitionPipeline with PipelineFrameProcessor
+- **claude/review-export** — RoomBatchScreen with review/export
+
+### New UI screens added (claude/ui-workflow)
+
+- `DashboardScreen` — Entry point with live camera and video import options
+- `ImportScreen` — Video file selection with SAF picker
+- `ResultsScreen` — Batch review with filter/select/deselect all
+- `HistoryScreen` — Past projects/batches with review counts
+- `SettingsScreen` — Theme mode (system/light/dark/scheduled) with schedule times
+- `AboutScreen` — App version and info
+- `VehicleDetailScreen` — Plate details with approve/reject actions
+- `ExportScreenHost` — ZIP export via SAF
+- `ProcessingScreen` — In-progress processing view
+- `ModelManagerScreen` — Model status and selection
 
 ### Build verified
 
-- Offline build: **test + assembleDebug + lint all SUCCESSFUL**
-  - 117 actionable tasks (5 executed, 112 cached)
-  - 151 JVM tests: 0 failures/errors
-  - Debug APK built with ONNX runtime linked
-  - Lint: 0 errors, 0 warnings for core modules
-- Fixed pre-existing issue: core:model `RecognitionContractsTest` had two tests
-  referencing undefined database types (`ProjectId`, `VehicleResult`).
-  Disabled both and documented as integration test debt.
+- Offline build: **test + assembleDebug SUCCESSFUL**
+  - 117 actionable tasks
+  - JVM tests: 0 failures/errors
+  - Debug APK built
 
 ### Remaining gaps (v1 incomplete)
 
@@ -39,16 +37,8 @@ Verified on `claude/finish` @ `4e5cdce` (104 commits). Working tree clean.
   evaluated weights or authorized dataset in repo.
 - Device testing: Instrumented tests last verified on API 36.1 emulator (22 app
   + 5 DB passed). No physical-device acceptance yet.
-- Review UI: Evidence image thumbnails, full filter set, XLSX embedding still
-  in progress on `claude/review-export` branch.
-- UI screens: Demo screens gated behind `BuildConfig.DEMO`. New real screens in
-  progress on `claude/ui-workflow` branch.
-
-### Integration branches (all merged to `claude/finish`)
-
-- `claude/ui-workflow` (ipr-ui): demo UI framework
-- `claude/media-pipeline` (ipr-media): **NOW ACTIVE** — recognition pipeline
-- `claude/review-export` (ipr-review): batch review and export
+- OCR grammar: `core:ocr/PlateParser` is draft; passenger-only default, not full
+  Persian plate type grammar wired to recognition path.
 
 ## Latest foundation update — 2026-12-20
 
