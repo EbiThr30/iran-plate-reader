@@ -36,8 +36,8 @@ jobs:
       - name: Compile debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Report generated Room schema
-        run: find core/database/schemas -name 6.json -exec cat {} \;
+      - name: Check Room schema
+        run: git diff --exit-code -- core/database/schemas
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -47,7 +47,21 @@ jobs:
           retention-days: 14
 
       - name: Run unit tests, compile device tests and lint
-        run: ./gradlew test :app:assembleDebugAndroidTest :app:lintDebug --continue
+        run: ./gradlew test :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug --continue
+
+      - name: Check executed unit tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          suites = [ET.parse(p).getroot() for p in Path(".").glob("**/build/test-results/*/TEST-*.xml")]
+          print({k:sum(int(s.get(k,0)) for s in suites) for k in ("tests","skipped","failures","errors")})
+          for name in ("IranianYoloTest","PlateSessionTest"):
+              tests = [t for s in suites if s.get("name","").endswith(name) for t in s.findall("testcase")]
+              print(name, len(tests))
+              assert tests and all(t.find("skipped") is None for t in tests)
+          PY
 
   dataset-tests:
     runs-on: ubuntu-latest

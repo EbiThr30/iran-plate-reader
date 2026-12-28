@@ -357,4 +357,23 @@ class PlateReaderDatabaseMigrationTest {
             migratedDatabase.close()
         }
     }
+
+    @Test
+    fun migration5To6DoesNotInventEvidenceForExistingResults() {
+        val name = "migration-5-6"
+        helper.createDatabase(name, 5).apply {
+            execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+            execSQL("INSERT INTO vehicle_tracks VALUES ('t', 'p', 10, 20, 1, 1000, 1)")
+            execSQL("INSERT INTO vehicle_results VALUES ('r', 't', NULL, 'raw', NULL, NULL, 0.6, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL)")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(name, 6, true, PlateReaderDatabase.MIGRATION_5_6)
+        try {
+            migrated.query("SELECT frameImageId, cropImageId FROM vehicle_results WHERE id = 'r'").use {
+                assertTrue(it.moveToFirst())
+                assertTrue(it.isNull(0))
+                assertTrue(it.isNull(1))
+            }
+        } finally { migrated.close() }
+    }
 }

@@ -88,7 +88,7 @@ private enum class Screen(val title: String) {
     DASHBOARD("داشبورد"),
     IMPORT("ورودی"),
     PROCESSING("پردازش"),
-    RESULTS("نتایج"),
+    RESULTS("نتایج نمونه"),
     SAVED("گروه‌های ثبت‌شده"),
     VEHICLE("جزئیات خودرو"),
     REPORTS("گزارش و خروجی"),
@@ -187,9 +187,9 @@ internal fun DemoNavigation(
                     (screen != Screen.MODELS || featurePolicy.modelManagerEnabled)
             }.forEach { screen ->
                 if (current?.destination?.route == screen.name) {
-                    Button(onClick = {}, modifier = Modifier.testTag("nav_${screen.name}")) { Text(screen.title) }
+                    Button(onClick = {}, modifier = Modifier.testTag("nav_${screen.name}")) { Text(if (screen == Screen.RESULTS && !demoMode) "نتایج" else screen.title) }
                 } else {
-                    OutlinedButton(onClick = { navigate(screen) }, modifier = Modifier.testTag("nav_${screen.name}")) { Text(screen.title) }
+                    OutlinedButton(onClick = { navigate(screen) }, modifier = Modifier.testTag("nav_${screen.name}")) { Text(if (screen == Screen.RESULTS && !demoMode) "نتایج" else screen.title) }
                 }
             }
         }
@@ -205,7 +205,7 @@ internal fun DemoNavigation(
                 composable(Screen.PROCESSING.name) { ProcessingScreen(navigate) }
                 composable(Screen.RESULTS.name) { ResultsScreen(navigate, featurePolicy) }
                 composable(Screen.VEHICLE.name) { VehicleScreen() }
-                composable(Screen.REPORTS.name) { ReportsScreen() }
+                composable(Screen.REPORTS.name) { ReportsScreen(navigate) }
                 composable(Screen.HISTORY.name) { HistoryScreen(navigate) }
                 if (featurePolicy.modelManagerEnabled) {
                     composable(Screen.MODELS.name) { ModelManagerScreen() }
@@ -233,10 +233,10 @@ private fun Page(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun Dashboard(navigate: (Screen) -> Unit, demoMode: Boolean) = Page("داشبورد") {
-    DemoCard("شروع", if (demoMode) "برای مشاهده مسیر نمونه، نوع ورودی را انتخاب کنید." else "برای بررسی دوربین یا ویدئو، ورودی را انتخاب کنید.")
+    DemoCard("شروع", if (demoMode) "برای آزمایش، ابتدا مدل را در بخش انتخاب ورودی نصب کنید." else "برای بررسی دوربین یا ویدئو، ورودی را انتخاب کنید.")
     Button(onClick = { navigate(Screen.IMPORT) }) { Text("انتخاب ورودی") }
+    OutlinedButton(onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) }) { Text("گروه‌ها و بازبینی") }
     if (demoMode) OutlinedButton(onClick = { navigate(Screen.RESULTS) }) { Text("مشاهده نتایج نمونه") }
-    else OutlinedButton(onClick = { navigate(Screen.RESULTS) }) { Text("گروه‌ها و بازبینی") }
 }
 
 @Composable
@@ -259,7 +259,7 @@ private fun ImportScreen(
             modifier = Modifier.fillMaxWidth().testTag("project-name"),
         )
     }
-    DemoCard("فایل ویدئو", "فایل را انتخاب کنید؛ می‌توانید رمزگشایی فریم‌ها را بدون تشخیص پلاک بررسی کنید.")
+    DemoCard("فایل ویدئو", "پس از نصب مدل، شروع رمزگشایی، تشخیص و ذخیرهٔ شواهد را هم فعال می‌کند.")
     val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
     com.example.iranplatereader.app.media.ModelPicker(busy)
     Text("پلاک‌های ثبت‌شده در ویدئو: ${state.recognized}")
@@ -289,7 +289,7 @@ private fun ImportScreen(
         state.previewError?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
         when (state.decodeStatus) {
             DecodeStatus.RUNNING -> {
-                Text("در حال رمزگشایی فریم‌ها .")
+                Text("در حال رمزگشایی فریم‌ها…")
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = videoImport::pause) { Text("توقف موقت") }
@@ -371,9 +371,9 @@ private fun VehicleScreen() = Page("جزئیات خودرو نمونه") {
 }
 
 @Composable
-private fun ReportsScreen() = Page("گزارش و خروجی") {
-    DemoCard("خروجی گروهی", "ZIP شامل متن و تصاویر پس از پیاده‌سازی قابل ذخیره و اشتراک‌گذاری دستی خواهد بود.")
-    Button(onClick = {}, enabled = false) { Text("خروجی واقعی هنوز فعال نیست") }
+private fun ReportsScreen(navigate: (Screen) -> Unit) = Page("گزارش و خروجی") {
+    DemoCard("خروجی گروهی", "برای دریافت فایل، گروه ثبت‌شده را باز کنید. ZIP شامل تصاویر است.")
+    Button(onClick = { navigate(Screen.SAVED) }) { Text("باز کردن گروه‌ها") }
 }
 
 @Composable
@@ -385,7 +385,7 @@ private fun HistoryScreen(navigate: (Screen) -> Unit) = Page("تاریخچه") {
 @Composable
 private fun ModelManagerScreen() = Page("مدیریت مدل") {
     DemoCard("مدیریت مدل — نمایشی", DemoRepository.models)
-    Button(onClick = {}, enabled = false) { Text("نصب مدل فعال نیست") }
+    Button(onClick = {}, enabled = false) { Text("انتخاب مدل در بخش ورودی") }
 }
 
 @Composable

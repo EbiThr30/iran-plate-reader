@@ -1,5 +1,25 @@
 # توسعه Iranian Plate Reader
 
+## 2026-12-28 — Codex integration branch
+
+This section supersedes earlier completion notes. See README for the pinned model,
+installation steps, data handling and remaining limits.
+
+- Android CI [run 52242643763](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52242643763)
+  passed debug assembly, Gradle tests, device test compilation and lint after fixing
+  the SDK boolean, compile SDK package and a nullable camera counter.
+- [ONNX contract](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52241890231)
+  verified the upstream file digest and executed a blank input on CPU.
+- The active path uses PlateProcessor, not the standalone stub ViewModels.
+  Debug users can select the approved-by-digest file for local testing.
+  No model is included in app assets. All readings require human review.
+- This is not a release approval. No phone run, real-footage accuracy, battery
+  profile or commercial clearance has been established. Whole-vehicle detection,
+  per-character temporal voting, independent evidence scoring and rare markers
+  remain outside the current plate-only implementation.
+
+## Historical notes
+
 ## 2026-12-28 — autonomous completion (FINAL)
 
 **انجام شده:**

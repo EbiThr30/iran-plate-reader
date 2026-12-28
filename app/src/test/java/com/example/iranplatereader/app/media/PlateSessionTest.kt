@@ -33,6 +33,9 @@ class PlateSessionTest {
                 repeat(2) { session.record(db,store,bitmap,it.toLong(),reading) }
                 assertEquals(1,session.count)
                 val batch = db.batchDao().getAll().single()
+                val track = db.vehicleTrackDao().getByProject(batch.projectId).single()
+                assertEquals(2,track.observationCount)
+                assertEquals(2,db.plateObservationDao().countByTrack(track.id))
                 val entry = db.plateEntryDao().getByBatch(batch.id).single()
                 assertEquals("needs_review",entry.reviewStatus)
                 val repository = RoomBatchRepository(db)
@@ -46,12 +49,30 @@ class PlateSessionTest {
                         assertTrue(bytes.toString("UTF-8").contains("12ب34568"))
                     } else {
                         ZipInputStream(bytes.toByteArray().inputStream()).use { input ->
-                            val names = generateSequence { input.nextEntry?.name }.toList()
+                            val names = mutableListOf<String>()
+                            while (true) {
+                                val name = input.nextEntry?.name ?: break
+                                names.add(name)
+                                if (name == "PlateReport/report.xlsx") {
+                                    ZipInputStream(input.readBytes().inputStream()).use { sheet ->
+                                        val media = generateSequence { sheet.nextEntry?.name }
+                                            .filter { it.startsWith("xl/media/") }.toList()
+                                        assertEquals(2,media.size)
+                                    }
+                                }
+                            }
+                            if (format == "zip") assertTrue("PlateReport/report.xlsx" in names)
                             if (format == "zip") assertEquals(2,names.count { it.endsWith(".jpg") })
                             else assertTrue("xl/worksheets/sheet1.xml" in names)
                         }
                     }
                 }
+                val distant = Reading(reading.box.copy(y=25f),reading.text,.85f)
+                session.record(db,store,bitmap,500_000L,distant)
+                assertEquals(2,session.count)
+                val selected = ByteArrayOutputStream()
+                assertEquals(1,writeBatch(db,batch.id,"csv",store,setOf(entry.id)) { selected })
+                assertTrue(selected.toString("UTF-8").contains("12ب34568"))
                 var opened = false
                 val failure = runCatching {
                     writeBatch(db,batch.id,"zip",EvidenceImageSource { null }) {

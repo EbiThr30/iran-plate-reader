@@ -82,7 +82,7 @@ class DemoNavigationTest {
         compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
         compose.onNodeWithText("گزارش نمونه").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")
-        compose.onNodeWithText("خروجی واقعی هنوز فعال نیست").assertIsNotEnabled()
+        compose.onNodeWithText("باز کردن گروه‌ها").performScrollTo().assertIsDisplayed()
     }
 
     @Test
