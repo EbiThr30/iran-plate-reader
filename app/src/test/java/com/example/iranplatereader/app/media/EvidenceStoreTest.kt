@@ -136,7 +136,7 @@ class EvidenceStoreTest {
                 store.failOnSave(2)
                 val bitmapB = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
                 assertThrows(IOException::class.java) {
-                    session.record(db, store, bitmapB, 100_000L, readingB)
+                    runBlocking { session.record(db, store, bitmapB, 100_000L, readingB) }
                 }
 
                 val oldFrame = requireNotNull(store.openImage(frameIdA))
@@ -184,7 +184,7 @@ class EvidenceStoreTest {
                 val bitmapB = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
                 db.close()
                 assertThrows(Exception::class.java) {
-                    session.record(db, store, bitmapB, 100_000L, readingB)
+                    runBlocking { session.record(db, store, bitmapB, 100_000L, readingB) }
                 }
 
                 val directory = File(context.filesDir, "plate-evidence")

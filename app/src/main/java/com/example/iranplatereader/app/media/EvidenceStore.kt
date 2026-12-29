@@ -42,7 +42,8 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
 
     suspend fun save(bitmap: Bitmap): EvidenceImageId {
         saveCount++
-        if (failOnSaveNumber != null && saveCount >= failOnSaveNumber) {
+        val failNumber = failOnSaveNumber
+        if (failNumber != null && saveCount >= failNumber) {
             failOnSaveNumber = null
             throw IOException("Injected evidence store failure")
         }
