@@ -10,6 +10,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+import kotlin.concurrent.CancellationException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -70,6 +71,8 @@ class ZipExporter(
     private val destination: ZipDestination,
     private val evidenceSource: EvidenceImageSource? = null,
     evidenceAssociations: Map<VehicleResultId, ZipEvidenceAssociation> = emptyMap(),
+    private val isCancelled: () -> Boolean = { false },
+    private val onFailure: () -> Unit = {},
 ) : Exporter {
     private val evidenceAssociations = evidenceAssociations.toMap()
 
@@ -102,6 +105,7 @@ class ZipExporter(
             return image
         }
         val evidence = records.mapIndexed { index, record ->
+            if (isCancelled()) throw CancellationException("Export cancelled")
             val prefix = evidencePrefix(index)
             val association = evidenceAssociations.getValue(record.id)
             RecordEvidence(
@@ -111,39 +115,48 @@ class ZipExporter(
                 plateCrop = load(index, association.plateCrop, "plate_crop.jpg"),
             )
         }
+        if (isCancelled()) throw CancellationException("Export cancelled")
         val output = destination.openOutputStream()
             ?: throw IllegalStateException("ZIP destination could not be opened")
         val entryNames = linkedSetOf<String>()
         var archiveSize = 0L
-        output.use { stream ->
-            val countingOutput = CountingOutputStream(stream)
-            ZipOutputStream(countingOutput, StandardCharsets.UTF_8).use { zip ->
-                zip.write("PlateReport/README.txt", readme())
-                entryNames += "PlateReport/README.txt"
-                zip.write("PlateReport/report.csv", csv(records, evidence))
-                entryNames += "PlateReport/report.csv"
-                zip.write("PlateReport/report.json", json(records, evidence))
-                entryNames += "PlateReport/report.json"
-                zip.write("PlateReport/report.xlsx", xlsx(records, evidence))
-                entryNames += "PlateReport/report.xlsx"
-                zip.write(
-                    "PlateReport/session/session_metadata.json",
-                    sessionMetadata(session, records.size),
-                )
-                entryNames += "PlateReport/session/session_metadata.json"
+        var opened = false
+        try {
+            output.use { stream ->
+                opened = true
+                val countingOutput = CountingOutputStream(stream)
+                ZipOutputStream(countingOutput, StandardCharsets.UTF_8).use { zip ->
+                    zip.write("PlateReport/README.txt", readme())
+                    entryNames += "PlateReport/README.txt"
+                    zip.write("PlateReport/report.csv", csv(records, evidence))
+                    entryNames += "PlateReport/report.csv"
+                    zip.write("PlateReport/report.json", json(records, evidence))
+                    entryNames += "PlateReport/report.json"
+                    zip.write("PlateReport/report.xlsx", xlsx(records, evidence))
+                    entryNames += "PlateReport/report.xlsx"
+                    zip.write(
+                        "PlateReport/session/session_metadata.json",
+                        sessionMetadata(session, records.size),
+                    )
+                    entryNames += "PlateReport/session/session_metadata.json"
 
-                records.forEachIndexed { index, record ->
-                    val prefix = "PlateReport/${evidencePrefix(index)}"
-                    val item = evidence[index]
-                    zip.write("$prefix/best_frame.jpg", item.bestFrame)
-                    entryNames += "$prefix/best_frame.jpg"
-                    zip.write("$prefix/plate_crop.jpg", item.plateCrop)
-                    entryNames += "$prefix/plate_crop.jpg"
-                    zip.write("$prefix/metadata.json", recordMetadata(record, item))
-                    entryNames += "$prefix/metadata.json"
+                    records.forEachIndexed { index, record ->
+                        if (isCancelled()) throw CancellationException("Export cancelled")
+                        val prefix = "PlateReport/${evidencePrefix(index)}"
+                        val item = evidence[index]
+                        zip.write("$prefix/best_frame.jpg", item.bestFrame)
+                        entryNames += "$prefix/best_frame.jpg"
+                        zip.write("$prefix/plate_crop.jpg", item.plateCrop)
+                        entryNames += "$prefix/plate_crop.jpg"
+                        zip.write("$prefix/metadata.json", recordMetadata(record, item))
+                        entryNames += "$prefix/metadata.json"
+                    }
                 }
+                archiveSize = countingOutput.bytesWritten
             }
-            archiveSize = countingOutput.bytesWritten
+        } catch (e: Exception) {
+            if (opened) onFailure()
+            throw e
         }
 
         ZipVerifier(entryNames).verify(session, records.size)

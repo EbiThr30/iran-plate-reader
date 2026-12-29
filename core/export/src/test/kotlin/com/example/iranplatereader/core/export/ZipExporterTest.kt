@@ -6,6 +6,7 @@ import com.example.iranplatereader.core.model.RecognitionStatus
 import com.example.iranplatereader.core.model.TrackId
 import com.example.iranplatereader.core.model.VehicleResult
 import com.example.iranplatereader.core.model.VehicleResultId
+import kotlin.concurrent.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +21,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.util.UUID
@@ -308,6 +310,83 @@ class ZipExporterTest {
                 .export(ExportSession(ProjectId.newId(), emptyList()))
         }
         assertTrue(error.message.orEmpty().contains("destination"))
+    }
+
+    @Test
+    fun `cancellation before opening destination throws CancellationException without opening`() {
+        var opened = false
+        val destination = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                opened = true
+                return ByteArrayOutputStream()
+            }
+        }
+        val exporter = ZipExporter(destination, isCancelled = { true })
+        assertThrows(CancellationException::class.java) {
+            exporter.export(ExportSession(ProjectId.newId(), listOf(record(1))))
+        }
+        assertFalse(opened)
+    }
+
+    @Test
+    fun `cancellation during evidence loading throws CancellationException`() {
+        var cancelled = false
+        val firstId = EvidenceImageId(UUID.randomUUID())
+        val secondId = EvidenceImageId(UUID.randomUUID())
+        val images = linkedMapOf(
+            firstId to jpeg(Color.RED),
+            secondId to jpeg(Color.GREEN),
+        )
+        val source = EvidenceImageSource { id ->
+            cancelled = true
+            images[id]?.let { ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(it)) }
+        }
+        val record1 = record(1)
+        val record2 = record(2)
+        val associations = mapOf(
+            record1.id to association(firstId, secondId),
+            record2.id to association(),
+        )
+        val exporter = ZipExporter(
+            destination(ByteArrayOutputStream()),
+            source,
+            associations,
+            isCancelled = { cancelled },
+        )
+        assertThrows(CancellationException::class.java) {
+            exporter.export(ExportSession(ProjectId.newId(), listOf(record1, record2)))
+        }
+        assertTrue(cancelled)
+    }
+
+    @Test
+    fun `onFailure callback is invoked when export fails after opening destination`() {
+        var opened = false
+        var onFailureCalled = false
+        val record = record(1)
+        val associations = mapOf(record.id to association())
+        val destination = object : ZipDestination {
+            override fun openOutputStream(): OutputStream {
+                opened = true
+                return object : OutputStream() {
+                    override fun write(value: Int) = throw IOException("disk full")
+                }
+            }
+        }
+        val exporter = ZipExporter(
+            destination,
+            EvidenceImageSource {
+                ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(jpeg(Color.RED)))
+            },
+            associations,
+            onFailure = { onFailureCalled = true },
+        )
+        val error = assertThrows(IOException::class.java) {
+            exporter.export(ExportSession(ProjectId.newId(), listOf(record)))
+        }
+        assertTrue(opened)
+        assertTrue(onFailureCalled)
+        assertTrue(error.message.orEmpty().contains("disk full"))
     }
 
     private fun association() = ZipEvidenceAssociation(
