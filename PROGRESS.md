@@ -174,3 +174,8 @@ installation steps, data handling and remaining limits.
 
 - B04 verified: OverlapPlateTracker no longer drops tracks on empty frames within stale window; final removal now gated on detections.nonEmpty(). Pipeline tests pass. NEXT = B05.
 
+
+## 2026-12-29 — Kilo B05 per-frame track uniqueness (kilo/continuous-dev @ 175f5e7)
+
+- B05 verified: RecognitionPipeline requires distinct trackIds per frame (RecognitionPipeline.kt:72-74) and each processed track enters histories once; pipeline tests green. Conditional on B04 (done). NEXT = B06.
+
