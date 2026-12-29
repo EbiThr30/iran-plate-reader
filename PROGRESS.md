@@ -189,3 +189,8 @@ installation steps, data handling and remaining limits.
 
 - B08 verified: RecognitionContractsTest comprehensive (detection/result/fusion/fake contracts); :core:model:test BUILD SUCCESSFUL. Depends on A01 (done). NEXT = C01.
 
+
+## 2026-12-29 — Kilo B01 demo/release UI boundary review (kilo/continuous-dev @ ce1804e)
+
+- B01 verified: MainActivity gates demo screens behind demoMode=true; release RESULTS?RoomBatchScreen (real data); assembleDebug BUILD SUCCESSFUL. FR-15 per-state verification needs a device (none available) — test-env block, not code defect. Depends on A00 (done). NEXT = F02.
+
