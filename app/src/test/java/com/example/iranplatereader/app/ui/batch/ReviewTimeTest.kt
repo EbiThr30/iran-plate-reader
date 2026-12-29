@@ -30,4 +30,10 @@ class ReviewTimeTest {
         assertEquals("PT1.200S", sourceClockLabel(1200, 1, 1000))
         assertEquals("نامعلوم", sourceClockLabel(10, 1, 0))
     }
+    @Test fun historySourceNeverInventsCameraOrVideo() {
+        assertEquals("فایل ویدئو", batchSourceLabel("VIDEO_FILE"))
+        assertEquals("دوربین", batchSourceLabel("LIVE_CAMERA"))
+        assertEquals("نامعلوم یا تأییدنشده", batchSourceLabel(null))
+        assertEquals("نامعلوم یا تأییدنشده", batchSourceLabel("unrecognized"))
+    }
 }

@@ -37,3 +37,9 @@ internal fun parseReviewDateRange(start: String, end: String): ReviewDateRange? 
 internal fun sourceClockLabel(ticks: Long, numerator: Long, denominator: Long): String =
     runCatching { SourceTimestamp(ticks, SourceTimebase(numerator, denominator)).toIso8601Duration() }
         .getOrElse { "نامعلوم" }
+
+internal fun batchSourceLabel(source: String?): String = when (source) {
+    "VIDEO_FILE" -> "فایل ویدئو"
+    "LIVE_CAMERA" -> "دوربین"
+    else -> "نامعلوم یا تأییدنشده"
+}

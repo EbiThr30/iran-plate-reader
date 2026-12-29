@@ -9,20 +9,20 @@ classified vehicle.
 
 ## آزمایش روی گوشی
 
-۱. از بخش Actions شاخهٔ codex/plate-integration فایل app-debug-apk را
+۱. از بخش Actions شاخهٔ main فایل app-debug-apk را
 دریافت و از حالت فشرده خارج کنید. نسخهٔ آزمایشی برای Android 10 به بالا است.
 هنگام نصب مجدد، تفاوت امضای نسخه‌های آزمایشی ممکن است مانع به‌روزرسانی شود.
 قبل از حذف هر نسخه، از اطلاعات مورد نیاز خروجی بگیرید.
 
-۲. [فایل مدل مخصوص این نسخه](https://huggingface.co/shahriarhd/iranian-car-plate-recognition-yolov8/resolve/7f974565b3eee64b2b1ec21ee37c0a6c471237a6/iran_lpr_yolov8_640.onnx)
-را جداگانه بگیرید. در «انتخاب ورودی» روی «انتخاب مدل آفلاین» بزنید.
-فقط همین نسخه پذیرفته می‌شود. بدون مدل، پیش‌نمایش و رمزگشایی فعال می‌ماند.
-اگر حین پیش‌نمایش مدل را نصب کردید، دوربین را متوقف و دوباره شروع کنید.
+۲. مدل واقعی داخل APK نیست. بدون مدل، پیش‌نمایش و رمزگشایی فعال است.
+فعال‌سازی یا توزیع مدل تنها پس از مستند شدن مجوز دقیق وزن، دادهٔ آموزش و
+آزمون مستقل روی دادهٔ مجاز انجام می‌شود. در حال حاضر تشخیص واقعی تأیید نشده است.
+وضعیت فایل و هش محلی را در «مدیریت مدل» ببینید.
 
 ۳. با یک ویدئوی مجاز یا دوربین شروع کنید. در «بازبینی و خروجی گروه‌ها»
 فریم و برش پلاک را ببینید. متن را بررسی و در صورت نیاز اصلاح کنید.
 صفحات «نمونه» دادهٔ واقعی ندارند. برای خروجی انتخابی، ابتدا رکوردها
-را تیک بزنید. بدون انتخاب، همهٔ رکوردهای گروه از جمله ردشده‌ها با وضعیتشان صادر می‌شوند.
+را تیک بزنید. بدون انتخاب هیچ خروجی ایجاد نمی‌شود؛ فقط رکوردهای صریحاً انتخاب‌شده، تأییدشدهٔ انسانی و دارای اطلاعات و شواهد کامل صادر می‌شوند.
 برای دریافت تصاویر همراه جدول از ZIP استفاده کنید.
 
 ## Data handling and limits
@@ -33,11 +33,11 @@ classified vehicle.
   The weights are not in the repo or APK. [Model card](https://huggingface.co/shahriarhd/iranian-car-plate-recognition-yolov8).
   No commercial clearance or validated accuracy is claimed. Release inference
   remains gated pending rights, representative validation and hardware tests.
-- Sample interval is 200 ms of video time and 500 ms of camera time.
+- Video sampling is selectable at 100/200/500 ms of source time (default 200 ms); the camera path uses its existing cadence.
   Raw predictions use a 0.45 score threshold, letterbox reversal and overlap
   suppression. The draft passenger grammar leaves incomplete readings for
   manual review. Special markers and ambiguous shared glyphs are skipped.
-  A plate box without any readable glyph does not create an entry.
+  The video path may retain a box-only uncertain candidate for manual review; no text is invented.
 - Each input session creates a batch on first saved reading. Recent overlapping
   plate boxes can share a track. The best complete reading takes priority, then
   the highest minimum score. This is a heuristic, not calibrated confidence.
@@ -46,11 +46,18 @@ classified vehicle.
 - The app stores sensitive evidence locally. Exporting to a document provider
   can share that data. Use authorized footage and choose destinations carefully.
   Standalone CSV and XLSX are tables. ZIP requires both images for every selected
-  record and includes a workbook with embedded images. Current limits are 2 MiB
-  per image and 8 MiB combined. Export smaller selections if necessary.
+  record and includes a workbook with embedded images. ZIP streams paired evidence and the workbook; no legacy 8 MiB aggregate cap. Individual evidence decoding remains bounded. Never treat a successful build as a measured field result.
 - Automated checks do not substitute for phone testing. Record exact matches,
   missed plates, duplicates, latency, memory, thermal behavior and camera
   rotation on permitted held-out day and night footage before deployment.
+
+## Synthetic validation
+Run `python tools/video_inspector/synthetic_clips.py <new-output-folder>` with
+FFmpeg/FFprobe installed. Six silent abstract clips check media decoding; they
+contain no real plate identifiers, street footage, OCR truths or model weights.
+The checked-in test-only fixtures are not part of the production APK.
+See [phase 3 validation](docs/PHASE3_VALIDATION.md). Android emulator tests are
+distinct from build/host tests; physical-device acceptance is still required.
 
 ## Out of scope
 Automatic violation detection, fines or other legal decisions, blacklists, face

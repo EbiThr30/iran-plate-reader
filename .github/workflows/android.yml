@@ -3,6 +3,12 @@ name: Android CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      emulator_smoke:
+        description: Run one synthetic Android emulator test job
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,6 +55,17 @@ jobs:
       - name: Run unit tests, compile device tests and lint
         run: ./gradlew test :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug --continue
 
+      - name: Upload emulator smoke APK pair
+        if: github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, '[emulator-smoke]') || inputs.emulator_smoke == true)
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-emulator-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 2
+
       - name: Check executed unit tests
         if: always()
         run: |
@@ -75,7 +92,9 @@ jobs:
           python-version: "3.13"
 
       - name: Test synthetic dataset tooling
-        run: python -m unittest discover -s data-collection/tests -v
+        run: |
+          python -m unittest discover -s data-collection/tests -v
+          python -m unittest discover -s benchmark/tests -v
 
   local-agent-tests:
     runs-on: windows-latest
@@ -88,3 +107,40 @@ jobs:
         run: |
           .\tools\local-agent\test-run-phase.ps1
           .\tools\local-agent\test-create-models.ps1
+
+
+  synthetic-emulator:
+    if: github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, '[emulator-smoke]') || inputs.emulator_smoke == true)
+    needs: build-test-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ""
+          accept-android-sdk-licenses: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-emulator-apks
+          path: smoke-apks
+      - name: Run synthetic device smoke on one disposable emulator
+        run: |
+          mkdir -p smoke-pair
+          cp "$(find smoke-apks -name app-debug.apk -type f -print -quit)" smoke-pair/
+          cp "$(find smoke-apks -name app-debug-androidTest.apk -type f -print -quit)" smoke-pair/
+          bash tools/emulator/run-synthetic-ci.sh smoke-pair
+      - name: Save synthetic run result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-emulator-results
+          path: |
+            instrumentation.log
+            emulator-boot.log
+          if-no-files-found: ignore
+          retention-days: 2

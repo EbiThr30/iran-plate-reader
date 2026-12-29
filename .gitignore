@@ -23,3 +23,5 @@ __pycache__/
 !app/src/androidTest/assets/synthetic-rotated.mp4
 !app/src/androidTest/assets/synthetic-long-video.mp4
 /data-collection/private/
+
+!app/src/androidTest/assets/synthetic-abstract-*.mp4

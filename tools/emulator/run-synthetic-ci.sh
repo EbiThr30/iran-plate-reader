@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# A disposable GitHub-hosted runner only. Never connect to a real device.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == "true" ]] || { echo "Hosted CI only."; exit 2; }
+[[ -e /dev/kvm ]] || { echo "KVM missing; no Android runtime tests executed."; exit 2; }
+SDK="${ANDROID_HOME:?Android SDK required}"
+IMAGE="system-images;android-35;google_apis;x86_64"
+AVD="lpi-synthetic-ci"
+SERIAL="emulator-5554"
+APKS="${1:?directory containing app-debug.apk and app-debug-androidTest.apk}"
+# Only the disposable hosted VM's KVM is accessed.
+if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+  sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+fi
+sdkmanager "platform-tools" "emulator" "$IMAGE"
+printf 'no\n' | avdmanager create avd --name "$AVD" --package "$IMAGE" --force
+ADB="$SDK/platform-tools/adb"
+EMULATOR="$SDK/emulator/emulator"
+"$ADB" start-server
+# Refuse to start alongside any existing device; no actual device is queried.
+[[ "$("$ADB" devices | awk 'NR > 1 && NF { print $1 }')" == "" ]] || { echo "Unexpected Android device."; exit 2; }
+"$EMULATOR" -avd "$AVD" -port 5554 -no-window -no-audio -no-snapshot -wipe-data \
+  -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > emulator-boot.log 2>&1 &
+emu_pid=$!
+cleanup() { kill "$emu_pid" 2>/dev/null || true; wait "$emu_pid" 2>/dev/null || true; }
+trap cleanup EXIT
+timeout 240 "$ADB" -s "$SERIAL" wait-for-device
+for attempt in $(seq 1 90); do
+  [[ "$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')" == "1" ]] && break
+  sleep 2
+done
+[[ "$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')" == "1" ]] || { echo "Emulator boot timeout."; exit 2; }
+[[ "$("$ADB" devices | awk 'NR > 1 && NF { print $1 }')" == "$SERIAL" ]] || { echo "Unexpected devices."; exit 2; }
+"$ADB" -s "$SERIAL" shell input keyevent 82
+"$ADB" -s "$SERIAL" install -t "$APKS/app-debug.apk"
+"$ADB" -s "$SERIAL" install -t "$APKS/app-debug-androidTest.apk"
+# Explicit allowlist of tests using synthetic assets/Room. No model runtime test.
+CLASSES="com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.DemoNavigationTest"
+timeout 600 "$ADB" -s "$SERIAL" shell am instrument -w -r -e class "$CLASSES" \
+  com.example.iranplatereader.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
+# adb can exit zero even when Android reports a failed test.
+python3 - <<'PY'
+import re
+from pathlib import Path
+out=Path("instrumentation.log").read_text()
+match=re.search(r"^OK \(([1-9][0-9]*) tests?\)\s*$",out,re.MULTILINE)
+assert match and "FAILURES!!!" not in out and "INSTRUMENTATION_FAILED" not in out, "Synthetic instrumentation did not pass"
+assert "INSTRUMENTATION_STATUS_CODE: -3" not in out and "INSTRUMENTATION_STATUS_CODE: -4" not in out, "Skipped or assumption-failed test"
+print("Synthetic instrumentation passed:",match.group(1),"tests")
+PY

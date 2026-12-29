@@ -229,7 +229,7 @@ internal fun DemoNavigation(
                 composable(Screen.RESULTS.name) { RoomBatchScreen() }
             }
             composable(Screen.REPORTS.name) { RoomBatchScreen(pageTitle = "گزارش و خروجی") }
-            composable(Screen.HISTORY.name) { RoomBatchScreen(pageTitle = "تاریخچه") }
+            composable(Screen.HISTORY.name) { RoomBatchScreen(pageTitle = "تاریخچه", historyView = true) }
             if (featurePolicy.modelManagerEnabled) {
                 composable(Screen.MODELS.name) {
                     val state by videoImport.state.collectAsState()

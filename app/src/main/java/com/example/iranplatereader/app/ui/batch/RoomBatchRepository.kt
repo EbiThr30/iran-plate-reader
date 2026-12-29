@@ -29,6 +29,7 @@ internal data class BatchSnapshot(
     val records: List<ReviewRecord>,
     val violations: List<ViolationTypeEntity>,
     val addresses: List<AddressPresetEntity>,
+    val sourceKindsByProject: Map<String, String> = emptyMap(),
 )
 
 internal fun filterRecords(
@@ -49,10 +50,11 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
     suspend fun load(batchId: String?): BatchSnapshot = db.withTransaction {
         val batches = db.batchDao().getAll()
         val batch = batches.firstOrNull { it.id == batchId }
+        val sourceKindsByProject = db.projectDao().getAll().associate { it.id to it.sourceKind }
         val violations = db.violationTypeDao().getAll()
         val addresses = db.addressPresetDao().getAll()
         val records = batch?.let { selected ->
-            val source = db.projectDao().findById(selected.projectId)?.sourceKind
+            val source = sourceKindsByProject[selected.projectId]
             val tracks = db.vehicleTrackDao().getByProject(selected.projectId).associateBy { it.id }
             db.plateEntryDao().getByBatch(selected.id).sortedBy { it.id }.map { entry ->
                 val result = entry.vehicleResultId?.let { db.vehicleResultDao().findById(it) }
@@ -69,7 +71,7 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
                 )
             }
         }.orEmpty()
-        BatchSnapshot(batches, batch, records, violations, addresses)
+        BatchSnapshot(batches, batch, records, violations, addresses, sourceKindsByProject)
     }
 
     suspend fun observations(batchId: String, entryId: String): List<PlateObservationEntity> = db.withTransaction {

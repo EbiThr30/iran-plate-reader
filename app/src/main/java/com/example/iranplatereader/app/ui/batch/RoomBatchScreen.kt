@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, pageTitle: String = "گروه‌ها و بازبینی") {
+internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, pageTitle: String = "گروه‌ها و بازبینی", historyView: Boolean = false) {
     val context = LocalContext.current
     val database = remember(context.applicationContext, databaseOverride) {
         databaseOverride ?: PlateReaderDatabase.create(context.applicationContext)
@@ -160,6 +160,8 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
         if (data != null && !busy) {
             if (batchId == null) {
                 if (data.batches.isEmpty()) Text("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
+                Text(if (historyView) "تاریخچهٔ نوبت‌های ثبت‌شده، تازه‌ترین ابتدا؛ هر نوبت را برای بازبینی باز کنید."
+                    else "یک گروه را برای گزارش فیلترشده و خروجی انتخابی باز کنید.")
                 Text("بازهٔ تاریخ ثبت گروه (تقویم میلادی و زمان محلی دستگاه، نه تاریخ ضبط ویدئو)")
                 OutlinedTextField(dateStart, { dateStart = it }, label = { Text("از YYYY-MM-DD") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(dateEnd, { dateEnd = it }, label = { Text("تا YYYY-MM-DD") }, modifier = Modifier.fillMaxWidth())
@@ -169,9 +171,11 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                     dateRange.contains(registrationDate(it, localZone))
                 }
                 if (dateRange != null && shownBatches.isEmpty() && data.batches.isNotEmpty()) Text("گروهی در این بازه ثبت نشده است.")
+                Text("تعداد گروه‌های نمایش‌داده‌شده: ${shownBatches.size}")
                 shownBatches.forEach { batch ->
                     OutlinedButton(onClick = { snapshot = null; batchId = batch.id }, modifier = Modifier.fillMaxWidth().testTag("batch_${batch.id}")) {
-                        Text(batch.name + "\nثبت محلی: " + registrationLabel(batch, localZone))
+                        Text(batch.name + "\nثبت محلی: " + registrationLabel(batch, localZone)
+                            + "\nمنبع: " + batchSourceLabel(data.sourceKindsByProject[batch.projectId]))
                     }
                 }
             } else if (data.batch == null) {
