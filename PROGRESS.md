@@ -184,3 +184,8 @@ installation steps, data handling and remaining limits.
 
 - B06 verified: PipelineFrameProcessor bridges FrameSource?RecognitionPipeline?PlateSession; :app:testDebugUnitTest green (BUILD SUCCESSFUL). Depends on A02 (done). NEXT = B07.
 
+
+## 2026-12-29 — Kilo B08 recognition contracts review (kilo/continuous-dev @ 6ae154c)
+
+- B08 verified: RecognitionContractsTest comprehensive (detection/result/fusion/fake contracts); :core:model:test BUILD SUCCESSFUL. Depends on A01 (done). NEXT = C01.
+
