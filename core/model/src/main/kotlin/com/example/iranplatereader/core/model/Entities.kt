@@ -103,6 +103,8 @@ data class VehicleResult(
     val address: String? = null,
     val gpsLat: Double? = null,
     val gpsLon: Double? = null,
+    val frameImageId: String? = null,
+    val cropImageId: String? = null,
 ) {
     init {
         require(confidence == null || confidence.isFinite() && confidence in 0.0..1.0) {

@@ -20,6 +20,8 @@ import com.example.iranplatereader.core.model.VehicleResultId
 import com.example.iranplatereader.core.model.VehicleTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.Instant
@@ -189,5 +191,39 @@ class DomainMappersTest {
         assertEquals(track, track.toEntity().toDomain())
         assertEquals(result, result.toEntity().toDomain())
         assertEquals(job, job.toEntity().toDomain())
+    }
+
+    @Test
+    fun `vehicle result round trips frameImageId and cropImageId including distinct values and null`() {
+        val nullImages = VehicleResult(
+            id = VehicleResultId.newId(),
+            trackId = TrackId.newId(),
+            selectedObservationId = null,
+            originalOcrText = null,
+            normalizedOcrText = null,
+            plateText = null,
+            confidence = null,
+            status = RecognitionStatus.NEEDS_REVIEW,
+        )
+        assertEquals(nullImages, nullImages.toEntity().toDomain())
+        assertNull(nullImages.toEntity().frameImageId)
+        assertNull(nullImages.toEntity().cropImageId)
+
+        val withImages = VehicleResult(
+            id = VehicleResultId.newId(),
+            trackId = TrackId.newId(),
+            selectedObservationId = null,
+            originalOcrText = null,
+            normalizedOcrText = null,
+            plateText = null,
+            confidence = null,
+            status = RecognitionStatus.NEEDS_REVIEW,
+            frameImageId = UUID.randomUUID().toString(),
+            cropImageId = UUID.randomUUID().toString(),
+        )
+        assertEquals(withImages, withImages.toEntity().toDomain())
+        assertEquals(withImages.frameImageId, withImages.toEntity().frameImageId)
+        assertEquals(withImages.cropImageId, withImages.toEntity().cropImageId)
+        assertNotEquals(withImages.frameImageId, withImages.cropImageId)
     }
 }

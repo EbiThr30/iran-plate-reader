@@ -122,6 +122,8 @@ fun VehicleResult.toEntity() = VehicleResultEntity(
     address = address,
     gps_lat = gpsLat,
     gps_lon = gpsLon,
+    frameImageId = frameImageId,
+    cropImageId = cropImageId,
 )
 
 fun VehicleResultEntity.toDomain() = VehicleResult(
@@ -138,6 +140,8 @@ fun VehicleResultEntity.toDomain() = VehicleResult(
     address = address,
     gpsLat = gps_lat,
     gpsLon = gps_lon,
+    frameImageId = frameImageId,
+    cropImageId = cropImageId,
 )
 
 private fun optionalInstant(seconds: Long?, nanos: Int?): Instant? {
