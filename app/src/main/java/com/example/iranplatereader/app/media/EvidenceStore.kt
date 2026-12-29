@@ -30,7 +30,22 @@ import kotlinx.coroutines.withContext
 class EvidenceStore(context: Context) : EvidenceImageSource {
     private val directory = File(context.applicationContext.filesDir, "plate-evidence")
 
+    // Test seam: inject failure into the Nth save() call (1-indexed).
+    internal var failOnSaveNumber: Int? = null
+        private set
+    private var saveCount = 0
+
+    internal fun failOnSave(number: Int) {
+        failOnSaveNumber = number
+        saveCount = 0
+    }
+
     suspend fun save(bitmap: Bitmap): EvidenceImageId {
+        saveCount++
+        if (failOnSaveNumber != null && saveCount >= failOnSaveNumber) {
+            failOnSaveNumber = null
+            throw IOException("Injected evidence store failure")
+        }
         val id = EvidenceImageId(UUID.randomUUID())
         var published = false
         try {

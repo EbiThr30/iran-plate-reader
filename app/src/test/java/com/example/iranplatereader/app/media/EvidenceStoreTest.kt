@@ -1,20 +1,27 @@
 package com.example.iranplatereader.app.media
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.iranplatereader.app.media.PlateSession
+import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.export.EvidenceImageFormat
 import com.example.iranplatereader.core.export.EvidenceImageId
+import com.example.iranplatereader.core.model.SourceKind
 import java.io.File
 import java.io.IOException
 import java.util.Random
 import java.util.UUID
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -99,6 +106,104 @@ class EvidenceStoreTest {
             assertEquals(before, directory.list()?.toSet().orEmpty())
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun secondImageWriteFailureLeavesOldPairReadableAndNoDanglingReferences() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = EvidenceStore(context)
+        val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+        try {
+            withContext(Dispatchers.IO) {
+                val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                val session = PlateSession(SourceKind.LIVE_CAMERA)
+                val boxA = Hit(0, .9f, 160f, 100f, 160f, 36f)
+                val boxB = Hit(0, .9f, 80f, 100f, 60f, 36f)
+                val readingA = Reading(boxA, "12ب34567", .83f)
+                val readingB = Reading(boxB, "12ب34567", .83f)
+
+                session.record(db, store, bitmap, 0, readingA)
+                assertEquals(1, session.count)
+
+                val batchId = db.batchDao().getAll().single().id
+                val projectId = db.batchDao().findById(batchId)!!.projectId
+                val trackA = db.vehicleTrackDao().getByProject(projectId).single()
+                val resultA = db.vehicleResultDao().getByTrack(trackA.id).single()
+                val frameIdA = EvidenceImageId(UUID.fromString(resultA.frameImageId!!))
+                val cropIdA = EvidenceImageId(UUID.fromString(resultA.cropImageId!!))
+
+                store.failOnSave(2)
+                val bitmapB = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                assertThrows(IOException::class.java) {
+                    session.record(db, store, bitmapB, 100_000L, readingB)
+                }
+
+                val oldFrame = requireNotNull(store.openImage(frameIdA))
+                val oldCrop = requireNotNull(store.openImage(cropIdA))
+                oldFrame.inputStream.use { it.readBytes() }
+                oldCrop.inputStream.use { it.readBytes() }
+
+                val directory = File(context.filesDir, "plate-evidence")
+                val remaining = directory.list()?.toSet().orEmpty()
+                assertEquals(setOf("${frameIdA.value}.jpg", "${cropIdA.value}.jpg"), remaining)
+                assertEquals(1, db.plateEntryDao().getByBatch(batchId).size)
+
+                session.record(db, store, bitmapB, 200_000L, readingB)
+                assertEquals(2, db.plateEntryDao().getByBatch(batchId).size)
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun dbTransactionFailureLeavesNoDanglingReferencesAndRetryDoesNotDuplicate() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = EvidenceStore(context)
+        val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+        try {
+            withContext(Dispatchers.IO) {
+                val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                val session = PlateSession(SourceKind.LIVE_CAMERA)
+                val boxA = Hit(0, .9f, 160f, 100f, 160f, 36f)
+                val boxB = Hit(0, .9f, 80f, 100f, 60f, 36f)
+                val readingA = Reading(boxA, "12ب34567", .83f)
+                val readingB = Reading(boxB, "12ب34567", .83f)
+
+                session.record(db, store, bitmap, 0, readingA)
+                assertEquals(1, session.count)
+
+                val batchId = db.batchDao().getAll().single().id
+                val projectId = db.batchDao().findById(batchId)!!.projectId
+                val trackA = db.vehicleTrackDao().getByProject(projectId).single()
+                val resultA = db.vehicleResultDao().getByTrack(trackA.id).single()
+                val frameIdA = EvidenceImageId(UUID.fromString(resultA.frameImageId!!))
+                val cropIdA = EvidenceImageId(UUID.fromString(resultA.cropImageId!!))
+
+                val bitmapB = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                db.close()
+                assertThrows(Exception::class.java) {
+                    session.record(db, store, bitmapB, 100_000L, readingB)
+                }
+
+                val directory = File(context.filesDir, "plate-evidence")
+                val remaining = directory.list()?.toSet().orEmpty()
+                assertEquals(setOf("${frameIdA.value}.jpg", "${cropIdA.value}.jpg"), remaining)
+
+                val db2 = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+                val session2 = PlateSession(SourceKind.LIVE_CAMERA)
+                try {
+                    withContext(Dispatchers.IO) {
+                        session2.record(db2, store, bitmap, 0, readingA)
+                        session2.record(db2, store, bitmapB, 100_000L, readingB)
+                        assertEquals(2, db2.plateEntryDao().getByBatch(db2.batchDao().getAll().single().id).size)
+                    }
+                } finally {
+                    db2.close()
+                }
+            }
+        } finally {
         }
     }
 }
