@@ -9,6 +9,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.room.withTransaction
 import com.example.iranplatereader.app.media.EvidenceStore
 import com.example.iranplatereader.app.ui.batch.ReviewRecord
@@ -81,7 +83,7 @@ internal fun ExportScreen(
                 status = "انتخاب قبلی معتبر نیست؛ دوباره خروجی بگیرید."
             }
         }
-        OutlinedButton(enabled = canExport && !running && pending == null, onClick = {
+        OutlinedButton(enabled = canExport && !running && pending == null, modifier = Modifier.testTag("export_$extension"), onClick = {
             pending = batchId
             frozenPreview = previewRecords.toList()
             picker.launch("plate_report_${System.currentTimeMillis()}.$extension")

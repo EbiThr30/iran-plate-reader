@@ -48,14 +48,14 @@ class ScreenshotTests {
     }
 
     @Test
-    fun resultsWithMockData() {
-        compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
-        compose.onRoot().captureRoboImage("results_with_data.png")
+    fun reportsScreen() {
+        compose.onNodeWithTag("nav_REPORTS").performScrollTo().performClick()
+        compose.onRoot().captureRoboImage("reports.png")
     }
 
     @Test
     fun resultsEmptyState() {
-        compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
+        compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
         compose.onRoot().captureRoboImage("results_empty.png")
     }
 
@@ -66,8 +66,8 @@ class ScreenshotTests {
     }
 
     @Test
-    fun vehicleDetailScreen() {
-        compose.onNodeWithTag("nav_VEHICLE").performScrollTo().performClick()
-        compose.onRoot().captureRoboImage("vehicle_detail.png")
+    fun modelManagerScreen() {
+        compose.onNodeWithTag("nav_MODELS").performScrollTo().performClick()
+        compose.onRoot().captureRoboImage("models.png")
     }
 }

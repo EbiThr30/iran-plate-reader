@@ -63,7 +63,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.iranplatereader.R
-import com.example.iranplatereader.BuildConfig
 import com.example.iranplatereader.app.media.DecodeStatus
 import com.example.iranplatereader.app.media.LiveCameraPreview
 import com.example.iranplatereader.app.media.VideoImportViewModel
@@ -145,7 +144,8 @@ private fun PlateReaderDemo(repository: ThemeSettingsRepository) {
                 if (videoImport.state.value.decodeStatus == DecodeStatus.RUNNING) videoImport.pause()
             }) {
             Surface(modifier = Modifier.fillMaxSize()) {
-                DemoNavigation(settings, saving, videoImport, BuildConfig.DEMO, DemoFeaturePolicy(liveCameraEnabled = true, modelManagerEnabled = true)) { newSettings ->
+                // The installable debug app uses real routes, not demonstration records.
+                DemoNavigation(settings, saving, videoImport, false, DemoFeaturePolicy(liveCameraEnabled = true, modelManagerEnabled = true)) { newSettings ->
                     if (!saving) {
                         saving = true
                         scope.launch {
@@ -203,9 +203,9 @@ internal fun DemoNavigation(
                     (screen != Screen.MODELS || featurePolicy.modelManagerEnabled)
             }.forEach { screen ->
                 if (current?.destination?.route == screen.name) {
-                    Button(onClick = {}, modifier = Modifier.testTag("nav_${screen.name}")) { Text(if (screen == Screen.RESULTS && !demoMode) "نتایج" else screen.title) }
+                    Button(onClick = {}, modifier = Modifier.testTag("nav_${screen.name}")) { Text(if (screen == Screen.RESULTS && !demoMode) "بازبینی کارت‌ها" else screen.title) }
                 } else {
-                    OutlinedButton(onClick = { navigate(screen) }, modifier = Modifier.testTag("nav_${screen.name}")) { Text(if (screen == Screen.RESULTS && !demoMode) "نتایج" else screen.title) }
+                    OutlinedButton(onClick = { navigate(screen) }, modifier = Modifier.testTag("nav_${screen.name}")) { Text(if (screen == Screen.RESULTS && !demoMode) "بازبینی کارت‌ها" else screen.title) }
                 }
             }
         }
@@ -241,7 +241,7 @@ internal fun DemoNavigation(
             }
             composable(Screen.SETTINGS.name) {
                 val state by videoImport.state.collectAsState()
-                SettingsScreen(settings, saving, saveSettings, state.decodeStatus)
+                SettingsScreen(settings, saving, saveSettings, state.decodeStatus, videoImport)
             }
             composable(Screen.ABOUT.name) { AboutScreen(demoMode) }
         }
@@ -472,7 +472,7 @@ private fun ModelManagerScreen() = Page("مدیریت مدل") {
 }
 
 @Composable
-private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (ThemeSettings) -> Unit, decode: DecodeStatus) = Page("تنظیمات") {
+private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (ThemeSettings) -> Unit, decode: DecodeStatus, videoImport: VideoImportViewModel) = Page("تنظیمات") {
     var tab by rememberSaveable { mutableStateOf("عمومی") }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("عمومی", "تخلفات", "منابع ورودی", "حساب و قفل").forEach { label ->
@@ -484,7 +484,10 @@ private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (Them
         "تخلفات" -> ViolationSettingsPanel()
         "منابع ورودی" -> SourceStatusPanel(decode)
         "حساب و قفل" -> com.example.iranplatereader.app.security.LocalAppLockSettings()
-        else -> GeneralSettings(settings, saving, save)
+        else -> {
+            GeneralSettings(settings, saving, save)
+            com.example.iranplatereader.app.media.VideoProcessingOptionsPanel(videoImport)
+        }
     }
 }
 

@@ -144,3 +144,11 @@ jobs:
             emulator-boot.log
           if-no-files-found: ignore
           retention-days: 2
+      - name: Save actual operational UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: operational-ui-screenshots
+          path: operational-ui-screenshots/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -6,6 +6,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 
 @Composable
 internal fun VideoProcessingOptionsPanel(model: VideoImportViewModel) {
@@ -17,6 +19,7 @@ internal fun VideoProcessingOptionsPanel(model: VideoImportViewModel) {
     VideoSampling.entries.forEach { sampling ->
         OutlinedButton(
             enabled = editable,
+            modifier = Modifier.testTag("sampling_${sampling.name}"),
             onClick = { model.setProcessingOptions(options.copy(sampling = sampling)) },
         ) { Text(if (options.sampling == sampling) "✓ ${sampling.label}" else sampling.label) }
     }
@@ -24,6 +27,7 @@ internal fun VideoProcessingOptionsPanel(model: VideoImportViewModel) {
     EvidenceResolution.entries.forEach { resolution ->
         OutlinedButton(
             enabled = editable,
+            modifier = Modifier.testTag("resolution_${resolution.name}"),
             onClick = { model.setProcessingOptions(options.copy(evidenceResolution = resolution)) },
         ) { Text(if (options.evidenceResolution == resolution) "✓ ${resolution.label}" else resolution.label) }
     }

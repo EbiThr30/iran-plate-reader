@@ -35,9 +35,35 @@ done
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug.apk"
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug-androidTest.apk"
 # Explicit allowlist of tests using synthetic assets/Room. No model runtime test.
-CLASSES="com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.DemoNavigationTest"
+CLASSES="com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest"
 timeout 600 "$ADB" -s "$SERIAL" shell am instrument -w -r -e class "$CLASSES" \
   com.example.iranplatereader.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
+# Pull only predeclared app-private synthetic screenshots from the isolated emulator.
+mkdir -p operational-ui-screenshots
+for name in 01-dashboard 02-import 03-import-camera 04-results-empty 05-reports-empty \
+  06-history-empty 07-models 08-settings-general 09-settings-processing \
+  10-settings-violations-empty 11-settings-violation-added 12-settings-sources \
+  13-settings-account-lock 14-about 15-about-license 16-results-fixture \
+  17-report-filters 18-review-detail 19-review-edit 20-review-rejected; do
+  "$ADB" -s "$SERIAL" exec-out run-as com.example.iranplatereader cat "files/synthetic-screenshots/$name.png" > "operational-ui-screenshots/$name.png" || true
+done
+python3 - <<'PYSCREEN'
+from pathlib import Path
+import hashlib, json, struct
+root = Path("operational-ui-screenshots")
+items = []
+for p in sorted(root.glob("*.png")):
+    raw = p.read_bytes()
+    if len(raw) >= 24 and raw.startswith(b"\x89PNG\r\n\x1a\n") and raw[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", raw[16:24])
+        if w and h:
+            items.append({"file": p.name, "width": w, "height": h, "sha256": hashlib.sha256(raw).hexdigest()})
+            continue
+    p.unlink()  # only invalid generated snapshot destinations
+(root/"MANIFEST.json").write_text(json.dumps({"scope": "actual disposable Android emulator, empty/synthetic fixture only", "screenshots": items}, indent=2))
+assert len(items) == 20, f"Expected 20 actual screenshots, got {len(items)}"
+print("Actual emulator screenshots captured:", len(items))
+PYSCREEN
 # adb can exit zero even when Android reports a failed test.
 python3 - <<'PY'
 import re

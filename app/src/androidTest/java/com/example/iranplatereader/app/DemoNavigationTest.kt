@@ -51,15 +51,14 @@ class DemoNavigationTest {
     }
 
     @Test
-    fun navigationOpensDemoPages() {
+    fun navigationOpensOperationalPages() {
         val pages = listOf(
             "IMPORT" to "انتخاب ورودی",
-            "PROCESSING" to "پردازش نمونه",
-            "RESULTS" to "نتایج نمونه",
-            "VEHICLE" to "جزئیات خودرو نمونه",
+            "RESULTS" to "گروه‌ها و بازبینی",
             "REPORTS" to "گزارش و خروجی",
             "HISTORY" to "تاریخچه",
             "SETTINGS" to "تنظیمات",
+            "MODELS" to "مدیریت مدل",
             "ABOUT" to "درباره",
             "DASHBOARD" to "داشبورد",
         )
@@ -70,19 +69,15 @@ class DemoNavigationTest {
     }
 
     @Test
-    fun demoWorkflowLinksToResultsDetailAndReports() {
+    fun inputLinksToActualReviewAndReports() {
         compose.onNodeWithText("شروع نوبت • دوربین یا ویدئو").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("انتخاب ورودی")
-        compose.onNodeWithText("نمایش نمونه پردازش").performScrollTo().performClick()
-        compose.onNodeWithTag("page-title").assertTextEquals("پردازش نمونه")
-        compose.onNodeWithText("نمایش نتایج نمونه").performClick()
-        compose.onNodeWithTag("page-title").assertTextEquals("نتایج نمونه")
-        compose.onNodeWithText("جزئیات نمونه").performScrollTo().performClick()
-        compose.onNodeWithTag("page-title").assertTextEquals("جزئیات خودرو نمونه")
-        compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
-        compose.onNodeWithText("گزارش نمونه").performScrollTo().performClick()
+        compose.onNodeWithText("بازبینی و خروجی گروه‌ها").performScrollTo().performClick()
+        compose.onNodeWithTag("page-title").assertTextEquals("گروه‌ها و بازبینی")
+        compose.onNodeWithTag("nav_REPORTS").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")
         compose.onNodeWithText("فقط رکوردهای انتخاب‌شده، تأییدشده و دارای شواهد قابل خروجی هستند.", substring = true).performScrollTo().assertIsDisplayed()
+        listOf("nav_PROCESSING", "nav_VEHICLE", "nav_SAVED").forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
     }
 
     @Test
@@ -166,15 +161,19 @@ class DemoNavigationTest {
     }
 
     @Test
-    fun importFormSurvivesNavigationAndThemeChange() {
+    fun videoOptionsSurviveNavigationAndThemeChange() {
         compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
-        compose.onNodeWithTag("project-name").performTextInput("نمونه")
+        compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().performClick()
+        compose.onNodeWithTag("resolution_STANDARD").performScrollTo().performClick()
         compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
         compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodes(androidx.compose.ui.test.hasText("✓ تیره")).fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
         compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
-        compose.onNodeWithTag("project-name").assertTextContains("نمونه")
+        compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("resolution_STANDARD").performScrollTo().assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("project-name").assertDoesNotExist()
     }
 }

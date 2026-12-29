@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
 import com.example.iranplatereader.core.database.PlateReaderDatabase
@@ -52,8 +53,8 @@ internal fun ViolationSettingsPanel() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("انواع تخلف دستی", style = MaterialTheme.typography.titleMedium)
         Text("افزودن و جایگزینی فقط فهرست را تغییر می‌دهد. گزارش‌های قبلی دست‌نخورده می‌مانند.")
-        OutlinedTextField(title, { title = it }, label = { Text("عنوان جدید") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
-        OutlinedButton(enabled = !busy && title.isNotBlank(), onClick = {
+        OutlinedTextField(title, { title = it }, label = { Text("عنوان جدید") }, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("violation_title"))
+        OutlinedButton(enabled = !busy && title.isNotBlank(), modifier = Modifier.testTag("violation_add"), onClick = {
             val value = title
             perform { it.addViolation(value) }
         }) { Text("افزودن عنوان") }

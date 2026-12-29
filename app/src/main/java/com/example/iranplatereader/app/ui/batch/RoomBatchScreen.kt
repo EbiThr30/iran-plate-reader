@@ -163,8 +163,8 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                 Text(if (historyView) "تاریخچهٔ نوبت‌های ثبت‌شده، تازه‌ترین ابتدا؛ هر نوبت را برای بازبینی باز کنید."
                     else "یک گروه را برای گزارش فیلترشده و خروجی انتخابی باز کنید.")
                 Text("بازهٔ تاریخ ثبت گروه (تقویم میلادی و زمان محلی دستگاه، نه تاریخ ضبط ویدئو)")
-                OutlinedTextField(dateStart, { dateStart = it }, label = { Text("از YYYY-MM-DD") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(dateEnd, { dateEnd = it }, label = { Text("تا YYYY-MM-DD") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(dateStart, { dateStart = it }, label = { Text("از YYYY-MM-DD") }, modifier = Modifier.fillMaxWidth().testTag("date_start"))
+                OutlinedTextField(dateEnd, { dateEnd = it }, label = { Text("تا YYYY-MM-DD") }, modifier = Modifier.fillMaxWidth().testTag("date_end"))
                 val dateRange = parseReviewDateRange(dateStart, dateEnd)
                 if (dateRange == null) Text("بازهٔ تاریخ نامعتبر است؛ تاریخ ابتدا نباید پس از انتها باشد.")
                 val shownBatches = if (dateRange == null) emptyList() else data.batches.filter {
@@ -268,9 +268,9 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                 Text("کل: ${data.records.size} | نمایش: ${filtered.size} | انتخاب: ${selected.size}")
                 Text("وضعیت رکوردها — نیازمند بازبینی: ${data.records.count { it.entry.reviewStatus == "needs_review" }} | تأیید دستی: ${data.records.count { it.entry.reviewStatus == "human_confirmed" }} | رد: ${data.records.count { it.entry.reviewStatus == "rejected" }}")
                 Text("بدون تخلف: ${data.records.count { it.violation.isNullOrBlank() }} | بدون نشانی: ${data.records.count { it.address.isNullOrBlank() }}")
-                OutlinedTextField(search, { search = it }, label = { Text("جستجوی پلاک") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(violationSearch, { violationSearch = it }, label = { Text("فیلتر تخلف") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(addressSearch, { addressSearch = it }, label = { Text("فیلتر نشانی") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(search, { search = it }, label = { Text("جستجوی پلاک") }, modifier = Modifier.fillMaxWidth().testTag("filter_plate"))
+                OutlinedTextField(violationSearch, { violationSearch = it }, label = { Text("فیلتر تخلف") }, modifier = Modifier.fillMaxWidth().testTag("filter_violation"))
+                OutlinedTextField(addressSearch, { addressSearch = it }, label = { Text("فیلتر نشانی") }, modifier = Modifier.fillMaxWidth().testTag("filter_address"))
                 listOf(null, "needs_review", "human_confirmed", "rejected").forEach { value ->
                     OutlinedButton(onClick = { status = value }) { Text("${if (status == value) "✓ " else ""}${if (value == null) "همه وضعیت‌ها" else statusLabel(value)}") }
                 }
@@ -322,15 +322,15 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                 }
                 Text("ثبت دستی برای ${selected.size} کارت انتخاب‌شده", style = MaterialTheme.typography.titleMedium)
                 Text("فیلدهای علامت‌نخورده بدون تغییر می‌مانند. تغییر اطلاعات نیاز به تأیید مجدد دارد.")
-                Row { Checkbox(changeViolation, { changeViolation = it; confirmReplace = false }); Text("تغییر تخلف") }
+                Row { Checkbox(changeViolation, { changeViolation = it; confirmReplace = false }, modifier = Modifier.testTag("change_violation")); Text("تغییر تخلف") }
                 if (changeViolation) ChoiceButtons("تخلف", overrideViolation,
                     data.violations.filter { it.isActive }.map { it.id to it.label }) { overrideViolation = it; confirmReplace = false }
-                Row { Checkbox(changeAddress, { changeAddress = it; confirmReplace = false }); Text("تغییر نشانی") }
+                Row { Checkbox(changeAddress, { changeAddress = it; confirmReplace = false }, modifier = Modifier.testTag("change_address")); Text("تغییر نشانی") }
                 if (changeAddress) {
                     OutlinedTextField(customAddress, { customAddress = it; confirmReplace = false },
-                        label = { Text("نشانی دستی (خالی یعنی پاک‌کردن)") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text("نشانی دستی (خالی یعنی پاک‌کردن)") }, modifier = Modifier.fillMaxWidth().testTag("address_manual"))
                 }
-                Row { Checkbox(confirmReplace, { confirmReplace = it }); Text("تغییر فیلدهای علامت‌خورده برای همین ${selected.size} مورد را تأیید می‌کنم") }
+                Row { Checkbox(confirmReplace, { confirmReplace = it }, modifier = Modifier.testTag("confirm_changes")); Text("تغییر فیلدهای علامت‌خورده برای همین ${selected.size} مورد را تأیید می‌کنم") }
                 Button(
                     enabled = visibleSelection && confirmReplace && (changeViolation || changeAddress) &&
                         chosen.none { it.entry.reviewStatus == "rejected" },

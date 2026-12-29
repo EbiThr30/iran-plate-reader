@@ -1,0 +1,199 @@
+package com.example.iranplatereader.app
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.iranplatereader.core.database.BatchEntity
+import com.example.iranplatereader.core.database.PlateEntryEntity
+import com.example.iranplatereader.core.database.PlateReaderDatabase
+import com.example.iranplatereader.core.database.ProjectEntity
+import com.example.iranplatereader.core.database.VehicleResultEntity
+import com.example.iranplatereader.core.database.VehicleTrackEntity
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real installed-app screens on a disposable emulator, only with empty or invented data.
+ *  Never run against a physical device or a database containing operator records.
+ */
+@RunWith(AndroidJUnit4::class)
+class OperationalScreensAuditTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun screen(route: String, title: String) {
+        compose.onNodeWithTag("nav_$route").performScrollTo().performClick()
+        compose.onNodeWithTag("page-title").performScrollTo().assertTextEquals(title)
+    }
+
+    private fun expect(text: String) {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun snap(name: String) {
+        compose.waitForIdle()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.waitForIdleSync()
+        val directory = File(instrumentation.targetContext.filesDir, "synthetic-screenshots")
+        check(directory.isDirectory || directory.mkdirs())
+        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            File(directory, "$name.png").outputStream().use { output ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+            }
+        } finally { bitmap.recycle() }
+    }
+
+    private fun requireEmptyDb() {
+        val db = PlateReaderDatabase.create(compose.activity.applicationContext)
+        try { runBlocking { assertEquals(0, db.plateEntryDao().countAll()) } }
+        finally { db.close() }
+    }
+
+    @Test fun captureOperationalMenusAndSettings() {
+        requireEmptyDb()
+        listOf("nav_PROCESSING", "nav_VEHICLE", "nav_SAVED").forEach {
+            compose.onNodeWithTag(it).assertDoesNotExist()
+        }
+        screen("SETTINGS", "تنظیمات")
+        compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
+        expect("✓ تیره")
+        screen("DASHBOARD", "داشبورد")
+        expect("مرکز ثبت و بازبینی پلاک")
+        snap("01-dashboard")
+        screen("IMPORT", "انتخاب ورودی")
+        compose.onNodeWithText("انتخاب فایل ویدئو").assertIsEnabled()
+        snap("02-import")
+        compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().performClick()
+        compose.onNodeWithTag("sampling_ECONOMY").assertTextContains("✓", substring = true)
+        compose.onNodeWithText("شروع دوربین موبایل").performScrollTo()
+        snap("03-import-camera")
+        screen("RESULTS", "گروه‌ها و بازبینی")
+        expect("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
+        snap("04-results-empty")
+        screen("REPORTS", "گزارش و خروجی")
+        expect("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
+        compose.onNodeWithTag("date_start").performScrollTo().performTextInput("2026-02-31")
+        expect("بازهٔ تاریخ نامعتبر")
+        compose.onNodeWithTag("date_start").performTextClearance()
+        snap("05-reports-empty")
+        screen("HISTORY", "تاریخچه")
+        expect("تعداد گروه‌های نمایش‌داده‌شده")
+        snap("06-history-empty")
+        screen("MODELS", "مدیریت مدل")
+        expect("فایل مدل در دسترس نیست")
+        compose.onNodeWithText("بررسی دوبارهٔ وضعیت فایل").performScrollTo().performClick()
+        expect("فایل مدل در دسترس نیست")
+        snap("07-models")
+        screen("SETTINGS", "تنظیمات")
+        expect("✓ تیره")
+        snap("08-settings-general")
+        compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("resolution_STANDARD").performScrollTo().performClick()
+        compose.onNodeWithTag("resolution_STANDARD").assertTextContains("✓", substring = true)
+        snap("09-settings-processing")
+        compose.onNodeWithTag("page-title").performScrollTo()
+        compose.onNodeWithText("تخلفات").performScrollTo().performClick()
+        expect("انواع تخلف دستی")
+        compose.onNodeWithTag("violation_add").assertIsNotEnabled()
+        snap("10-settings-violations-empty")
+        val prefix = "عنوان آزمایشی UI"
+        val db = PlateReaderDatabase.create(compose.activity.applicationContext)
+        try {
+            compose.onNodeWithTag("violation_title").performScrollTo().performTextInput(prefix)
+            compose.onNodeWithTag("violation_add").performScrollTo().performClick()
+            expect("$prefix • فعال")
+            compose.onNodeWithText("$prefix • فعال").performScrollTo()
+            snap("11-settings-violation-added")
+            compose.onNodeWithTag("violation_title").performScrollTo().performTextClearance()
+            compose.onNodeWithTag("violation_title").performTextInput("$prefix جدید")
+            compose.onNodeWithText("جایگزینی با عنوان جدید").performScrollTo().performClick()
+            expect("$prefix جدید • فعال")
+            compose.onNodeWithText("غیرفعال کردن").performScrollTo().performClick()
+            expect("$prefix جدید • غیرفعال")
+        } finally {
+            runBlocking {
+                db.violationTypeDao().getAll().filter { it.label.startsWith(prefix) }.forEach {
+                    db.violationTypeDao().deleteById(it.id)
+                }
+            }
+            db.close()
+        }
+        compose.onNodeWithTag("page-title").performScrollTo()
+        compose.onNodeWithText("منابع ورودی").performScrollTo().performClick()
+        expect("دوربین خارجی / شبکه‌ای: در این نسخه متصل نمی‌شود")
+        snap("12-settings-sources")
+        compose.onNodeWithTag("page-title").performScrollTo()
+        compose.onNodeWithText("حساب و قفل").performScrollTo().performClick()
+        expect("قفل محلی برنامه")
+        snap("13-settings-account-lock")
+        screen("ABOUT", "درباره")
+        expect("هیچ ادعایی درباره دقت")
+        snap("14-about")
+        compose.onNodeWithText("مشاهده متن مجوز فونت").performScrollTo().performClick()
+        compose.onNodeWithText("بستن متن مجوز فونت").assertExists()
+        snap("15-about-license")
+    }
+
+    @Test fun captureSyntheticRecordAndVerifyApprovalGates() {
+        requireEmptyDb()
+        val db = PlateReaderDatabase.create(compose.activity.applicationContext)
+        try {
+            runBlocking {
+                db.projectDao().insert(ProjectEntity("ui-audit-p","نوبت آزمایشی UI",1,0,"VIDEO_FILE",null,1,1))
+                db.vehicleTrackDao().upsert(VehicleTrackEntity("ui-audit-t","ui-audit-p",0,1,1,1,1))
+                db.vehicleResultDao().upsert(VehicleResultEntity("ui-audit-r","ui-audit-t",null,null,null,"TEST-ONLY",0.0,"needs_review",null,null))
+                db.batchDao().upsert(BatchEntity("ui-audit-b","گروه آزمایشی UI","ui-audit-p",1,0))
+                db.plateEntryDao().upsert(PlateEntryEntity("ui-audit-e","ui-audit-b","ui-audit-t","ui-audit-r"))
+            }
+            screen("RESULTS", "گروه‌ها و بازبینی")
+            expect("گروه آزمایشی UI")
+            compose.onNodeWithTag("batch_ui-audit-b").performScrollTo()
+            snap("16-results-fixture")
+            compose.onNodeWithTag("batch_ui-audit-b").performClick()
+            expect("کل: 1")
+            compose.onNodeWithTag("export_zip").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithTag("filter_plate").performScrollTo().performTextInput("not-present")
+            expect("رکوردی با این فیلتر پیدا نشد")
+            snap("17-report-filters")
+            compose.onNodeWithTag("filter_plate").performTextClearance()
+            expect("TEST-ONLY")
+            compose.onNodeWithTag("record_ui-audit-e").performScrollTo().performClick()
+            expect("بازبینی رکورد")
+            compose.onNodeWithText("بازبینی رکورد").performScrollTo()
+            snap("18-review-detail")
+            compose.onNodeWithTag("manual_plate").performScrollTo().performTextClearance()
+            compose.onNodeWithTag("manual_plate").performTextInput("TEST-CORRECTED")
+            compose.onNodeWithText("ذخیره پلاک و نیازمند بازبینی").performScrollTo().performClick()
+            compose.waitUntil(10_000) { runBlocking { db.plateEntryDao().findById("ui-audit-e")?.manualPlateText == "TEST-CORRECTED" } }
+            expect("پلاک دستی و تصمیم")
+            compose.onNodeWithText("تأیید دستی").performScrollTo().assertIsNotEnabled()
+            snap("19-review-edit")
+            compose.onNodeWithText("رد").performScrollTo().performClick()
+            expect("بازکردن دوباره برای بازبینی")
+            compose.onNodeWithText("بازکردن دوباره برای بازبینی").performScrollTo()
+            snap("20-review-rejected")
+            compose.onNodeWithText("بازکردن دوباره برای بازبینی").performClick()
+            expect("ذخیره پلاک و نیازمند بازبینی")
+        } finally {
+            runBlocking { db.projectDao().deleteById("ui-audit-p") }
+            db.close()
+        }
+    }
+}
