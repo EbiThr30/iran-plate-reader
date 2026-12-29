@@ -72,7 +72,9 @@ class OverlapPlateTracker : VehicleTracker {
             used += trackId
             result += VehicleInFrame(trackId, detection)
         }
-        active.removeAll { it.trackId !in used }
+        if (detections.isNotEmpty()) {
+            active.removeAll { it.trackId !in used }
+        }
         return result
     }
 
