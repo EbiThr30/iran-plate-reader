@@ -64,7 +64,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
         val bounds = scaledEvidenceBounds(b, bitmap.width, bitmap.height, source.width, source.height)
         val crop = Bitmap.createBitmap(source, bounds.left, bounds.top, bounds.width, bounds.height)
         try {
-            val evidenceFrame = if (kind == SourceKind.VIDEO_FILE) markedEvidenceFrame(source, bounds) else source
+            val evidenceFrame = markedEvidenceFrame(source, bounds)
             try {
                 val name = (if (kind == SourceKind.VIDEO_FILE) "ویدئو " else "دوربین ") + now
                 // Complete the paired files and DB transaction together even if the UI leaves.

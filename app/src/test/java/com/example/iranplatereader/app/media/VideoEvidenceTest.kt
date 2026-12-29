@@ -106,6 +106,41 @@ class VideoEvidenceTest {
         Unit
     }
 
+    @Test
+    fun storedCameraFrameIsOutlinedWithoutChangingCropOrSource() = runBlocking {
+        withContext(Dispatchers.IO) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = EvidenceStore(context)
+            val source = Bitmap.createBitmap(200, 120, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }
+            val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+            try {
+                val session = PlateSession(SourceKind.LIVE_CAMERA)
+                session.record(db, store, source, 1_000L, Reading(Hit(0, .92f, 100f, 60f, 100f, 40f), "SYNTHETIC", .9f))
+                val entry = db.plateEntryDao().getByBatch(db.batchDao().getAll().single().id).single()
+                val result = checkNotNull(db.vehicleResultDao().findById(entry.vehicleResultId!!))
+                val frameId = EvidenceImageId(UUID.fromString(result.frameImageId!!))
+                val cropId = EvidenceImageId(UUID.fromString(result.cropImageId!!))
+                try {
+                    val frame = readBitmap(store, frameId)
+                    val crop = readBitmap(store, cropId)
+                    try {
+                        assertEquals(200, frame.width)
+                        assertEquals(120, frame.height)
+                        assertEquals(100, crop.width)
+                        assertEquals(40, crop.height)
+                        val border = frame.getPixel(50, 60)
+                        assertTrue(Color.green(border) - Color.red(border) > 40)
+                        val cropEdge = crop.getPixel(0, 20)
+                        assertTrue(kotlin.math.abs(Color.green(cropEdge) - Color.red(cropEdge)) < 12)
+                        assertEquals(Color.GRAY, source.getPixel(50, 60))
+                        assertFalse(source.isRecycled)
+                    } finally { frame.recycle(); crop.recycle() }
+                } finally { store.delete(frameId); store.delete(cropId) }
+            } finally { source.recycle(); db.close() }
+        }
+        Unit
+    }
+
     private fun readBitmap(store: EvidenceStore, id: EvidenceImageId): Bitmap =
         checkNotNull(checkNotNull(store.openImage(id)).inputStream.use { BitmapFactory.decodeStream(it) })
 }

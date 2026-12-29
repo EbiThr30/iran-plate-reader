@@ -252,4 +252,59 @@ class PlateSessionTest {
         assertEquals("تجاوز سرعت", record.violation)
         assertEquals("تهران، آزادي", record.address)
     }
+
+    @Test fun staleReviewedPairCannotBeApprovedAndFreshPairCan() = withSession { session, db, store, bitmap ->
+        val repo = RoomBatchRepository(db)
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "TEST", .6f, valid = false))
+        val batch = db.batchDao().getAll().single()
+        val entry = db.plateEntryDao().getByBatch(batch.id).single()
+        repo.addViolation("synthetic title")
+        val v = db.violationTypeDao().getAll().single()
+        repo.setOverrides(batch.id, setOf(entry.id), v.id, null, "synthetic address")
+        val before = repo.load(batch.id).records.single()
+        session.record(db, store, bitmap, 100_000L, Reading(box, "TEST", .9f, valid = false))
+        val fresh = repo.load(batch.id).records.single()
+        assertNotEquals(before.result?.selectedObservationId, fresh.result?.selectedObservationId)
+        assertTrue(runCatching { repo.decideReviewed(before, true) }.isFailure)
+        assertEquals("needs_review", db.plateEntryDao().findById(entry.id)?.reviewStatus)
+        assertNull(db.plateEntryDao().findById(entry.id)?.reviewedAtSeconds)
+        repo.savePlateReviewed(fresh, "TEST-CORRECTED")
+        val corrected = repo.load(batch.id).records.single()
+        repo.decideReviewed(corrected, true)
+        assertEquals("human_confirmed", db.plateEntryDao().findById(entry.id)?.reviewStatus)
+    }
+
+    @Test fun staleBulkSelectionRollsBackAllRows() = withSession { session, db, store, bitmap ->
+        val repo = RoomBatchRepository(db)
+        val a = Hit(0, .9f, 80f, 100f, 60f, 36f)
+        val b = a.copy(x = 240f)
+        session.record(db, store, bitmap, 0, Reading(a, "TEST-A", .8f, valid = false))
+        session.record(db, store, bitmap, 100_000L, Reading(b, "TEST-B", .8f, valid = false))
+        val batch = db.batchDao().getAll().single()
+        val expected = repo.load(batch.id).records
+        assertEquals(2, expected.size)
+        val changed = expected.first()
+        repo.setOverrides(batch.id, setOf(changed.entry.id), null, null, "changed", changeViolation = false)
+        val ids = expected.map { it.entry.id }.toSet()
+        assertTrue(runCatching {
+            repo.setReviewedOverrides(batch.id, ids, expected, null, null, "must not apply", changeViolation = false)
+        }.isFailure)
+        val records = repo.load(batch.id).records
+        assertEquals("changed", records.single { it.entry.id == changed.entry.id }.address)
+        assertNull(records.single { it.entry.id != changed.entry.id }.address)
+    }
+
+    // Reconciled from Kilo's C06/DATA regression idea; no model or real plate needed.
+    @Test fun unreadableObservationRetainsRawTextWithoutInventedNormalizedText() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "SYNTHETIC-UNKNOWN", .5f, valid = false))
+        val batch = db.batchDao().getAll().single()
+        val entry = db.plateEntryDao().getByBatch(batch.id).single()
+        val result = requireNotNull(db.vehicleResultDao().findById(entry.vehicleResultId!!))
+        assertEquals("SYNTHETIC-UNKNOWN", result.originalOcrText)
+        assertNull(result.normalizedOcrText)
+        assertNull(result.plateText)
+        assertEquals("needs_review", entry.reviewStatus)
+    }
 }

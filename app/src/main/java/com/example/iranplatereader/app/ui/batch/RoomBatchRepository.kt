@@ -46,7 +46,43 @@ internal fun filterRecords(
             normalizePersianSearch(it.address.orEmpty()).contains(normalizePersianSearch(address), ignoreCase = true)
     }
 
+internal class StaleReviewException : IllegalArgumentException("Review snapshot changed; reload before deciding")
+
 internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
+    // All screen-initiated writes bind to the exact snapshot the operator saw.
+    // These wrappers and their writes run in one Room transaction.
+    private suspend fun requireCurrent(expected: List<ReviewRecord>, batchId: String, ids: Set<String>) {
+        if (expected.isEmpty() || expected.size != ids.size ||
+            expected.map { it.entry.id }.toSet() != ids ||
+            expected.any { it.entry.batchId != batchId }) throw StaleReviewException()
+        val byId = load(batchId).records.associateBy { it.entry.id }
+        if (expected.any { byId[it.entry.id] != it }) throw StaleReviewException()
+    }
+
+    suspend fun decideReviewed(expected: ReviewRecord, approved: Boolean) = db.withTransaction {
+        requireCurrent(listOf(expected), expected.entry.batchId, setOf(expected.entry.id))
+        decide(expected.entry.id, approved)
+    }
+
+    suspend fun savePlateReviewed(expected: ReviewRecord, text: String) = db.withTransaction {
+        requireCurrent(listOf(expected), expected.entry.batchId, setOf(expected.entry.id))
+        savePlate(expected.entry.id, text)
+    }
+
+    suspend fun reopenReviewed(expected: ReviewRecord) = db.withTransaction {
+        requireCurrent(listOf(expected), expected.entry.batchId, setOf(expected.entry.id))
+        reopen(expected.entry.id)
+    }
+
+    suspend fun setReviewedOverrides(
+        batchId: String, ids: Set<String>, expected: List<ReviewRecord>,
+        violationId: String?, addressId: String?, address: String?,
+        changeViolation: Boolean = true, changeAddress: Boolean = true,
+    ) = db.withTransaction {
+        requireCurrent(expected, batchId, ids)
+        setOverrides(batchId, ids, violationId, addressId, address, changeViolation, changeAddress)
+    }
+
     suspend fun load(batchId: String?): BatchSnapshot = db.withTransaction {
         val batches = db.batchDao().getAll()
         val batch = batches.firstOrNull { it.id == batchId }

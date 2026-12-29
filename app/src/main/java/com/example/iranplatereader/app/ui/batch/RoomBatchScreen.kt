@@ -113,6 +113,18 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                 error = storageError(failure)
             } catch (failure: IOException) {
                 error = storageError(failure)
+            } catch (failure: StaleReviewException) {
+                selected = emptySet()
+                confirmReplace = false
+                // The old displayed records must not remain actionable after a stale decision.
+                snapshot = null
+                plate = ""
+                try {
+                    snapshot = withContext(Dispatchers.IO) { repository.load(batchId) }
+                    plate = snapshot?.records?.firstOrNull { it.entry.id == recordId }?.plate.orEmpty()
+                    error = "رکورد تغییر کرده است؛ بازبینی و انتخاب را دوباره انجام دهید. هیچ تغییری ثبت نشد."
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { error = "رکورد تغییر کرده؛ بارگذاری دوباره انجام نشد." }
             } catch (failure: IllegalArgumentException) {
                 error = "داده یا انتخاب نامعتبر است؛ ذخیره انجام نشد."
             } finally {
@@ -224,26 +236,26 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                 } ?: Text("در حال خواندن مشاهدات…")
                 Text("نشانی و تخلف باید صریحاً ثبت شوند. GPS تأییدشده در این نسخه موجود نیست.")
                 if (record.entry.reviewStatus == "rejected") {
-                    Button(onClick = { runOperation { repository.reopen(record.entry.id) } }) { Text("بازکردن دوباره برای بازبینی") }
+                    Button(onClick = { runOperation { repository.reopenReviewed(record) } }) { Text("بازکردن دوباره برای بازبینی") }
                 } else {
                 OutlinedButton(onClick = { selected = setOf(record.entry.id); recordId = null }) { Text("انتخاب این کارت برای ثبت تخلف و نشانی") }
                 Text("پلاک دستی و تصمیم فقط برای این رکورد ذخیره می‌شوند.")
                 OutlinedTextField(plate, { plate = it }, label = { Text("پلاک دستی") }, modifier = Modifier.fillMaxWidth().testTag("manual_plate"))
-                Button(onClick = { runOperation { repository.savePlate(record.entry.id, plate) } }, enabled = plate.isNotBlank()) {
+                Button(onClick = { runOperation { repository.savePlateReviewed(record, plate) } }, enabled = plate.isNotBlank()) {
                     Text("ذخیره پلاک و نیازمند بازبینی")
                 }
                 if (record.result == null) Text("نتیجهٔ متصل وجود ندارد؛ پلاک را می‌توانید دستی ثبت کنید.")
                 if (plate.trim() != record.plate.orEmpty()) Text("پیش از تصمیم، تغییر پلاک را ذخیره کنید.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { runOperation { repository.decide(record.entry.id, true) } },
+                        onClick = { runOperation { repository.decideReviewed(record, true) } },
                         enabled = plate.isNotBlank() && plate.trim() == record.plate.orEmpty() &&
                             !frame.isNullOrBlank() && !crop.isNullOrBlank() && frame != crop &&
                             !record.result?.selectedObservationId.isNullOrBlank() &&
                             !record.violation.isNullOrBlank() && !record.address.isNullOrBlank(),
                     ) { Text("تأیید دستی") }
                     OutlinedButton(
-                        onClick = { runOperation { repository.decide(record.entry.id, false) } },
+                        onClick = { runOperation { repository.decideReviewed(record, false) } },
                         enabled = plate.trim() == record.plate.orEmpty(),
                     ) { Text("رد") }
                 }
@@ -340,8 +352,9 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                         val address = customAddress
                         val editViolation = changeViolation
                         val editAddress = changeAddress
+                        val expected = chosen.toList()
                         runOperation(clearSelection = true) {
-                            repository.setOverrides(batch.id, ids, violation, null, address, editViolation, editAddress)
+                            repository.setReviewedOverrides(batch.id, ids, expected, violation, null, address, editViolation, editAddress)
                         }
                     },
                 ) { Text("ثبت تغییرات دستی") }
