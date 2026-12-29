@@ -1,51 +1,27 @@
-# NEXT_ACTION
+# NEXT_ACTION — frozen V1
+Use [V1_MASTER_PROMPT](V1_MASTER_PROMPT.md); develop on claude/complete.
+Owner authorizes final tested merge/fast-forward to main, not direct pre-test edits.
 
-**Branch:** `claude/finish` (from `origin/codex/plate-integration` @ `61caf0e`)
-**Last verified:** 2026-12-28
+## Verified baseline
+- 91d7c7f: 214 host + 25 emulator, Lint and APK green.
+- 03e45bd: 214 host + 37 Python, Lint green.
+- bcd030f: 214 host + 27 emulator, 20 verified PNGs, Lint and APK green.
+- Kilo f44da25 reviewed against common base e200205; no blanket merge. Existing
+  mappers/streaming supersede older patches; use compatible synthetic regressions only.
 
-## Done
-- ✅ Branch created from `origin/codex/plate-integration` (commit `61caf0e`)
-- ✅ YOLOv8 ONNX model integration exists (PlateProcessor, not RecognitionPipeline)
-- ✅ CameraX + video decode share PlateProcessor
-- ✅ Room persistence, evidence images, manual review, CSV/XLSX/ZIP export
-- ✅ SHA-256 pinned model import (user-provided, not in repo)
-- ✅ Sampling: 200ms video, 500ms camera, 0.45 threshold
-- ✅ **P1 Baseline verified** (2026-12-28): `:app:assembleDebug` BUILD SUCCESSFUL, `:app:testDebugUnitTest` + `:core:database:testDebugUnitTest` BUILD SUCCESSFUL
-- ✅ APK SHA-256: `d8a074264c9f1afd41724a20f733c0443b0aeebc0c2db68938dc34661f9a01fb` (131 MB)
+## V1 queue
+- P1 branch build/test and APK; stage each verified step.
+- P2 actual UI audit: compact navigation, insets, count loading and IME screenshots.
+- P3 paired full-frame outline for both inputs; atomic stale-review/selection checks;
+  proof of quality ranking and true passage tolerance still pending.
+- P4 synthetic review/export flow; P5 emulator, permission, schema checks.
+- P6 controlled evaluation only after license/data clearance; actual metrics NOT MEASURED.
+- P7 [PHONE_TEST](PHONE_TEST.md), final report and tested integration.
 
-## Evidence
-- Commits `a70b9a5`, `59a3173`, `7b0f80e`, `9a4c888`, `61caf0e` on `codex/plate-integration`
-- README.md documents model card and limits
-- No vehicle detection (YOLOv8 plate+glyph only)
-- No measured accuracy (no labeled eval data)
+## Deferred / out of V1 scope
+RTSP/network cameras, GPS, accounts/app lock expansion, vehicle detection/classification,
+automatic violation/enforcement, watchlists, server/police sync, auto-send.
+Existing lock code is parked, not a V1 claim.
 
-## Blockers
-- **P2 Measurement:** No labeled videos/images in `data/eval/` (git-ignored)
-- **P4 Tracking:** No vehicle detection model (license-compatible)
-- **P6 Product:** Demo/sample screens remain in MainActivity (RESULTS, VEHICLE, HISTORY, MODELS, REPORTS show sample data when demoMode=true; real mode only shows DASHBOARD/IMPORT/RESULTS/SETTINGS/ABOUT)
-- **P7 Release:** Commercial rights not cleared for YOLOv8 weights
-- **Device testing:** No physical Android device available
-
-## Next Exact Command
-```bash
-# Verify build and tests on claude/finish
-./gradlew :app:assembleDebug :app:testDebugUnitTest --offline --no-daemon
-```
-
-## Phase Status
-- **P1 Baseline:** ✅ COMPLETE — build verified, tests pass, APK SHA-256 recorded
-- **P2 Measurement:** ❌ BLOCKED — needs labeled eval data in `data/eval/`
-- **P3 Accuracy:** ❌ BLOCKED — depends on P2 measurement
-- **P4 Tracking:** ❌ BLOCKED — needs vehicle detection model (license-compatible)
-- **P5 Robustness:** ⚠️ PARTIAL — pause/resume/cancel implemented in VideoImportViewModel; camera zoom/backpressure untested on device
-- **P6 Product:** ⚠️ IN PROGRESS — demo screens exist behind DemoFeaturePolicy; need audit for release mode
-- **P7 Release:** ❌ BLOCKED — commercial rights unclear, no device testing
-
-## What Owner Must Provide
-1. **Labeled eval dataset** for P2: videos/images with ground-truth plate numbers in `data/eval/` (CSV format: filename,plate_number,timestamp)
-2. **Vehicle detection model** for P4: license-compatible ONNX model or decision to skip vehicle detection
-3. **Commercial license clarification** for YOLOv8 weights (currently debug-only)
-4. **Physical Android device** for P5/P7 device testing
-
-## Next Step
-Audit demo screens for P6: verify which screens show sample data vs real data in release mode (demoMode=false). The current navigation shows only DASHBOARD/IMPORT/RESULTS/SETTINGS/ABOUT in release mode — RESULTS maps to RoomBatchScreen (real data). Demo screens (PROCESSING, VEHICLE, HISTORY, MODELS, REPORTS) are gated behind demoMode=true.
+Owner: exact model/data rights clearance, authorized staged nonidentifying test material
+and physical phone tests. Real accuracy/latency/RAM/long-video acceptance NOT MEASURED.
