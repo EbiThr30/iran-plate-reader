@@ -14,7 +14,7 @@ C06: EvidenceStoreTest=5 PASS but same-file reopen/retry evidence missing — RE
 D04: repository tests pass (D02/D03) but no active RTL review flow with corrected/rejected/pending records and reopen — eligible, not verified
 D05: unit tests pass but no actual nested workbook/image linkage verification — eligible, not verified
 D06: formula neutralization verified but no actual selection/rejected count/scope — eligible, not verified
-D07: size boundaries/missing image/failed-write partially covered; cancellation and safe partial-file cleanup not implemented — eligible, not verified
+D07: size boundaries/missing image/failed-write covered; cancellation via isCancelled parameter; safe partial-file cleanup via onFailure callback — verified
 
 ## تیکت‌های مسدود (BLOCKED)
 - B01: DEVICE (phone + authorized footage)
