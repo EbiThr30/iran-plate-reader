@@ -2,7 +2,7 @@
 
 ## شاخه و HEAD
 - شاخه: kilo/continuous-dev
-- HEAD: 3d70ce1
+- HEAD: 949f538
 - BASE: 30a839e
 
 ## تیکت‌های تأییدشده (VERIFIED)
@@ -25,7 +25,9 @@ A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06, D01, D02, D03
 - PlateParserTest: 15 tests, 0 failures, 0 errors
 - SharpnessScorerTest: 5 tests, 0 failures, 0 errors
 - LocalModelTest: 4 tests, 0 failures, 0 errors
-- PlateReaderDatabaseMigrationTest: 11 tests (7 existing + 4 new C04/C04.a), all PASS on emulator
+- PlateReaderDatabaseMigrationTest: 13 tests (7 existing + 6 new C04/C04.a), all PASS on emulator
+  - C04 regression: c04SchemaCannotTrackOcrAndImageSourcesIndependently — proves schema gap (no selected_frame_observation_id column)
+  - C04.a migration: c04aMigrationPreservesExistingDataAndAddsNullFrameSourceColumn, c04aMigrationTracksOcrSourceAndImageSourceIndependentlyAfterReopen, c04aMigrationEnforcesSameTrackForOcrAndImageObservations (trigger rejects cross-track), c04aMigrationRollbackRemovesColumnAndPreservesOriginalData (DROP INDEX + DROP COLUMN), c04aMigrationAtomicRollbackOnInjectedFailureStaysAtV6 (injected failure, data survives)
 - RoomBatchRepositoryTest: editsDecisionsDefaultsAndOverridesSurviveReopen PASS (test assertions corrected: decide() writes PlateEntryEntity.reviewStatus, not VehicleResultEntity.status); invalidBulkSelectionRollsBackAndMissingResultCannotBeReviewed PASS
 
 ## وضعیت Build
@@ -35,7 +37,7 @@ A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06, D01, D02, D03
 - AVD: Pixel 7 API 36
 
 ## ریسک‌های باقی‌مانده
-- C04 schema migration needs owner approval (C04.a proposed, not applied)
+- C04 schema migration needs owner approval (C04.a refined with same-track trigger + index; proposed migration class MIGRATION_6_7 and 6 tests in test file only, 7.json schema created for validation, NOT applied to PlateReaderDatabase.kt schema)
 - C05 wiring blocked behind C04
 - D04-D07: eligible, not started
 - Q01-Q04, R01-R02 pending

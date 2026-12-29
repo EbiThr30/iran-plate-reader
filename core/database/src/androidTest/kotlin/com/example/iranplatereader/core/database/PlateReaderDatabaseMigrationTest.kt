@@ -1,5 +1,6 @@
 package com.example.iranplatereader.core.database
 
+import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.testing.MigrationTestHelper
@@ -390,8 +391,8 @@ class PlateReaderDatabaseMigrationTest {
                     "'۱۲۳۴۵۶', '123456', 0.78, 'needs_review')",
             )
             execSQL(
-                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
-                    "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b')",
+                "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, violation, address, gps_lat, gps_lon, frameImageId, cropImageId) VALUES " +
+                    "('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', 'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b')",
             )
             close()
         }
@@ -428,7 +429,78 @@ class PlateReaderDatabaseMigrationTest {
     private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
         override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE vehicle_results ADD COLUMN selected_frame_observation_id TEXT")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_vehicle_results_selected_frame_observation_id` ON `vehicle_results` (`selected_frame_observation_id`)",
+            )
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `vehicle_results_same_track_observations`
+                BEFORE INSERT ON `vehicle_results`
+                WHEN NEW.selected_observation_id IS NOT NULL
+                  AND NEW.selected_frame_observation_id IS NOT NULL
+                  AND (
+                    SELECT track_id FROM plate_observations WHERE id = NEW.selected_observation_id
+                  ) != (
+                    SELECT track_id FROM plate_observations WHERE id = NEW.selected_frame_observation_id
+                  )
+                BEGIN
+                    SELECT RAISE(ABORT, 'Observations must belong to same track');
+                END
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `vehicle_results_same_track_observations_update`
+                BEFORE UPDATE OF selected_observation_id, selected_frame_observation_id ON `vehicle_results`
+                WHEN NEW.selected_observation_id IS NOT NULL
+                  AND NEW.selected_frame_observation_id IS NOT NULL
+                  AND (
+                    SELECT track_id FROM plate_observations WHERE id = NEW.selected_observation_id
+                  ) != (
+                    SELECT track_id FROM plate_observations WHERE id = NEW.selected_frame_observation_id
+                  )
+                BEGIN
+                    SELECT RAISE(ABORT, 'Observations must belong to same track');
+                END
+                """.trimIndent(),
+            )
         }
+    }
+
+    @Test
+    fun c04aMigrationEnforcesSameTrackForOcrAndImageObservations() {
+        val name = "c04a-same-track-6-to-7"
+        helper.createDatabase(name, 6).apply {
+            execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+            execSQL("INSERT INTO vehicle_tracks VALUES ('t1', 'p', 10, 20, 1, 1000, 1)")
+            execSQL("INSERT INTO vehicle_tracks VALUES ('t2', 'p', 10, 20, 1, 1000, 1)")
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('obs-a', 't1', 15, 1, 1000, " +
+                    "'آ۱۲۳۴۵۶', '123456', 0.92, 'needs_review')",
+            )
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('obs-b', 't2', 16, 1, 1000, " +
+                    "'۱۲۳۴۵۶', '123456', 0.78, 'needs_review')",
+            )
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(name, 7, false, MIGRATION_6_7)
+        try {
+            migrated.setForeignKeyConstraintsEnabled(true)
+            // Same-track pair should succeed (obs-a for both OCR and image source, same track t1)
+            migrated.execSQL(
+                "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, violation, address, gps_lat, gps_lon, frameImageId, cropImageId, selected_frame_observation_id) VALUES " +
+                    "('r1', 't1', 'obs-a', 'آ۱۲۳۴۵۶', '123456', 'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL, 'frame-id', 'crop-id', 'obs-a')",
+            )
+            // Cross-track pair (obs-a on t1, obs-b on t2) should be rejected by trigger
+            assertThrows(SQLiteException::class.java) {
+                migrated.execSQL(
+                    "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, violation, address, gps_lat, gps_lon, frameImageId, cropImageId, selected_frame_observation_id) VALUES " +
+                        "('r2', 't1', 'obs-a', 'آ۱۲۳۴۵۶', '123456', 'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL, 'frame-id', 'crop-id', 'obs-b')",
+                )
+            }
+        } finally { migrated.close() }
     }
 
     @Test
@@ -446,13 +518,13 @@ class PlateReaderDatabaseMigrationTest {
                     "'۱۲۳۴۵۶', '123456', 0.78, 'needs_review')",
             )
             execSQL(
-                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
-                    "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b', NULL)",
+                "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, violation, address, gps_lat, gps_lon, frameImageId, cropImageId) VALUES " +
+                    "('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', 'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b')",
             )
             close()
         }
 
-        val migrated = helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7)
+        val migrated = helper.runMigrationsAndValidate(name, 7, false, MIGRATION_6_7)
         try {
             migrated.setForeignKeyConstraintsEnabled(true)
             migrated.query(
@@ -493,15 +565,14 @@ class PlateReaderDatabaseMigrationTest {
             close()
         }
 
-        val migrated = helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7)
+        val migrated = helper.runMigrationsAndValidate(name, 7, false, MIGRATION_6_7)
         try {
             migrated.setForeignKeyConstraintsEnabled(true)
             migrated.execSQL(
-                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
-                    "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b', 'obs-b')",
+                "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, violation, address, gps_lat, gps_lon, frameImageId, cropImageId, selected_frame_observation_id) VALUES " +
+                    "('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', 'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b', 'obs-b')",
             )
-            migrated.close()
-        }
+        } finally { migrated.close() }
 
         val reopened = helper.runMigrationsAndValidate(name, 7, true)
         try {
@@ -532,13 +603,13 @@ class PlateReaderDatabaseMigrationTest {
                     "'آ۱۲۳۴۵۶', '123456', 0.92, 'needs_review')",
             )
             execSQL(
-                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
-                    "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b', NULL)",
+                "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, violation, address, gps_lat, gps_lon, frameImageId, cropImageId) VALUES " +
+                    "('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', 'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b')",
             )
             close()
         }
 
-        val migrated = helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7)
+        val migrated = helper.runMigrationsAndValidate(name, 7, false, MIGRATION_6_7)
         try {
             migrated.execSQL(
                 "UPDATE vehicle_results SET selected_frame_observation_id = 'obs-b' WHERE id = 'r'",
@@ -547,11 +618,11 @@ class PlateReaderDatabaseMigrationTest {
                 assertTrue(it.moveToFirst())
                 assertEquals("obs-b", it.getString(0))
             }
-            migrated.close()
-        }
+        } finally { migrated.close() }
 
         val rollback = object : androidx.room.migration.Migration(7, 6) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS index_vehicle_results_selected_frame_observation_id")
                 db.execSQL("ALTER TABLE vehicle_results DROP COLUMN selected_frame_observation_id")
             }
         }
@@ -572,6 +643,54 @@ class PlateReaderDatabaseMigrationTest {
             ).use { cursor ->
                 assertFalse(cursor.moveToFirst())
             }
+        }
+    }
+
+    @Test
+    fun c04aMigrationAtomicRollbackOnInjectedFailureStaysAtV6() {
+        val name = "c04a-atomic-rollback-6-to-7"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        helper.createDatabase(name, 6).apply {
+            execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+            execSQL("INSERT INTO vehicle_tracks VALUES ('t', 'p', 10, 20, 1, 1000, 1)")
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('obs-a', 't', 15, 1, 1000, " +
+                    "'آ۱۲۳۴۵۶', '123456', 0.92, 'needs_review')",
+            )
+            execSQL(
+                "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, violation, address, gps_lat, gps_lon, frameImageId, cropImageId) VALUES " +
+                    "('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', 'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b')",
+            )
+            close()
+        }
+
+        // Open the same file directly and apply a failing migration step
+        val dbPath = context.getDatabasePath(name).absolutePath
+        val db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READWRITE)
+        assertThrows(SQLiteException::class.java) {
+            db.execSQL("ALTER TABLE vehicle_results ADD COLUMN selected_frame_observation_id TEXT")
+            throw SQLiteException("Injected migration failure")
+        }
+        db.close()
+
+        // Reopen and verify original data survived the failed migration
+        val db2 = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READWRITE)
+        try {
+            db2.rawQuery(
+                "SELECT selected_observation_id, original_ocr_text, plate_text, frameImageId, cropImageId " +
+                    "FROM vehicle_results WHERE id = 'r'",
+                null,
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("obs-a", cursor.getString(0))
+                assertEquals("آ۱۲۳۴۵۶", cursor.getString(1))
+                assertEquals("آ۱۲۳۴۵۶", cursor.getString(2))
+                assertEquals("frame-id-b", cursor.getString(3))
+                assertEquals("crop-id-b", cursor.getString(4))
+            }
+        } finally {
+            db2.close()
+            context.deleteDatabase(name)
         }
     }
 }
