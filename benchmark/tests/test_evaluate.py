@@ -70,6 +70,137 @@ class EvaluationTests(unittest.TestCase):
         self.assertIsNone(result["ocr_end_to_end"]["character_accuracy"])
         self.assertIsNone(result["ocr_end_to_end"]["exact_plate_accuracy"])
 
+    def test_one_to_one_vehicle_matching_multiple_boxes(self):
+        data = copy.deepcopy(self.data)
+        data["samples"] = [
+            {
+                "id": "one-to-one-vehicles",
+                "latency_ms": 5,
+                "ground_truth": [
+                    {"class": "vehicle", "bbox": [0, 0, 50, 50]},
+                    {"class": "vehicle", "bbox": [60, 60, 110, 110]},
+                    {"class": "vehicle", "bbox": [120, 120, 170, 170]},
+                ],
+                "predictions": [
+                    {"class": "vehicle", "bbox": [0, 0, 50, 50], "score": 0.9, "text": ""},
+                    {"class": "vehicle", "bbox": [60, 60, 110, 110], "score": 0.8, "text": ""},
+                    {"class": "vehicle", "bbox": [120, 120, 170, 170], "score": 0.7, "text": ""},
+                ],
+            }
+        ]
+        result = ev.evaluate(data)
+        self.assertEqual(result["detection"]["vehicle"], {"tp": 3, "fp": 0, "fn": 0, "precision": 1.0, "recall": 1.0})
+        self.assertEqual(result["detection"]["plate"], {"tp": 0, "fp": 0, "fn": 0, "precision": None, "recall": None})
+
+    def test_missed_plate_fn_ocr_denominator_contribution(self):
+        data = copy.deepcopy(self.data)
+        data["samples"] = [
+            {
+                "id": "missed-plate-fn",
+                "latency_ms": 8,
+                "ground_truth": [
+                    {"class": "plate", "bbox": [0, 0, 20, 10], "text": "آ۱۲ب"},
+                ],
+                "predictions": [],
+            }
+        ]
+        result = ev.evaluate(data)
+        self.assertEqual(result["detection"]["plate"], {"tp": 0, "fp": 0, "fn": 1, "precision": None, "recall": 0.0})
+        ocr = result["ocr_end_to_end"]
+        self.assertEqual(ocr["ground_truth_plates"], 1)
+        self.assertEqual(ocr["reference_characters"], 4)
+        self.assertEqual(ocr["edit_distance"], 4)
+        self.assertEqual(ocr["character_accuracy"], 0.0)
+        self.assertEqual(ocr["exact_plates"], 0)
+        self.assertEqual(ocr["exact_plate_accuracy"], 0.0)
+
+    def test_unmatched_fp_plate_text_excluded_from_ocr_denominators(self):
+        data = copy.deepcopy(self.data)
+        data["samples"] = [
+            {
+                "id": "fp-plate-excluded-ocr",
+                "latency_ms": 6,
+                "ground_truth": [],
+                "predictions": [
+                    {"class": "plate", "bbox": [0, 0, 10, 5], "score": 0.9, "text": "ABCDE"},
+                    {"class": "plate", "bbox": [11, 0, 21, 5], "score": 0.8, "text": "ف synthetic"},
+                ],
+            }
+        ]
+        result = ev.evaluate(data)
+        self.assertEqual(result["detection"]["plate"], {"tp": 0, "fp": 2, "fn": 0, "precision": 0.0, "recall": None})
+        ocr = result["ocr_end_to_end"]
+        self.assertEqual(ocr["ground_truth_plates"], 0)
+        self.assertEqual(ocr["reference_characters"], 0)
+        self.assertEqual(ocr["edit_distance"], 0)
+        self.assertIsNone(ocr["character_accuracy"])
+        self.assertEqual(ocr["exact_plates"], 0)
+        self.assertIsNone(ocr["exact_plate_accuracy"])
+
+    def test_zero_denominators_yield_null_for_empty_ground_truth(self):
+        data = copy.deepcopy(self.data)
+        data["samples"] = [
+            {
+                "id": "zero-denominator",
+                "latency_ms": 3,
+                "ground_truth": [],
+                "predictions": [
+                    {"class": "vehicle", "bbox": [0, 0, 10, 10], "score": 0.5, "text": ""},
+                    {"class": "plate", "bbox": [0, 0, 10, 10], "score": 0.5, "text": "XY"},
+                ],
+            }
+        ]
+        result = ev.evaluate(data)
+        self.assertEqual(result["detection"]["vehicle"], {"tp": 0, "fp": 1, "fn": 0, "precision": 0.0, "recall": None})
+        self.assertEqual(result["detection"]["plate"], {"tp": 0, "fp": 1, "fn": 0, "precision": 0.0, "recall": None})
+        self.assertIsNone(result["ocr_end_to_end"]["character_accuracy"])
+        self.assertIsNone(result["ocr_end_to_end"]["exact_plate_accuracy"])
+
+    def test_tp_fp_fn_review_counts_across_multiple_samples(self):
+        data = copy.deepcopy(self.data)
+        data["samples"] = [
+            {
+                "id": "review-sample-1",
+                "latency_ms": 4,
+                "ground_truth": [
+                    {"class": "plate", "bbox": [0, 0, 10, 10], "text": "آ۱۲ب"},
+                ],
+                "predictions": [
+                    {"class": "plate", "bbox": [0, 0, 10, 10], "score": 0.9, "text": "آ۱۲ب"},
+                ],
+            },
+            {
+                "id": "review-sample-2",
+                "latency_ms": 4,
+                "ground_truth": [
+                    {"class": "plate", "bbox": [0, 0, 10, 10], "text": "۱۲ب۳۴"},
+                ],
+                "predictions": [],
+            },
+            {
+                "id": "review-sample-3",
+                "latency_ms": 4,
+                "ground_truth": [],
+                "predictions": [
+                    {"class": "plate", "bbox": [0, 0, 10, 10], "score": 0.9, "text": "XYZ"},
+                ],
+            },
+        ]
+        result = ev.evaluate(data)
+        plate = result["detection"]["plate"]
+        self.assertEqual(plate["tp"], 1)
+        self.assertEqual(plate["fp"], 1)
+        self.assertEqual(plate["fn"], 1)
+        self.assertEqual(plate["precision"], 0.5)
+        self.assertEqual(plate["recall"], 0.5)
+        ocr = result["ocr_end_to_end"]
+        self.assertEqual(ocr["ground_truth_plates"], 2)
+        self.assertEqual(ocr["reference_characters"], 9)
+        self.assertEqual(ocr["edit_distance"], 5)
+        self.assertAlmostEqual(ocr["character_accuracy"], 1 - 5 / 9)
+        self.assertEqual(ocr["exact_plates"], 1)
+        self.assertEqual(ocr["exact_plate_accuracy"], 0.5)
+
     def test_normalization_and_edit_distance(self):
         self.assertEqual(ev.normalize(" ١۲ي ك "), "12ی ک")
         self.assertEqual(ev.distance("ABC", "AXCD"), 2)
@@ -90,6 +221,10 @@ class EvaluationTests(unittest.TestCase):
         for threshold in (0, -0.1, 1.1, float("nan")):
             with self.assertRaises(ValueError):
                 ev.evaluate(self.data, iou_threshold=threshold)
+
+    def test_normalization_and_edit_distance(self):
+        self.assertEqual(ev.normalize(" ١۲ي ك "), "12ی ک")
+        self.assertEqual(ev.distance("ABC", "AXCD"), 2)
 
     def test_cli_is_deterministic_and_reports_input_hash(self):
         command = [sys.executable, str(SCRIPT), str(FIXTURE)]
