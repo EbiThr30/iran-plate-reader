@@ -37,12 +37,14 @@ import com.example.iranplatereader.app.ui.export.ExportScreen
 import com.example.iranplatereader.app.ui.export.isEligibleForExport
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import java.io.IOException
+import java.time.ZoneId
+import com.example.iranplatereader.core.database.PlateObservationEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
+internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, pageTitle: String = "گروه‌ها و بازبینی") {
     val context = LocalContext.current
     val database = remember(context.applicationContext, databaseOverride) {
         databaseOverride ?: PlateReaderDatabase.create(context.applicationContext)
@@ -73,6 +75,21 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
     LaunchedEffect(selected) { confirmReplace = false }
     var newViolation by remember { mutableStateOf("") }
     var newAddress by remember { mutableStateOf("") }
+    var dateStart by remember { mutableStateOf("") }
+    var dateEnd by remember { mutableStateOf("") }
+    val localZone = ZoneId.systemDefault()
+    var observationRows by remember(recordId) { mutableStateOf<List<PlateObservationEntity>?>(null) }
+    var observationFailed by remember(recordId) { mutableStateOf(false) }
+    var observationPage by remember(recordId) { mutableStateOf(0) }
+    LaunchedEffect(batchId, recordId, snapshot) {
+        val owner = batchId ?: return@LaunchedEffect
+        val id = recordId ?: return@LaunchedEffect
+        try {
+            observationRows = withContext(Dispatchers.IO) { repository.observations(owner, id) }
+            observationFailed = false
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { observationRows = null; observationFailed = true }
+    }
 
     fun runOperation(clearSelection: Boolean = false, operation: suspend () -> Unit) {
         if (busy) return
@@ -132,7 +149,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("گروه‌ها و بازبینی", style = MaterialTheme.typography.titleLarge)
+        Text(pageTitle, modifier = Modifier.testTag("page-title"), style = MaterialTheme.typography.titleLarge)
         Text("فقط رکوردهای انتخاب‌شده، تأییدشده و دارای شواهد قابل خروجی هستند. تخلف و نشانی را کاربر ثبت می‌کند.")
         if (busy) Text("در حال خواندن یا ذخیره…")
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -143,9 +160,18 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
         if (data != null && !busy) {
             if (batchId == null) {
                 if (data.batches.isEmpty()) Text("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
-                data.batches.forEach { batch ->
+                Text("بازهٔ تاریخ ثبت گروه (تقویم میلادی و زمان محلی دستگاه، نه تاریخ ضبط ویدئو)")
+                OutlinedTextField(dateStart, { dateStart = it }, label = { Text("از YYYY-MM-DD") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(dateEnd, { dateEnd = it }, label = { Text("تا YYYY-MM-DD") }, modifier = Modifier.fillMaxWidth())
+                val dateRange = parseReviewDateRange(dateStart, dateEnd)
+                if (dateRange == null) Text("بازهٔ تاریخ نامعتبر است؛ تاریخ ابتدا نباید پس از انتها باشد.")
+                val shownBatches = if (dateRange == null) emptyList() else data.batches.filter {
+                    dateRange.contains(registrationDate(it, localZone))
+                }
+                if (dateRange != null && shownBatches.isEmpty() && data.batches.isNotEmpty()) Text("گروهی در این بازه ثبت نشده است.")
+                shownBatches.forEach { batch ->
                     OutlinedButton(onClick = { snapshot = null; batchId = batch.id }, modifier = Modifier.fillMaxWidth().testTag("batch_${batch.id}")) {
-                        Text(batch.name)
+                        Text(batch.name + "\nثبت محلی: " + registrationLabel(batch, localZone))
                     }
                 }
             } else if (data.batch == null) {
@@ -159,6 +185,10 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
                 OutlinedButton(onClick = { recordId = null }) { Text("بازگشت به رکوردها") }
                 Text("بازبینی رکورد", style = MaterialTheme.typography.titleMedium)
                 Text("وضعیت بازبینی این رکورد: ${statusLabel(record.entry.reviewStatus)}")
+                record.track?.let { track ->
+                    Text("بازهٔ عبور در ساعت منبع: " + sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator) +
+                        " تا " + sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator))
+                }
                 Text("تخلف: ${record.violation ?: "انتخاب نشده"}")
                 Text("نشانی: ${record.address ?: "انتخاب نشده"}")
                 val frame = record.result?.frameImageId
@@ -171,6 +201,23 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
                     Text(if (raw == null) "پلاک خوانده نشده؛ تصویر را بررسی کنید."
                         else "خوانش پیشنهادی تأییدنشده: $raw")
                 }
+                Text("مشاهدات OCR (زمان منبع؛ تصاویر فقط برای جفت شواهد منتخب ذخیره شده‌اند)")
+                if (observationFailed) Text("مشاهدات در دسترس نیستند.")
+                else observationRows?.let { rows ->
+                    if (rows.isEmpty()) Text("مشاهده‌ای ثبت نشده است.")
+                    val observationsPage = reviewPage(rows, observationPage, pageSize = 10)
+                    observationsPage.records.forEach { observation ->
+                        val winner = observation.id == record.result?.selectedObservationId
+                        Text((if (winner) "مشاهدهٔ منتخب: " else "مشاهده: ") +
+                            sourceClockLabel(observation.timestampTicks, observation.timebaseNumerator, observation.timebaseDenominator) +
+                            " | خوانش: " + observation.rawOcrText.ifBlank { "نامعلوم" })
+                    }
+                    if (observationsPage.count > 1) Row {
+                        OutlinedButton(enabled = observationsPage.index > 0, onClick = { observationPage = observationsPage.index - 1 }) { Text("قبلی") }
+                        Text("${observationsPage.index + 1} از ${observationsPage.count}")
+                        OutlinedButton(enabled = observationsPage.index + 1 < observationsPage.count, onClick = { observationPage = observationsPage.index + 1 }) { Text("بعدی") }
+                    }
+                } ?: Text("در حال خواندن مشاهدات…")
                 Text("نشانی و تخلف باید صریحاً ثبت شوند. GPS تأییدشده در این نسخه موجود نیست.")
                 if (record.entry.reviewStatus == "rejected") {
                     Button(onClick = { runOperation { repository.reopen(record.entry.id) } }) { Text("بازکردن دوباره برای بازبینی") }
@@ -247,6 +294,10 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
                                         Text("${record.plate ?: "پلاک خوانده نشده"} — ${statusLabel(record.entry.reviewStatus)}")
                                     }
                                 }
+                                record.track?.let { track ->
+                                    Text("زمان عبور در منبع: " + sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator) +
+                                        " تا " + sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator))
+                                }
                                 Text(if (record.sourceKind == "VIDEO_FILE") "منبع: ویدئو" else "منبع: ثبت دوربین/نامعلوم")
                                 Text("تخلف: ${record.violation ?: "ثبت نشده"}")
                                 Text("نشانی: ${record.address ?: "ثبت نشده"}")
@@ -293,6 +344,13 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
                 Text("افزودن گزینه توسط کاربر")
                 OutlinedTextField(newViolation, { newViolation = it }, label = { Text("عنوان تخلف") }, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(enabled = newViolation.isNotBlank(), onClick = { runOperation { repository.addViolation(newViolation) } }) { Text("افزودن تخلف") }
+                Text("مدیریت عنوان‌ها: غیرفعال‌سازی یا جایگزینی، گزارش‌های قبلی را تغییر نمی‌دهد.")
+                data.violations.filter { it.isActive }.forEach { type ->
+                    Text(type.label)
+                    OutlinedButton(onClick = { runOperation { repository.deactivateViolation(type.id) } }) { Text("غیرفعال‌سازی") }
+                    OutlinedButton(enabled = newViolation.isNotBlank() && newViolation.trim() != type.label,
+                        onClick = { val title = newViolation; runOperation { repository.replaceViolation(type.id, title) } }) { Text("جایگزینی با عنوان واردشده") }
+                }
                 OutlinedTextField(newAddress, { newAddress = it }, label = { Text("نشانی") }, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(enabled = newAddress.isNotBlank(), onClick = { runOperation { repository.addAddress(newAddress) } }) { Text("افزودن نشانی") }
             }

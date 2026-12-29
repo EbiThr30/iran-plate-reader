@@ -52,7 +52,10 @@ val stageApprovedDebugModel = tasks.register("stageApprovedDebugModel") {
         notice.writeBytes(text)
     }
 }
-tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(stageApprovedDebugModel) }
+// These tasks consume the same generated asset directory. Lint must not race the staging task.
+tasks.matching {
+    it.name in setOf("mergeDebugAssets", "generateDebugLintReportModel", "lintAnalyzeDebug")
+}.configureEach { dependsOn(stageApprovedDebugModel) }
 
 android {
     namespace = "com.example.iranplatereader"

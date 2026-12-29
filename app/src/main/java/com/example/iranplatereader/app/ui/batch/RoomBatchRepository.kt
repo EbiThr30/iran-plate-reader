@@ -3,6 +3,8 @@ package com.example.iranplatereader.app.ui.batch
 import androidx.room.withTransaction
 import com.example.iranplatereader.core.database.AddressPresetEntity
 import com.example.iranplatereader.core.database.BatchEntity
+import com.example.iranplatereader.core.database.PlateObservationEntity
+import com.example.iranplatereader.core.database.VehicleTrackEntity
 import com.example.iranplatereader.core.database.PlateEntryEntity
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.database.VehicleResultEntity
@@ -16,6 +18,7 @@ internal data class ReviewRecord(
     val violation: String?,
     val address: String?,
     val sourceKind: String? = null,
+    val track: VehicleTrackEntity? = null,
 ) {
     val plate: String? get() = entry.manualPlateText ?: result?.plateText
 }
@@ -50,6 +53,7 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
         val addresses = db.addressPresetDao().getAll()
         val records = batch?.let { selected ->
             val source = db.projectDao().findById(selected.projectId)?.sourceKind
+            val tracks = db.vehicleTrackDao().getByProject(selected.projectId).associateBy { it.id }
             db.plateEntryDao().getByBatch(selected.id).sortedBy { it.id }.map { entry ->
                 val result = entry.vehicleResultId?.let { db.vehicleResultDao().findById(it) }
                 val violationId = entry.violationTypeId
@@ -61,10 +65,20 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
                     entry.addressOverride?.takeIf { it.isNotBlank() } ?: if (source == "VIDEO_FILE") null
                         else addresses.firstOrNull { it.id == addressId }?.address,
                     source,
+                    tracks[entry.trackId],
                 )
             }
         }.orEmpty()
         BatchSnapshot(batches, batch, records, violations, addresses)
+    }
+
+    suspend fun observations(batchId: String, entryId: String): List<PlateObservationEntity> = db.withTransaction {
+        val batch = requireNotNull(db.batchDao().findById(batchId))
+        val entry = requireNotNull(db.plateEntryDao().findById(entryId))
+        require(entry.batchId == batchId)
+        val track = requireNotNull(db.vehicleTrackDao().findById(entry.trackId))
+        require(track.projectId == batch.projectId)
+        db.plateObservationDao().getByTrackInTimestampOrder(track.id)
     }
 
     suspend fun savePlate(entryId: String, text: String) = db.withTransaction {
@@ -121,7 +135,7 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
         val batch = requireNotNull(db.batchDao().findById(batchId))
         val video = db.projectDao().findById(batch.projectId)?.sourceKind == "VIDEO_FILE"
         require(!changeAddress || !video || addressId == null) { "Video address must be entered manually" }
-        if (changeViolation && violationId != null) requireNotNull(db.violationTypeDao().findById(violationId))
+        if (changeViolation && violationId != null) require(db.violationTypeDao().findById(violationId)?.isActive == true)
         if (changeAddress && addressId != null) requireNotNull(db.addressPresetDao().findById(addressId))
         require(!changeAddress || addressId == null || address.isNullOrBlank())
         val entries = ids.map { id -> requireNotNull(db.plateEntryDao().findById(id)).also {
@@ -147,6 +161,22 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
         require(text.isNotEmpty())
         val id = UUID.randomUUID().toString()
         db.violationTypeDao().upsert(ViolationTypeEntity(id = id, code = id, label = text))
+    }
+
+    // Keep existing referenced labels intact. A replacement gets a distinct ID.
+    suspend fun deactivateViolation(id: String) = db.withTransaction {
+        val current = requireNotNull(db.violationTypeDao().findById(id))
+        db.violationTypeDao().upsert(current.copy(isActive = false))
+    }
+
+    suspend fun replaceViolation(id: String, replacement: String) = db.withTransaction {
+        val label = replacement.trim()
+        require(label.isNotBlank())
+        val current = requireNotNull(db.violationTypeDao().findById(id))
+        require(current.isActive && current.label != label)
+        val newId = UUID.randomUUID().toString()
+        db.violationTypeDao().upsert(current.copy(isActive = false))
+        db.violationTypeDao().upsert(ViolationTypeEntity(id = newId, code = newId, label = label))
     }
 
     suspend fun addAddress(address: String) {

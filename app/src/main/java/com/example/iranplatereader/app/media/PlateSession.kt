@@ -132,7 +132,11 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
     }
 }
 
-internal class PlateProcessor(context: Context, private val session: PlateSession) : Closeable {
+internal class PlateProcessor(
+    context: Context,
+    private val session: PlateSession,
+    private val sampleIntervalUs: Long = VideoSampling.STANDARD.intervalUs,
+) : Closeable {
     private val store = EvidenceStore(context)
     private val db = PlateReaderDatabase.create(context.applicationContext)
     private val model = try {
@@ -146,7 +150,7 @@ internal class PlateProcessor(context: Context, private val session: PlateSessio
         throw failure
     }
     private var last: Long? = null
-    fun due(timeUs: Long) = last?.let { timeUs - it >= 200_000L } ?: true
+    fun due(timeUs: Long) = videoSampleDue(last, timeUs, sampleIntervalUs)
     suspend fun process(bitmap: Bitmap, timeUs: Long, renderEvidence: (() -> Bitmap)? = null): Int {
         last = timeUs
         var higherResolution: Bitmap? = null

@@ -22,7 +22,7 @@ class DemoScopeTest {
     @Test
     fun demoNavigationOffersOptInCameraAndParksViolationControls() {
         compose.onNodeWithContentDescription("نسخهٔ نمایشی. این برنامه در حالت نمایشی است.").assertExists()
-        compose.onNodeWithTag("nav_MODELS").assertDoesNotExist()
+        compose.onNodeWithTag("nav_MODELS").assertExists()
         compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
         compose.onNodeWithText("شروع دوربین موبایل").assertExists()
         compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()

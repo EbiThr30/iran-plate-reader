@@ -8,7 +8,11 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.*
 
 @Composable
-internal fun ModelPicker(busy: Boolean) {
+internal fun ModelPicker(
+    busy: Boolean,
+    localArtifactInvalid: Boolean = false,
+    onInstalled: () -> Unit = {},
+) {
     if (!com.example.iranplatereader.BuildConfig.DEBUG) {
         Text("تشخیص تا تأیید مدل برای انتشار غیرفعال است.")
         return
@@ -27,6 +31,7 @@ internal fun ModelPicker(busy: Boolean) {
                 try {
                     withContext(Dispatchers.IO) { LocalModel.install(context.applicationContext, uri) }
                     installed = true
+                    onInstalled()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -39,11 +44,14 @@ internal fun ModelPicker(busy: Boolean) {
     }
     Text(when {
         installing -> "بررسی مدل…"
+        localArtifactInvalid -> "فایل قبلی معتبر نیست؛ می‌توانید فایل آفلاین مجاز و مطابق قرارداد را انتخاب کنید."
         bundled -> "مدل آزمایشی همراه برنامه است و پیش از پردازش بررسی می‌شود."
         installed -> "مدل آزمایشی در دسترس است. با شروع پردازش، تصویر فریم و پلاک روی دستگاه ذخیره می‌شود."
         else -> "بدون مدل فقط پیش‌نمایش فعال است. برای تشخیص، فایل iran_lpr_yolov8_640.onnx را انتخاب کنید."
     })
-    if (!installed) OutlinedButton(enabled = !busy && !installing,
-        onClick = { picker.launch(arrayOf("*/*")) }) { Text("انتخاب مدل آفلاین") }
+    if (!installed || localArtifactInvalid) OutlinedButton(enabled = !busy && !installing,
+        onClick = { picker.launch(arrayOf("*/*")) }) {
+        Text(if (localArtifactInvalid) "جایگزینی فایل مدل نامعتبر" else "انتخاب مدل آفلاین")
+    }
     if (error) Text("مدل تأیید نشد. نسخهٔ فایل و سازگاری دستگاه را بررسی کنید.")
 }

@@ -71,7 +71,7 @@ class DemoNavigationTest {
 
     @Test
     fun demoWorkflowLinksToResultsDetailAndReports() {
-        compose.onNodeWithText("انتخاب ورودی").performClick()
+        compose.onNodeWithText("شروع نوبت • دوربین یا ویدئو").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("انتخاب ورودی")
         compose.onNodeWithText("نمایش نمونه پردازش").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("پردازش نمونه")
@@ -82,7 +82,7 @@ class DemoNavigationTest {
         compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
         compose.onNodeWithText("گزارش نمونه").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")
-        compose.onNodeWithText("باز کردن گروه‌ها").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("فقط رکوردهای انتخاب‌شده، تأییدشده و دارای شواهد قابل خروجی هستند.", substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -152,7 +152,7 @@ class DemoNavigationTest {
 
     @Test
     fun laterScopeFeaturesAreAbsentFromDefaultNavigation() {
-        compose.onNodeWithTag("nav_MODELS").assertDoesNotExist()
+        compose.onNodeWithTag("nav_MODELS").assertExists()
         val cameraPermission = ContextCompat.checkSelfPermission(compose.activity, Manifest.permission.CAMERA)
         compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
         compose.onNodeWithText("شروع دوربین موبایل").performScrollTo().assertIsDisplayed()

@@ -26,6 +26,18 @@ internal object LocalModel {
         com.example.iranplatereader.BuildConfig.DEBUG &&
             runCatching { context.assets.list(BUNDLED_ROOT)?.contains(BUNDLED_FILE) == true }.getOrDefault(false)
 
+    /** Checks bytes only; does not open ORT, run inference, or materialize bundled assets. */
+    fun inspectLocalArtifact(context: Context): LocalModelStatus {
+        if (!com.example.iranplatereader.BuildConfig.DEBUG) return LocalModelStatus.RELEASE_BLOCKED
+        val artifact = file(context)
+        if (artifact.isFile) {
+            return if (runCatching { verifyModelDigest(artifact, DIGEST) }.getOrDefault(false))
+                LocalModelStatus.LOCAL_HASH_MATCH
+            else LocalModelStatus.LOCAL_INVALID
+        }
+        return if (bundled(context)) LocalModelStatus.BUNDLED_UNVERIFIED else LocalModelStatus.ABSENT
+    }
+
     fun installed(context: Context) = com.example.iranplatereader.BuildConfig.DEBUG &&
         (file(context).isFile || bundled(context))
 

@@ -23,6 +23,9 @@ enum class DecodeStatus { IDLE, RUNNING, STOPPING, PAUSED, COMPLETE, ERROR }
 /** Indicates the current/last decode run, not model coverage before a saved checkpoint. */
 enum class VideoRecognitionMode { NOT_STARTED, DECODE_ONLY, LOCAL_MODEL }
 
+internal fun videoOptionsEditable(state: VideoImportState): Boolean =
+    !state.reading && state.decodeStatus in setOf(DecodeStatus.IDLE, DecodeStatus.COMPLETE, DecodeStatus.ERROR)
+
 private class VideoModelOpenException(cause: Exception) : Exception(cause)
 
 data class VideoImportState(
@@ -47,6 +50,12 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
     private val resumeStore = DecodeResumeStore(application)
     private val mutableState = MutableStateFlow(VideoImportState())
     val state = mutableState.asStateFlow()
+    private val mutableOptions = MutableStateFlow(VideoProcessingOptions())
+    internal val options = mutableOptions.asStateFlow()
+
+    internal fun setProcessingOptions(options: VideoProcessingOptions) {
+        if (videoOptionsEditable(mutableState.value)) mutableOptions.value = options
+    }
     private var selectedUri: Uri? = null
     private var selectedFingerprint: String? = null
     private var durableResume = false
@@ -120,6 +129,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             mutableState.value = current.copy(error = "رمزگشایی در حال انجام است.")
             return
         }
+        val processingOptions = mutableOptions.value
         val checkpoint = if (current.decodeStatus == DecodeStatus.PAUSED) current.checkpoint else null
         discardOnStop = false
         if (checkpoint == null || plateSession == null) {
@@ -144,7 +154,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     requireSameSource(fingerprint, fingerprint(uri))
                     val app = getApplication<Application>()
                     val processor = try {
-                        if (LocalModel.installed(app)) PlateProcessor(app, checkNotNull(plateSession)) else null
+                        if (LocalModel.installed(app)) PlateProcessor(app, checkNotNull(plateSession), processingOptions.sampling.intervalUs) else null
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -163,7 +173,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                                 val bitmap = videoFramePreview(image, current.metadata.rotationDegrees, 640)
                                 try {
                                     processor.process(bitmap, time) {
-                                        videoFramePreview(image, current.metadata.rotationDegrees, MAX_EVIDENCE_PREVIEW_SIDE)
+                                        if (processingOptions.evidenceResolution.maxSide == 640) bitmap
+                                        else videoFramePreview(image, current.metadata.rotationDegrees, processingOptions.evidenceResolution.maxSide)
                                     }
                                 } finally {
                                     bitmap.recycle()
