@@ -79,3 +79,16 @@ Latency reports count, arithmetic mean and nearest-rank p50/p95
 meaningful. No confidence intervals or stratification are computed; evaluate
 predefined condition subsets separately without changing the protocol and
 include their counts.
+
+## Passage-level acceptance (manual opaque outcomes only)
+
+Run `python benchmark/scripts/evaluate_passages.py benchmark/fixtures/synthetic-passages.json`.
+This separate evaluator accepts manual outcome booleans and opaque synthetic
+passage IDs (`p1`, `p2`, etc.), never actual plate strings, images, URIs or
+location. It does not infer a passage association or run recognition.
+A success requires exactly one card associated with a passage and an independently
+reviewed full-match boolean. Missing passages, extra cards, incorrect or uncertain
+readings and unmatched cards are visible in the report. Grouping by abstract
+conditions distinguishes the test cases. The fixture numbers are invented;
+none is an observed recognition result. No target is considered satisfied
+without independently permissioned device evaluation.
