@@ -263,6 +263,265 @@ class EvaluationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ev.evaluate(data)
 
+    def test_passage_continuous_appearance_across_frames(self):
+        data = {
+            "schema_version": 1,
+            "samples": [
+                {
+                    "id": "frame-1",
+                    "timestamp_ms": 0,
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "score": 0.9, "text": "12ب34"},
+                    ],
+                },
+                {
+                    "id": "frame-2",
+                    "timestamp_ms": 500,
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [5, 5, 55, 35], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [
+                        {"class": "plate", "bbox": [5, 5, 55, 35], "score": 0.85, "text": "12ب34"},
+                    ],
+                },
+                {
+                    "id": "frame-3",
+                    "timestamp_ms": 1000,
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [10, 10, 60, 40], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [
+                        {"class": "plate", "bbox": [10, 10, 60, 40], "score": 0.8, "text": "12ب34"},
+                    ],
+                },
+            ],
+        }
+        result = ev.evaluate(data)
+        passages = result["passages"]["plate"]
+        self.assertEqual(passages["gt_passages"], 1)
+        self.assertEqual(passages["pred_passages"], 1)
+        self.assertEqual(passages["matched_passages"], 1)
+        self.assertEqual(passages["missed_passages"], 0)
+        self.assertEqual(passages["duplicate_passages"], 0)
+        self.assertEqual(passages["unmatched_passages"], 0)
+
+    def test_passage_missed_when_no_prediction(self):
+        data = {
+            "schema_version": 1,
+            "samples": [
+                {
+                    "id": "frame-1",
+                    "timestamp_ms": 0,
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [],
+                },
+            ],
+        }
+        result = ev.evaluate(data)
+        passages = result["passages"]["plate"]
+        self.assertEqual(passages["gt_passages"], 1)
+        self.assertEqual(passages["pred_passages"], 0)
+        self.assertEqual(passages["matched_passages"], 0)
+        self.assertEqual(passages["missed_passages"], 1)
+        self.assertEqual(passages["duplicate_passages"], 0)
+        self.assertEqual(passages["unmatched_passages"], 0)
+
+    def test_passage_duplicate_prediction_extra_record(self):
+        data = {
+            "schema_version": 1,
+            "samples": [
+                {
+                    "id": "frame-1",
+                    "timestamp_ms": 0,
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "score": 0.9, "text": "12ب34"},
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "score": 0.8, "text": "wrong"},
+                    ],
+                },
+            ],
+        }
+        result = ev.evaluate(data)
+        passages = result["passages"]["plate"]
+        self.assertEqual(passages["gt_passages"], 1)
+        self.assertEqual(passages["pred_passages"], 2)
+        self.assertEqual(passages["matched_passages"], 1)
+        self.assertEqual(passages["missed_passages"], 0)
+        self.assertEqual(passages["duplicate_passages"], 1)
+        self.assertEqual(passages["unmatched_passages"], 0)
+
+    def test_passage_unmatched_prediction_no_gt(self):
+        data = {
+            "schema_version": 1,
+            "samples": [
+                {
+                    "id": "frame-1",
+                    "timestamp_ms": 0,
+                    "latency_ms": 5,
+                    "ground_truth": [],
+                    "predictions": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "score": 0.9, "text": "XYZ"},
+                    ],
+                },
+            ],
+        }
+        result = ev.evaluate(data)
+        passages = result["passages"]["plate"]
+        self.assertEqual(passages["gt_passages"], 0)
+        self.assertEqual(passages["pred_passages"], 1)
+        self.assertEqual(passages["matched_passages"], 0)
+        self.assertEqual(passages["missed_passages"], 0)
+        self.assertEqual(passages["duplicate_passages"], 0)
+        self.assertEqual(passages["unmatched_passages"], 1)
+
+    def test_passage_split_when_time_gap_exceeds_threshold(self):
+        data = {
+            "schema_version": 1,
+            "samples": [
+                {
+                    "id": "frame-1",
+                    "timestamp_ms": 0,
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "score": 0.9, "text": "12ب34"},
+                    ],
+                },
+                {
+                    "id": "frame-2",
+                    "timestamp_ms": 5000,
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "score": 0.9, "text": "12ب34"},
+                    ],
+                },
+            ],
+        }
+        result = ev.evaluate(data, time_gap_ms=2000)
+        passages = result["passages"]["plate"]
+        self.assertEqual(passages["gt_passages"], 2)
+        self.assertEqual(passages["pred_passages"], 2)
+        self.assertEqual(passages["matched_passages"], 2)
+
+    def test_passage_invalid_time_gap_fails(self):
+        with self.assertRaises(ValueError):
+            ev.evaluate(self.data, time_gap_ms=-1)
+        with self.assertRaises(ValueError):
+            ev.evaluate(self.data, time_gap_ms=float("nan"))
+
+    def test_passage_invalid_iou_threshold_fails(self):
+        with self.assertRaises(ValueError):
+            ev.evaluate(self.data, passage_iou_threshold=0)
+        with self.assertRaises(ValueError):
+            ev.evaluate(self.data, passage_iou_threshold=1.1)
+
+    def test_passage_output_includes_all_fields(self):
+        result = ev.evaluate(self.data)
+        self.assertIn("time_gap_ms", result)
+        self.assertIn("passage_iou_threshold", result)
+        self.assertIn("passages", result)
+        self.assertIn("vehicle", result["passages"])
+        self.assertIn("plate", result["passages"])
+        for kind in ("vehicle", "plate"):
+            p = result["passages"][kind]
+            self.assertIn("gt_passages", p)
+            self.assertIn("pred_passages", p)
+            self.assertIn("matched_passages", p)
+            self.assertIn("missed_passages", p)
+            self.assertIn("duplicate_passages", p)
+            self.assertIn("unmatched_passages", p)
+            self.assertIn("review_count", p)
+
+    def test_passage_no_timestamps_uses_input_order(self):
+        data = {
+            "schema_version": 1,
+            "samples": [
+                {
+                    "id": "frame-1",
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "score": 0.9, "text": "12ب34"},
+                    ],
+                },
+                {
+                    "id": "frame-2",
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "score": 0.9, "text": "12ب34"},
+                    ],
+                },
+            ],
+        }
+        result = ev.evaluate(data)
+        passages = result["passages"]["plate"]
+        self.assertEqual(passages["gt_passages"], 1)
+        self.assertEqual(passages["pred_passages"], 1)
+        self.assertEqual(passages["matched_passages"], 1)
+
+    def test_passage_review_count_for_text_mismatch(self):
+        data = {
+            "schema_version": 1,
+            "samples": [
+                {
+                    "id": "frame-1",
+                    "timestamp_ms": 0,
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "score": 0.9, "text": "wrong"},
+                    ],
+                },
+            ],
+        }
+        result = ev.evaluate(data)
+        self.assertEqual(result["passages"]["plate"]["review_count"], 1)
+
+    def test_passage_review_count_zero_for_match(self):
+        data = {
+            "schema_version": 1,
+            "samples": [
+                {
+                    "id": "frame-1",
+                    "timestamp_ms": 0,
+                    "latency_ms": 5,
+                    "ground_truth": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "text": "۱۲ب۳۴"},
+                    ],
+                    "predictions": [
+                        {"class": "plate", "bbox": [0, 0, 50, 30], "score": 0.9, "text": "12ب34"},
+                    ],
+                },
+            ],
+        }
+        result = ev.evaluate(data)
+        self.assertEqual(result["passages"]["plate"]["review_count"], 0)
+        self.assertEqual(result["passages"]["vehicle"]["review_count"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

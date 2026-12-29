@@ -167,7 +167,7 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 | E04 | E03 | TODO | — |
 | E05 | E04 | TODO | — |
 | E06 | E05 | TODO | — |
-| Q01 | A02 | TODO | — |
+| Q01 | A02 | VERIFIED | Passage-level metrics added to benchmark harness: timestamp_ms field support, extract_passages groups continuous appearances across frames by time+location, match_passages one-to-one matching, reports missed/duplicate/unmatched passages and review_count separately; 25 tests all PASS | python -m unittest discover -s benchmark/tests -v ? 25 tests, 0 failures | VERIFIED | Q01 gaps resolved | Q02 | 07d6ce1 |
 | Q02 | Q01,B01,C07 | TODO | — |
 | Q03 | E02,Q01 | TODO | — |
 | Q04 | A04 | TODO | — |

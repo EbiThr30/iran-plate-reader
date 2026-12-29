@@ -49,7 +49,7 @@ D07: size boundaries/missing image/failed-write covered; cancellation via isCanc
 ## ریسک‌های باقی‌مانده
 - C04 schema migration needs owner approval (C04.a refined with same-track trigger + index; proposed migration class MIGRATION_6_7 and 6 tests in test file only, 7.json schema created for validation, NOT applied to PlateReaderDatabase.kt schema)
 - C05 wiring blocked behind C04
-- Q01-Q04, R01-R02 pending
+- Q02-Q04, R01-R02 pending
 
 ## دسترسی مدل
 - Pinned digest: 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd
@@ -62,7 +62,7 @@ D07: size boundaries/missing image/failed-write covered; cancellation via isCanc
 - External camera: not implemented
 
 ## اقدام بعدی
-- Q01: benchmark metric tests
+- Q01: benchmark metric tests — DONE (passage-level metrics, 25 tests pass)
 - Q04: privacy audit
 - E03: camera compatibility assessment
 - Checklists for Q02/Q03/B01/E01/E02/R01
