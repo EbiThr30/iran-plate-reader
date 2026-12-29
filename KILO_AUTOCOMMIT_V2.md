@@ -22,8 +22,8 @@ Read KILO_AUTOCOMMIT_V2.md through END RULES and execute it in Kilo Code with Au
 PROGRESS = 15/36 (41.7%)
 BASE = 30a839e
 WORKTREE = iran-plate-reader-kilo
-NEXT = Q01
-ACTIVE = Q01
+NEXT = Q02
+ACTIVE = Q02
 BLOCKED = B01, E01, E02 (DEVICE: ??????/???? ????? ????), C04 (BLOCKED pending evidence-provenance design), C04.a (owner approval needed), C05 (blocked behind C04)
 VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, D01, D02, D03
 LAST = [D03] parent 949f538
