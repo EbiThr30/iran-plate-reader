@@ -169,3 +169,8 @@ installation steps, data handling and remaining limits.
 ۶. Tracking + best frame
 ۷. Review + export کامل
 ۸. Device QA
+
+## 2026-12-29 � Kilo B04 empty-frame track persistence (kilo/continuous-dev @ 175f5e7)
+
+- B04 verified: OverlapPlateTracker no longer drops tracks on empty frames within stale window; final removal now gated on detections.nonEmpty(). Pipeline tests pass. NEXT = B05.
+
