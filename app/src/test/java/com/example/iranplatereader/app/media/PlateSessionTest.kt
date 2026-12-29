@@ -213,4 +213,37 @@ class PlateSessionTest {
         assertEquals("تجاوز سرعت", record.violation)
         assertEquals("تهران، آزادي", record.address)
     }
+
+    @Test fun textDifferenceMoreThanOneCharCreatesSeparateTrack() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+        val trackCountBefore = db.vehicleTrackDao().getByProject(db.batchDao().getAll().single().projectId).size
+        // Text differs by more than 1 character → not a candidate match → new track.
+        session.record(db, store, bitmap, 100_000L, Reading(box, "99ب99999", .83f))
+        val trackCountAfter = db.vehicleTrackDao().getByProject(db.batchDao().getAll().single().projectId).size
+        assertEquals(trackCountBefore + 1, trackCountAfter)
+    }
+
+    @Test fun textDifferenceWithinOneCharPreservesSameTrack() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+        val trackIdBefore = db.vehicleTrackDao().getByProject(db.batchDao().getAll().single().projectId).single().id
+        // Text differs by exactly 1 character → candidate match → same track reused.
+        session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34568", .83f))
+        val trackIdAfter = db.vehicleTrackDao().getByProject(db.batchDao().getAll().single().projectId).single().id
+        assertEquals(trackIdBefore, trackIdAfter)
+    }
+
+    @Test fun invalidOcrCreatesTrackWithNullNormalizedAndPlateText() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "raw-bad-text", .83f, valid = false))
+        val projectId = db.batchDao().getAll().single().projectId
+        val track = db.vehicleTrackDao().getByProject(projectId).single()
+        val obs = db.plateObservationDao().countByTrack(track.id)
+        assertEquals(1, obs)
+        val result = db.vehicleResultDao().getByTrack(track.id).singleOrNull()
+        assertEquals("raw-bad-text", result?.originalOcrText)
+        assertNull(result?.normalizedOcrText)
+        assertNull(result?.plateText)
+    }
 }
