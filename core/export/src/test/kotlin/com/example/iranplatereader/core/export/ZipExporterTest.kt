@@ -321,9 +321,15 @@ class ZipExporterTest {
                 return ByteArrayOutputStream()
             }
         }
-        val exporter = ZipExporter(destination, isCancelled = { true })
+        val record = record(1)
+        val assoc = association()
+        val exporter = ZipExporter(
+            destination,
+            evidenceAssociations = mapOf(record.id to assoc),
+            isCancelled = { true },
+        )
         assertThrows(CancellationException::class.java) {
-            exporter.export(ExportSession(ProjectId.newId(), listOf(record(1))))
+            exporter.export(ExportSession(ProjectId.newId(), listOf(record)))
         }
         assertFalse(opened)
     }
