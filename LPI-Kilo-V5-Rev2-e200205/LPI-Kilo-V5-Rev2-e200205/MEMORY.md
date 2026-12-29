@@ -1,0 +1,3 @@
+# References only
+Kilo reported 9213829. Historical e200205 added Q01 tests. Codex codex/lpi-critical-fixes 136895fe5f13e5de69fa54353a77043d0c7b8185 based on 949f538300708e4b47dc39a8001e38a57db39b78. 12 commits and 41 host tests reported, Android unknown. Verify from local evidence. Never reset to these. Previous 15/36 is stale until reconciled. Model redistribution UNRESOLVED. Network failure while checking Java does not establish a Java defect.
+Historical risks at e200205 include invalid UTF-8 in KILO_AUTOCOMMIT_V2.md, duplicate test method, ORT catalog 1.32.0 vs app 1.22.0, schema and CI gaps. Recheck deltas only. Preserve later fixes. Add decisions below.
