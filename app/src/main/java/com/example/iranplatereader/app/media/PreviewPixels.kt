@@ -3,6 +3,9 @@ package com.example.iranplatereader.app.media
 import java.nio.ByteBuffer
 import kotlin.math.max
 
+// Evidence renders only for selected frames; never allocate source-resolution 4K RGB buffers.
+internal const val MAX_EVIDENCE_PREVIEW_SIDE = 1280
+
 internal data class PreviewPlane(
     val buffer: ByteBuffer,
     val rowStride: Int,
@@ -21,7 +24,7 @@ internal fun previewPixels(
     v: PreviewPlane,
     maxSide: Int = 320,
 ): PreviewPixels {
-    require(left >= 0 && top >= 0 && width > 0 && height > 0 && maxSide in 1..640)
+    require(left >= 0 && top >= 0 && width > 0 && height > 0 && maxSide in 1..MAX_EVIDENCE_PREVIEW_SIDE)
     require(left <= Int.MAX_VALUE - width && top <= Int.MAX_VALUE - height)
     require(listOf(y, u, v).all { it.rowStride > 0 && it.pixelStride > 0 })
     val largest = max(width, height)

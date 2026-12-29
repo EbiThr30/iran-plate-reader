@@ -29,7 +29,10 @@ class RoomBatchRepositoryTest {
             db.projectDao().insert(ProjectEntity("p", "project", 1, 0, "LIVE_CAMERA", null, 1, 1000))
             db.vehicleTrackDao().upsert(VehicleTrackEntity("t", "p", 0, 1, 1, 1000, 1))
             db.vehicleTrackDao().upsert(VehicleTrackEntity("t2", "p", 0, 1, 1, 1000, 0))
-            db.vehicleResultDao().upsert(VehicleResultEntity("r", "t", null, null, null, "12ي345", 0.8, "needs_review", null, null))
+            db.plateObservationDao().upsert(com.example.iranplatereader.core.database.PlateObservationEntity(
+                "o", "t", 0, 1, 1, "synthetic", null, 0.8, "needs_review"))
+            db.vehicleResultDao().upsert(VehicleResultEntity("r", "t", "o", null, null, "12ي345", 0.8, "needs_review", null, null,
+                frameImageId = java.util.UUID.randomUUID().toString(), cropImageId = java.util.UUID.randomUUID().toString()))
             db.batchDao().upsert(BatchEntity("b", "batch", "p", 1, 0))
             db.plateEntryDao().upsert(PlateEntryEntity("e", "b", "t", "r"))
             db.plateEntryDao().upsert(PlateEntryEntity("e2", "b", "t2", null, gpsLat = 35.0, gpsLon = 51.0))
@@ -37,7 +40,7 @@ class RoomBatchRepositoryTest {
             db.addressPresetDao().upsert(AddressPresetEntity("a", "address", "manual address"))
             var repository = RoomBatchRepository(db)
             repository.setDefaults("b", "v", "a")
-            repository.setOverrides("b", setOf("e"), null, null, "custom")
+            repository.setOverrides("b", setOf("e"), "v", null, "custom")
             repository.savePlate("e", "99ی123")
             repository.decide("e", true)
             db.close()
@@ -51,7 +54,7 @@ class RoomBatchRepositoryTest {
             assertEquals("manual violation", record.violation)
             assertEquals("custom", record.address)
             val other = snapshot.records.first { it.entry.id == "e2" }
-            assertEquals("manual address", other.address)
+            assertNull(other.address)
             assertEquals(1, filterRecords(snapshot.records, "99ي", "human_confirmed").size)
             assertEquals(1, filterRecords(snapshot.records, "", null, address = "custom").size)
             repository.savePlate("e", "changed")

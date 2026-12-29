@@ -73,25 +73,27 @@ class VideoFrameDecoder(private val context: Context) {
                     }
                 }
                 val outputIndex = decoder.dequeueOutputBuffer(info, TIMEOUT_US)
-                if (outputIndex >= 0) {
-                    progressed = true
-                    try {
-                        val isFrame = info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
-                        if (isFrame) {
-                            val checkpoint = resumeTracker.next(info.presentationTimeUs)
-                            if (checkpoint != null) {
-                                val image = decoder.getOutputImage(outputIndex)
-                                    ?: throw IOException("Decoder cannot expose image frames")
-                                image.use { onFrame(it, checkpoint) }
-                                frameCount += 1
-                                lastCheckpoint = checkpoint
+                when (decoderOutput(outputIndex)) {
+                    DecoderOutput.FORMAT_CHANGED -> progressed = true
+                    DecoderOutput.RETRY -> Unit
+                    DecoderOutput.BUFFER -> {
+                        progressed = true
+                        try {
+                            val isFrame = info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
+                            if (isFrame) {
+                                val checkpoint = resumeTracker.next(info.presentationTimeUs)
+                                if (checkpoint != null) {
+                                    val image = decoder.getOutputImage(outputIndex)
+                                        ?: throw IOException("Decoder cannot expose image frames")
+                                    image.use { onFrame(it, checkpoint) }
+                                    frameCount += 1
+                                    lastCheckpoint = checkpoint
+                                }
                             }
-                        } else if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                            progressed = true
+                            outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                        } finally {
+                            decoder.releaseOutputBuffer(outputIndex, false)
                         }
-                        outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-                    } finally {
-                        decoder.releaseOutputBuffer(outputIndex, false)
                     }
                 }
                 progressGuard.check(SystemClock.elapsedRealtime(), progressed)
@@ -115,4 +117,13 @@ class VideoFrameDecoder(private val context: Context) {
         const val TIMEOUT_US = 10_000L
         const val STALL_TIMEOUT_MS = 30_000L
     }
+}
+
+
+internal enum class DecoderOutput { FORMAT_CHANGED, BUFFER, RETRY }
+
+internal fun decoderOutput(index: Int): DecoderOutput = when {
+    index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> DecoderOutput.FORMAT_CHANGED
+    index >= 0 -> DecoderOutput.BUFFER
+    else -> DecoderOutput.RETRY
 }

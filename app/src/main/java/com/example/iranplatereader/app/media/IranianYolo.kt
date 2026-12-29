@@ -23,10 +23,11 @@ internal object IranianYolo {
     private const val labels = "0123456789ابپتثجدسشصطظعفقکگلمنوهیز"
     private val parser = ConfigurablePlateParser()
 
-    fun decode(out: Array<FloatArray>): List<Reading> {
+    fun decode(out: Array<FloatArray>, keepUnreadable: Boolean = false): List<Reading> {
         require(out.size == 45 && out.all { it.size == 8400 })
         val hits = mutableListOf<Hit>()
-        for (i in out[0].indices) {
+        candidate@ for (i in out[0].indices) {
+            for (row in 4..44) if (!out[row][i].isFinite()) continue@candidate
             var best = 4
             for (row in 5..44) if (out[row][i] > out[best][i]) best = row
             val score = out[best][i]
@@ -34,10 +35,10 @@ internal object IranianYolo {
             val hit = Hit(best-4, score, out[0][i], out[1][i], out[2][i], out[3][i])
             if (hit.x in 0f..640f && hit.y in 0f..640f && hit.w in 1f..640f && hit.h in 1f..640f) hits += hit
         }
-        return read(hits)
+        return read(hits, keepUnreadable)
     }
 
-    fun read(hits: List<Hit>): List<Reading> {
+    fun read(hits: List<Hit>, keepUnreadable: Boolean = false): List<Reading> {
         val kept = mutableListOf<Hit>()
         for (hit in hits.sortedByDescending { it.score }.take(1000)) {
             if (kept.none { (it.label == 0) == (hit.label == 0) && it.overlaps(hit) }) kept += hit
@@ -46,7 +47,10 @@ internal object IranianYolo {
         return plates.mapNotNull { plate ->
             val chars = kept.filter { it.label != 0 && plate.contains(it) }.sortedBy { it.x }
             if (chars.isEmpty() || chars.size > 12 || chars.any { c -> c.label !in 1..labels.length ||
-                    plates.any { it !== plate && it.contains(c) } }) return@mapNotNull null
+                    plates.any { it !== plate && it.contains(c) } }) {
+                // A video can have a real box with no safe OCR. Save the location for manual review.
+                return@mapNotNull if (keepUnreadable) Reading(plate, "", plate.score, false) else null
+            }
             val text = chars.joinToString("") { labels[it.label - 1].toString() }
             val score = min(plate.score, chars.minOf { it.score })
             val parsed = parser.parse(OcrResult(text, null, confidence = score))

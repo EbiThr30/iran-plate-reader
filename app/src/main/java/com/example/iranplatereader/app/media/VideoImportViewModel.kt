@@ -20,6 +20,11 @@ import kotlinx.coroutines.withContext
 
 enum class DecodeStatus { IDLE, RUNNING, STOPPING, PAUSED, COMPLETE, ERROR }
 
+/** Indicates the current/last decode run, not model coverage before a saved checkpoint. */
+enum class VideoRecognitionMode { NOT_STARTED, DECODE_ONLY, LOCAL_MODEL }
+
+private class VideoModelOpenException(cause: Exception) : Exception(cause)
+
 data class VideoImportState(
     val metadata: VideoMetadata? = null,
     val reading: Boolean = false,
@@ -32,6 +37,7 @@ data class VideoImportState(
     val durableResume: Boolean = false,
     val resumeWarning: String? = null,
     val error: String? = null,
+    val recognitionMode: VideoRecognitionMode = VideoRecognitionMode.NOT_STARTED,
 )
 
 class VideoImportViewModel(application: Application) : AndroidViewModel(application) {
@@ -122,6 +128,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         mutableState.value = current.copy(
             recognized = plateSession?.count ?: 0,
             decodeStatus = DecodeStatus.RUNNING,
+            recognitionMode = VideoRecognitionMode.NOT_STARTED,
             decodedFrames = if (checkpoint == null) 0 else current.decodedFrames,
             checkpoint = checkpoint,
             preview = if (checkpoint == null) null else current.preview,
@@ -136,45 +143,63 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 val summary = withContext(Dispatchers.IO) {
                     requireSameSource(fingerprint, fingerprint(uri))
                     val app = getApplication<Application>()
-                    val processor = if (LocalModel.installed(app)) PlateProcessor(app, checkNotNull(plateSession)) else null
+                    val processor = try {
+                        if (LocalModel.installed(app)) PlateProcessor(app, checkNotNull(plateSession)) else null
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        throw VideoModelOpenException(failure)
+                    }
                     processor.use {
-                    decoder.decode(uri, checkpoint) { image, frame ->
-                        val time = frame.presentationTimeUs
-                        val count = if (processor != null && processor.due(time)) {
-                            val bitmap = videoFramePreview(image, current.metadata.rotationDegrees, 640)
-                            try { processor.process(bitmap, time) } finally { bitmap.recycle() }
-                        } else null
-                        val now = SystemClock.elapsedRealtime()
-                        var preview: Bitmap? = null
-                        var previewError: String? = null
-                        if (previewAvailable && (lastPreviewMs?.let { now - it >= 500 } != false)) {
-                            try {
-                                preview = videoFramePreview(image, current.metadata.rotationDegrees)
-                                lastPreviewMs = now
-                            } catch (_: IOException) {
-                                previewAvailable = false
-                                previewError = "پیش‌نمایش این ویدئو پشتیبانی نمی‌شود؛ رمزگشایی ادامه دارد."
-                            }
-                        }
                         withContext(Dispatchers.Main.immediate) {
                             mutableState.value = mutableState.value.copy(
-                                recognized = count ?: mutableState.value.recognized,
-                                decodedFrames = frame.frameIndex + 1,
-                                checkpoint = frame,
-                                preview = preview ?: mutableState.value.preview,
-                                previewError = previewError ?: mutableState.value.previewError,
+                                recognitionMode = if (processor == null) VideoRecognitionMode.DECODE_ONLY
+                                    else VideoRecognitionMode.LOCAL_MODEL,
                             )
                         }
-                        if (durableResume && (lastSaveMs?.let { now - it >= SAVE_INTERVAL_MS } != false)) {
-                            val saved = resumeStore.save(SavedDecode(uri, fingerprint, frame))
-                            lastSaveMs = now
-                            if (!saved) withContext(Dispatchers.Main.immediate) {
+                        decoder.decode(uri, checkpoint) { image, frame ->
+                            val time = frame.presentationTimeUs
+                            val count = if (processor != null && processor.due(time)) {
+                                val bitmap = videoFramePreview(image, current.metadata.rotationDegrees, 640)
+                                try {
+                                    processor.process(bitmap, time) {
+                                        videoFramePreview(image, current.metadata.rotationDegrees, MAX_EVIDENCE_PREVIEW_SIDE)
+                                    }
+                                } finally {
+                                    bitmap.recycle()
+                                }
+                            } else null
+                            val now = SystemClock.elapsedRealtime()
+                            var preview: Bitmap? = null
+                            var previewError: String? = null
+                            if (previewAvailable && (lastPreviewMs?.let { now - it >= 500 } != false)) {
+                                try {
+                                    preview = videoFramePreview(image, current.metadata.rotationDegrees)
+                                    lastPreviewMs = now
+                                } catch (_: IOException) {
+                                    previewAvailable = false
+                                    previewError = "پیش‌نمایش این ویدئو پشتیبانی نمی‌شود؛ رمزگشایی ادامه دارد."
+                                }
+                            }
+                            withContext(Dispatchers.Main.immediate) {
                                 mutableState.value = mutableState.value.copy(
-                                    resumeWarning = "ذخیرهٔ نقطهٔ ادامه ممکن نیست.",
+                                    recognized = count ?: mutableState.value.recognized,
+                                    decodedFrames = frame.frameIndex + 1,
+                                    checkpoint = frame,
+                                    preview = preview ?: mutableState.value.preview,
+                                    previewError = previewError ?: mutableState.value.previewError,
                                 )
                             }
+                            if (durableResume && (lastSaveMs?.let { now - it >= SAVE_INTERVAL_MS } != false)) {
+                                val saved = resumeStore.save(SavedDecode(uri, fingerprint, frame))
+                                lastSaveMs = now
+                                if (!saved) withContext(Dispatchers.Main.immediate) {
+                                    mutableState.value = mutableState.value.copy(
+                                        resumeWarning = "ذخیرهٔ نقطهٔ ادامه ممکن نیست.",
+                                    )
+                                }
+                            }
                         }
-                    }
                     }
                 }
                 withContext(Dispatchers.IO) { resumeStore.clear() }
@@ -204,10 +229,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                         durableResume = false
                     }
                     mutableState.value = if (discardOnStop) {
-                        mutableState.value.copy(
-                            decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null,
-                            preview = null, previewError = null,
-                        )
+                        plateSession = null
+                        VideoImportState()
                     } else {
                         mutableState.value.copy(
                             decodeStatus = DecodeStatus.PAUSED,
@@ -219,6 +242,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 throw error
             } catch (_: SourceChangedException) {
                 reportDecodeError("محتوای فایل تغییر کرده است؛ دوباره آن را انتخاب کنید.")
+            } catch (_: VideoModelOpenException) {
+                reportDecodeError("مدل محلی باز نشد؛ فایل مدل تأییدشده را دوباره انتخاب کنید.")
             } catch (_: IOException) {
                 reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
             } catch (_: SecurityException) {
@@ -258,10 +283,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             selectedUri = null
             selectedFingerprint = null
             durableResume = false
-            mutableState.value = mutableState.value.copy(
-                decodeStatus = DecodeStatus.IDLE, decodedFrames = 0, checkpoint = null, error = null,
-                preview = null, previewError = null,
-            )
+            plateSession = null
+            mutableState.value = VideoImportState()
         }
     }
 

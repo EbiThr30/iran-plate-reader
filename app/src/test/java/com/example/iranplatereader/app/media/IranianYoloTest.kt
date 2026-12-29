@@ -104,6 +104,19 @@ class IranianYoloTest {
         assertEquals("12ب34567", result.single().text)
     }
 
+    @Test fun videoRetainsUnreadableBoxesForManualReview() {
+        val missing = IranianYolo.decode(tensorOf(plate), keepUnreadable = true).single()
+        assertEquals(plate, missing.box)
+        assertEquals("", missing.text)
+        assertFalse(missing.valid)
+        val unsupported = glyphs[2].copy(label = 40)
+        val ambiguous = IranianYolo.read(glyphs.filterIndexed { index, _ -> index != 2 } +
+            listOf(plate, unsupported), keepUnreadable = true).single()
+        assertEquals("", ambiguous.text)
+        assertFalse(ambiguous.valid)
+        assertTrue(IranianYolo.read(glyphs, keepUnreadable = true).isEmpty())
+    }
+
     @Test fun plateWithNoGlyphsProducesNoInventedText() {
         val plate = Hit(0, .95f, 160f, 200f, 240f, 60f)
         assertTrue(IranianYolo.decode(tensorOf(plate)).isEmpty())

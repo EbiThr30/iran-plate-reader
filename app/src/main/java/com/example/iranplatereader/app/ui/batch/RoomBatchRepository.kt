@@ -15,6 +15,7 @@ internal data class ReviewRecord(
     val result: VehicleResultEntity?,
     val violation: String?,
     val address: String?,
+    val sourceKind: String? = null,
 ) {
     val plate: String? get() = entry.manualPlateText ?: result?.plateText
 }
@@ -48,15 +49,18 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
         val violations = db.violationTypeDao().getAll()
         val addresses = db.addressPresetDao().getAll()
         val records = batch?.let { selected ->
+            val source = db.projectDao().findById(selected.projectId)?.sourceKind
             db.plateEntryDao().getByBatch(selected.id).sortedBy { it.id }.map { entry ->
                 val result = entry.vehicleResultId?.let { db.vehicleResultDao().findById(it) }
-                val violationId = entry.violationTypeId ?: selected.defaultViolationTypeId
-                val addressId = entry.addressPresetId ?: selected.defaultAddressPresetId
+                val violationId = entry.violationTypeId
+                val addressId = entry.addressPresetId
                 ReviewRecord(
                     entry,
                     result,
-                    violations.firstOrNull { it.id == violationId }?.label ?: result?.violation,
-                    entry.addressOverride ?: addresses.firstOrNull { it.id == addressId }?.address ?: result?.address,
+                    violations.firstOrNull { it.id == violationId }?.label,
+                    entry.addressOverride?.takeIf { it.isNotBlank() } ?: if (source == "VIDEO_FILE") null
+                        else addresses.firstOrNull { it.id == addressId }?.address,
+                    source,
                 )
             }
         }.orEmpty()
@@ -67,6 +71,7 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
         val plate = text.trim()
         require(plate.isNotEmpty())
         val entry = requireNotNull(db.plateEntryDao().findById(entryId))
+        require(entry.reviewStatus != "rejected") { "Reopen rejected records before editing" }
         db.plateEntryDao().upsert(entry.copy(
             manualPlateText = plate, reviewStatus = "needs_review", reviewedAtSeconds = null, reviewedAtNanos = null,
         ))
@@ -76,13 +81,29 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
         val entry = requireNotNull(db.plateEntryDao().findById(entryId))
         val result = entry.vehicleResultId?.let { db.vehicleResultDao().findById(it) }
         val plate = entry.manualPlateText ?: result?.plateText
+        require(entry.reviewStatus != "rejected" || !approved)
         require(!approved || !plate.isNullOrBlank())
+        if (approved) {
+            val linked = requireNotNull(result)
+            require(linked.trackId == entry.trackId)
+            require(!linked.frameImageId.isNullOrBlank() && !linked.cropImageId.isNullOrBlank() && linked.frameImageId != linked.cropImageId)
+            val observation = requireNotNull(linked.selectedObservationId?.let { db.plateObservationDao().findById(it) })
+            require(observation.trackId == entry.trackId)
+            val record = load(entry.batchId).records.single { it.entry.id == entry.id }
+            require(!record.violation.isNullOrBlank() && !record.address.isNullOrBlank())
+        }
         val now = Instant.now()
         db.plateEntryDao().upsert(entry.copy(
             manualPlateText = plate?.takeUnless { it.isBlank() },
             reviewStatus = if (approved) "human_confirmed" else "rejected",
             reviewedAtSeconds = now.epochSecond, reviewedAtNanos = now.nano,
         ))
+    }
+
+    suspend fun reopen(entryId: String) = db.withTransaction {
+        val entry = requireNotNull(db.plateEntryDao().findById(entryId))
+        require(entry.reviewStatus == "rejected")
+        db.plateEntryDao().upsert(entry.copy(reviewStatus = "needs_review", reviewedAtSeconds = null, reviewedAtNanos = null))
     }
 
     suspend fun setDefaults(batchId: String, violationId: String?, addressId: String?) = db.withTransaction {
@@ -92,24 +113,34 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
         db.batchDao().upsert(batch.copy(defaultViolationTypeId = violationId, defaultAddressPresetId = addressId))
     }
 
-    suspend fun setOverrides(batchId: String, ids: Set<String>, violationId: String?, addressId: String?, address: String?) =
-        db.withTransaction {
-            if (violationId != null) requireNotNull(db.violationTypeDao().findById(violationId))
-            if (addressId != null) requireNotNull(db.addressPresetDao().findById(addressId))
-            require(addressId == null || address.isNullOrBlank())
-            ids.forEach { id ->
-                val entry = requireNotNull(db.plateEntryDao().findById(id))
-                require(entry.batchId == batchId)
-                val newAddress = address?.trim()?.ifEmpty { null }
-                val addressChanged = entry.addressPresetId != addressId || entry.addressOverride != newAddress
-                db.plateEntryDao().upsert(entry.copy(
-                    violationTypeId = violationId, addressPresetId = addressId,
-                    addressOverride = newAddress,
-                    gpsLat = if (addressChanged) null else entry.gpsLat,
-                    gpsLon = if (addressChanged) null else entry.gpsLon,
-                ))
-            }
+    suspend fun setOverrides(
+        batchId: String, ids: Set<String>, violationId: String?, addressId: String?, address: String?,
+        changeViolation: Boolean = true, changeAddress: Boolean = true,
+    ) = db.withTransaction {
+        require(ids.isNotEmpty() && (changeViolation || changeAddress))
+        val batch = requireNotNull(db.batchDao().findById(batchId))
+        val video = db.projectDao().findById(batch.projectId)?.sourceKind == "VIDEO_FILE"
+        require(!changeAddress || !video || addressId == null) { "Video address must be entered manually" }
+        if (changeViolation && violationId != null) requireNotNull(db.violationTypeDao().findById(violationId))
+        if (changeAddress && addressId != null) requireNotNull(db.addressPresetDao().findById(addressId))
+        require(!changeAddress || addressId == null || address.isNullOrBlank())
+        val entries = ids.map { id -> requireNotNull(db.plateEntryDao().findById(id)).also {
+            require(it.batchId == batchId && it.reviewStatus != "rejected")
+        } }
+        for (entry in entries) {
+            val newViolation = if (changeViolation) violationId else entry.violationTypeId
+            val newPreset = if (changeAddress) addressId else entry.addressPresetId
+            val newAddress = if (changeAddress) address?.trim()?.ifEmpty { null } else entry.addressOverride
+            val addressChanged = entry.addressPresetId != newPreset || entry.addressOverride != newAddress
+            if (entry.violationTypeId == newViolation && !addressChanged) continue
+            db.plateEntryDao().upsert(entry.copy(
+                violationTypeId = newViolation, addressPresetId = newPreset, addressOverride = newAddress,
+                gpsLat = if (addressChanged) null else entry.gpsLat,
+                gpsLon = if (addressChanged) null else entry.gpsLon,
+                reviewStatus = "needs_review", reviewedAtSeconds = null, reviewedAtNanos = null,
+            ))
         }
+    }
 
     suspend fun addViolation(label: String) {
         val text = label.trim()

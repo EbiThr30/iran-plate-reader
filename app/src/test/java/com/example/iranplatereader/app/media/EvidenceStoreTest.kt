@@ -19,6 +19,8 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -70,6 +72,22 @@ class EvidenceStoreTest {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    @Test fun activeExportKeepsSupersededImageReadableAcrossStoreInstances() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val firstStore = EvidenceStore(context)
+        val secondStore = EvidenceStore(context)
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val id = try { firstStore.save(bitmap) } finally { bitmap.recycle() }
+        val removal = firstStore.keepImagesDuringExport {
+            val deletion = async(start = CoroutineStart.UNDISPATCHED) { secondStore.delete(id) }
+            assertNull(withTimeoutOrNull(200) { deletion.await() })
+            repeat(2) { requireNotNull(firstStore.openImage(id)).inputStream.use { it.read() } }
+            deletion
+        }
+        assertTrue(removal.await())
+        assertNull(firstStore.openImage(id))
     }
 
     @Test

@@ -15,6 +15,7 @@ internal fun ModelPicker(busy: Boolean) {
     }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val bundled = remember(context) { LocalModel.bundled(context) }
     var installed by remember { mutableStateOf(LocalModel.installed(context)) }
     var installing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
@@ -38,7 +39,8 @@ internal fun ModelPicker(busy: Boolean) {
     }
     Text(when {
         installing -> "بررسی مدل…"
-        installed -> "مدل آزمایشی فعال است. با شروع پردازش، تصویر فریم و پلاک روی دستگاه ذخیره می‌شود."
+        bundled -> "مدل آزمایشی همراه برنامه است و پیش از پردازش بررسی می‌شود."
+        installed -> "مدل آزمایشی در دسترس است. با شروع پردازش، تصویر فریم و پلاک روی دستگاه ذخیره می‌شود."
         else -> "بدون مدل فقط پیش‌نمایش فعال است. برای تشخیص، فایل iran_lpr_yolov8_640.onnx را انتخاب کنید."
     })
     if (!installed) OutlinedButton(enabled = !busy && !installing,

@@ -49,6 +49,7 @@ class VideoImportViewModelTest {
         assertEquals(DecodeStatus.IDLE, model.state.value.decodeStatus)
         assertEquals(0L, model.state.value.decodedFrames)
         assertNull(model.state.value.checkpoint)
+        assertEquals(VideoImportState(), model.state.value)
     }
 
     @Test
@@ -116,6 +117,7 @@ class VideoImportViewModelTest {
             model.cancel()
         }
         val result = awaitState(model) { it.decodeStatus != DecodeStatus.STOPPING }
+        assertEquals(VideoImportState(), result)
         assertEquals(DecodeStatus.IDLE, result.decodeStatus)
         assertNull(result.checkpoint)
     }

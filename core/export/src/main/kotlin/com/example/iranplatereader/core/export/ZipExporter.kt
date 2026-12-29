@@ -3,6 +3,7 @@ package com.example.iranplatereader.core.export
 import com.example.iranplatereader.core.model.ExportSession
 import com.example.iranplatereader.core.model.Exporter
 import com.example.iranplatereader.core.model.ExportResult
+import com.example.iranplatereader.core.model.RecognitionStatus
 import com.example.iranplatereader.core.model.VehicleResult
 import com.example.iranplatereader.core.model.VehicleResultId
 import java.io.ByteArrayOutputStream
@@ -10,6 +11,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -24,6 +26,8 @@ interface ZipDestination {
 data class ZipEvidenceAssociation(
     val bestFrame: EvidenceImageId,
     val plateCrop: EvidenceImageId,
+    val sourceKind: com.example.iranplatereader.core.model.SourceKind? = null,
+    val frameTimestamp: ExportTimestamp? = null,
 )
 
 /** Limits bound the in-memory evidence retained while constructing the embedded workbook. */
@@ -31,6 +35,10 @@ object ZipExportLimits {
     const val MAX_IMAGE_BYTES: Int = 2 * 1024 * 1024
     const val MAX_TOTAL_IMAGE_BYTES: Int = 8 * 1024 * 1024
 }
+
+private const val MAX_WORKSHEET_RECORDS = 1_048_575 // Excel row count minus the header.
+
+private fun imageName(bestFrame: Boolean): String = if (bestFrame) "best_frame.jpg" else "plate_crop.jpg"
 
 private fun evidencePrefix(index: Int): String =
     "evidence/record_${(index + 1).toString().padStart(4, '0')}"
@@ -73,81 +81,136 @@ class ZipExporter(
 ) : Exporter {
     private val evidenceAssociations = evidenceAssociations.toMap()
 
-    override fun export(session: ExportSession): ExportResult {
+    /** Validate the same evidence contract before writing table-only exports. */
+    fun validateEvidence(session: ExportSession) {
+        prepareEvidence(session.recordList)
+    }
+
+    fun exportWorkbook(session: ExportSession): Long {
         val records = session.recordList
-        val recordIds = records.map { it.id }
-        require(recordIds.toSet().size == recordIds.size) { "Duplicate record IDs cannot be exported" }
-        require(evidenceAssociations.keys == recordIds.toSet()) {
-            "Each exported record requires an explicit evidence association and no extra associations"
+        val evidence = prepareEvidence(records)
+        val workbook = ByteArrayOutputStream().also { output ->
+            writeWorkbook(output, records, evidence.map { it.files }) { index, bestFrame ->
+                if (bestFrame) evidence[index].bestFrame else evidence[index].plateCrop
+            }
+        }.toByteArray()
+        val output = destination.openOutputStream()
+            ?: throw IllegalStateException("XLSX destination could not be opened")
+        output.use { it.write(workbook) }
+        return workbook.size.toLong()
+    }
+
+    override fun export(session: ExportSession): ExportResult {
+        val evidence = prepareEvidence(session.recordList)
+        return writeArchive(session, evidence.map { it.files }, streaming = false) { index, bestFrame ->
+            if (bestFrame) evidence[index].bestFrame else evidence[index].plateCrop
         }
-        val imageIds = records.flatMap { record ->
-            val association = evidenceAssociations.getValue(record.id)
-            listOf(association.bestFrame, association.plateCrop)
+    }
+
+    /**
+     * Export only the records in the supplied, already approved selection. Evidence sources must
+     * return a fresh stream on each open and keep the selected image IDs readable and immutable
+     * until export completes. Preflight validates all images before opening the destination.
+     * Each subsequent pass retains at most one bounded JPEG at a time: the ZIP and nested XLSX
+     * do not need an in-memory copy of the complete archive.
+     */
+    fun exportStreaming(session: ExportSession): ExportResult {
+        val records = session.recordList
+        require(records.isNotEmpty()) { "ZIP requires an explicit selection" }
+        require(records.all { it.status == RecognitionStatus.HUMAN_CONFIRMED }) {
+            "ZIP requires manually approved records"
         }
-        require(imageIds.toSet().size == imageIds.size) {
-            "Evidence IDs must be unique across records and image roles"
+        require(records.size <= MAX_WORKSHEET_RECORDS) { "Selection exceeds the Excel row limit" }
+        val files = evidenceFiles(records)
+        fun load(index: Int, bestFrame: Boolean): ByteArray =
+            loadJpeg(index, files[index].imageId(bestFrame), imageName(bestFrame), ZipExportLimits.MAX_IMAGE_BYTES)
+
+        files.indices.forEach { index ->
+            load(index, true)
+            load(index, false)
         }
-        records.forEach { record ->
-            listOf(
-                record.plateText,
-                record.originalOcrText,
-                record.violation,
-                record.address,
-            ).filterNotNull().forEach(::xmlText)
-        }
-        var totalImageBytes = 0
-        fun load(index: Int, id: EvidenceImageId, name: String): ByteArray {
-            val image = loadJpeg(index, id, name, ZipExportLimits.MAX_TOTAL_IMAGE_BYTES - totalImageBytes)
-            totalImageBytes += image.size
-            return image
-        }
-        val evidence = records.mapIndexed { index, record ->
-            val prefix = evidencePrefix(index)
-            val association = evidenceAssociations.getValue(record.id)
-            RecordEvidence(
-                bestFramePath = "$prefix/best_frame.jpg",
-                plateCropPath = "$prefix/plate_crop.jpg",
-                bestFrame = load(index, association.bestFrame, "best_frame.jpg"),
-                plateCrop = load(index, association.plateCrop, "plate_crop.jpg"),
-            )
-        }
+        return writeArchive(session, files, streaming = true, ::load)
+    }
+
+    private fun writeArchive(
+        session: ExportSession,
+        files: List<EvidenceFiles>,
+        streaming: Boolean,
+        load: (index: Int, bestFrame: Boolean) -> ByteArray,
+    ): ExportResult {
+        val records = session.recordList
         val output = destination.openOutputStream()
             ?: throw IllegalStateException("ZIP destination could not be opened")
         val entryNames = linkedSetOf<String>()
-        var archiveSize = 0L
-        output.use { stream ->
-            val countingOutput = CountingOutputStream(stream)
-            ZipOutputStream(countingOutput, StandardCharsets.UTF_8).use { zip ->
-                zip.write("PlateReport/README.txt", readme())
-                entryNames += "PlateReport/README.txt"
-                zip.write("PlateReport/report.csv", csv(records, evidence))
-                entryNames += "PlateReport/report.csv"
-                zip.write("PlateReport/report.json", json(records, evidence))
-                entryNames += "PlateReport/report.json"
-                zip.write("PlateReport/report.xlsx", xlsx(records, evidence))
-                entryNames += "PlateReport/report.xlsx"
-                zip.write(
-                    "PlateReport/session/session_metadata.json",
-                    sessionMetadata(session, records.size),
-                )
-                entryNames += "PlateReport/session/session_metadata.json"
-
-                records.forEachIndexed { index, record ->
-                    val prefix = "PlateReport/${evidencePrefix(index)}"
-                    val item = evidence[index]
-                    zip.write("$prefix/best_frame.jpg", item.bestFrame)
-                    entryNames += "$prefix/best_frame.jpg"
-                    zip.write("$prefix/plate_crop.jpg", item.plateCrop)
-                    entryNames += "$prefix/plate_crop.jpg"
-                    zip.write("$prefix/metadata.json", recordMetadata(record, item))
-                    entryNames += "$prefix/metadata.json"
-                }
+        val countingOutput = CountingOutputStream(output)
+        ZipOutputStream(countingOutput, StandardCharsets.UTF_8).use { zip ->
+            fun entry(name: String, content: () -> Unit) {
+                zip.putNextEntry(ZipEntry(name))
+                content()
+                zip.closeEntry()
+                entryNames += name
             }
-            archiveSize = countingOutput.bytesWritten
+            entry("PlateReport/README.txt") { zip.utf8(readme(streaming)) }
+            entry("PlateReport/report.csv") { writeCsv(zip, records, files) }
+            entry("PlateReport/report.json") {
+                zip.utf8("[")
+                records.forEachIndexed { index, record ->
+                    if (index > 0) zip.utf8(",")
+                    zip.write(recordMetadata(record, files[index]))
+                }
+                zip.utf8("]")
+            }
+            entry("PlateReport/session/session_metadata.json") { zip.write(sessionMetadata(session, records.size)) }
+            if (streaming) zip.setLevel(Deflater.NO_COMPRESSION)
+            entry("PlateReport/report.xlsx") {
+                writeWorkbook(NonClosingOutputStream(zip), records, files, load)
+            }
+            records.forEachIndexed { index, record ->
+                val item = files[index]
+                entry("PlateReport/${item.bestFramePath}") { zip.write(load(index, true)) }
+                entry("PlateReport/${item.plateCropPath}") { zip.write(load(index, false)) }
+                if (streaming) zip.setLevel(Deflater.DEFAULT_COMPRESSION)
+                entry("PlateReport/${evidencePrefix(index)}/metadata.json") {
+                    zip.write(recordMetadata(record, item))
+                }
+                if (streaming) zip.setLevel(Deflater.NO_COMPRESSION)
+            }
         }
-
         ZipVerifier(entryNames).verify(session, records.size)
-        return ExportResult(entryNames.size, archiveSize)
+        return ExportResult(entryNames.size, countingOutput.bytesWritten)
+    }
+
+    private fun evidenceFiles(records: List<VehicleResult>): List<EvidenceFiles> {
+        val recordIds = records.map { it.id }.toSet()
+        require(recordIds.size == records.size) { "Duplicate record IDs cannot be exported" }
+        require(evidenceAssociations.keys == recordIds) {
+            "Each exported record requires an explicit evidence association and no extra associations"
+        }
+        val imageIds = HashSet<EvidenceImageId>()
+        return records.mapIndexed { index, record ->
+            val association = evidenceAssociations.getValue(record.id)
+            require(imageIds.add(association.bestFrame) && imageIds.add(association.plateCrop)) {
+                "Evidence IDs must be unique across records and image roles"
+            }
+            listOf(record.plateText, record.originalOcrText, record.violation, record.address)
+                .filterNotNull().forEach(::xmlText)
+            EvidenceFiles(evidencePrefix(index), association)
+        }
+    }
+
+    private fun prepareEvidence(records: List<VehicleResult>): List<RecordEvidence> {
+        var totalImageBytes = 0
+        fun load(index: Int, files: EvidenceFiles, bestFrame: Boolean): ByteArray {
+            val image = loadJpeg(
+                index, files.imageId(bestFrame), imageName(bestFrame),
+                ZipExportLimits.MAX_TOTAL_IMAGE_BYTES - totalImageBytes,
+            )
+            totalImageBytes += image.size
+            return image
+        }
+        return evidenceFiles(records).mapIndexed { index, files ->
+            RecordEvidence(files, load(index, files, true), load(index, files, false))
+        }
     }
 
     private fun loadJpeg(
@@ -196,20 +259,19 @@ class ZipExporter(
         return output.toByteArray()
     }
 
-    private fun readme(): ByteArray =
+    private fun readme(streaming: Boolean): String =
         """PlateReport
 This archive contains a tabular report and per-record evidence images.
 The text reports use UTF-8; the CSV file includes a BOM for Excel compatibility.
 Evidence links are relative to the PlateReport folder. Each record includes its source metadata.
 Evidence IDs and image roles are supplied by the caller; JPEG boundary markers are checked, not image decoding.
-Exports are limited to 2 MiB per image and 8 MiB total image bytes.
-Capture date, time and source type are blank because the session does not provide them.
+Exports are limited to 2 MiB per image${if (streaming) "." else " and 8 MiB total image bytes."}
+Capture date and time are blank unless independently known. Frame time refers to the source timeline.
 CSV fields beginning with formula operators or control characters are prefixed with an apostrophe;
 the JSON report retains the original values.
-""".toByteArray(StandardCharsets.UTF_8)
+"""
 
-    private fun csv(records: List<VehicleResult>, evidence: List<RecordEvidence>): ByteArray {
-        val header = listOf(
+    private val tableHeader = listOf(
             "شماره پلاک",
             "متن خام OCR",
             "پلاک تأییدشده",
@@ -224,25 +286,26 @@ the JSON report retains the original values.
             "نام فایل مدرک",
             "شناسه رکورد",
         )
-        val rows = records.mapIndexed { index, record ->
-            recordValues(record, evidence[index]).joinToString(",") { csvField(it.orEmpty()) }
+    private fun writeCsv(output: OutputStream, records: List<VehicleResult>, files: List<EvidenceFiles>) {
+        output.write(CsvExportContract.utf8BomBytes)
+        output.utf8(tableHeader.joinToString(",") { csvField(it) })
+        records.forEachIndexed { index, record ->
+            output.utf8("\n")
+            output.utf8(recordValues(record, files[index]).joinToString(",") { csvField(it.orEmpty()) })
         }
-        return CsvExportContract.utf8BomBytes +
-            (header.joinToString(",") { csvField(it) } + "\n" + rows.joinToString("\n"))
-                .toByteArray(StandardCharsets.UTF_8)
     }
 
-    private fun recordValues(record: VehicleResult, evidence: RecordEvidence): List<String?> {
+    private fun recordValues(record: VehicleResult, evidence: EvidenceFiles): List<String?> {
         return listOf(
             record.plateText,
             record.originalOcrText,
-            record.plateText,
+            record.plateText.takeIf { record.status == com.example.iranplatereader.core.model.RecognitionStatus.HUMAN_CONFIRMED },
             record.violation,
             record.address,
             if (record.gpsLat != null && record.gpsLon != null) "${record.gpsLat},${record.gpsLon}" else null,
             null,
             null,
-            null,
+            evidence.association.sourceKind?.name,
             record.confidence?.toString(),
             record.status.wireValue,
             "${evidence.bestFramePath};${evidence.plateCropPath}",
@@ -260,17 +323,11 @@ the JSON report retains the original values.
         } else safe
     }
 
-    private fun json(records: List<VehicleResult>, evidence: List<RecordEvidence>): ByteArray =
-        records.mapIndexed { index, record ->
-            recordMetadata(record, evidence[index]).toString(StandardCharsets.UTF_8)
-        }.joinToString(prefix = "[", postfix = "]", separator = ",")
-            .toByteArray(StandardCharsets.UTF_8)
-
     private fun sessionMetadata(session: ExportSession, recordCount: Int): ByteArray =
         """{"projectId":${jsonString(session.projectId.toString())},"recordCount":${jsonString(recordCount.toString())}}"""
             .toByteArray(StandardCharsets.UTF_8)
 
-    private fun recordMetadata(record: VehicleResult, evidence: RecordEvidence): ByteArray {
+    private fun recordMetadata(record: VehicleResult, evidence: EvidenceFiles): ByteArray {
         val fields = linkedMapOf<String, String?>(
             "recordId" to record.id.toString(),
             "trackId" to record.trackId.toString(),
@@ -284,6 +341,12 @@ the JSON report retains the original values.
             "gpsLat" to record.gpsLat?.toString(),
             "gpsLon" to record.gpsLon?.toString(),
             "reviewedAt" to record.reviewedAt?.toString(),
+            "sourceKind" to evidence.association.sourceKind?.name,
+            "frameTime" to evidence.association.frameTimestamp?.toIso8601Value(),
+            "frameTicks" to evidence.association.frameTimestamp?.sourceTimestamp?.ticks?.toString(),
+            "frameImageId" to evidence.association.bestFrame.toString(),
+            "cropImageId" to evidence.association.plateCrop.toString(),
+            "observationId" to record.selectedObservationId?.toString(),
         )
         val values = fields.entries.joinToString(",") { (key, value) ->
             "${jsonString(key)}:${value?.let(::jsonString) ?: "null"}"
@@ -314,8 +377,12 @@ the JSON report retains the original values.
             append('"')
         }
 
-    private fun xlsx(records: List<VehicleResult>, evidence: List<RecordEvidence>): ByteArray {
-        val output = ByteArrayOutputStream()
+    private fun writeWorkbook(
+        output: OutputStream,
+        records: List<VehicleResult>,
+        files: List<EvidenceFiles>,
+        load: (index: Int, bestFrame: Boolean) -> ByteArray,
+    ) {
         ZipOutputStream(output, StandardCharsets.UTF_8).use { zip ->
             zip.write(
                 "[Content_Types].xml",
@@ -350,10 +417,9 @@ the JSON report retains the original values.
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
 </Relationships>""",
             )
-            zip.write(
-                "xl/worksheets/sheet1.xml",
-                worksheetXml(records, evidence),
-            )
+            zip.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
+            writeWorksheet(zip, records, files)
+            zip.closeEntry()
             zip.write(
                 "xl/worksheets/_rels/sheet1.xml.rels",
                 """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -361,45 +427,34 @@ the JSON report retains the original values.
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>
 </Relationships>""",
             )
-            zip.write("xl/drawings/drawing1.xml", drawingXml(records.size))
-            zip.write(
-                "xl/drawings/_rels/drawing1.xml.rels",
-                drawingRelationships(records.size),
-            )
-            evidence.forEachIndexed { index, item ->
+            zip.putNextEntry(ZipEntry("xl/drawings/drawing1.xml"))
+            writeDrawing(zip, records.size)
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("xl/drawings/_rels/drawing1.xml.rels"))
+            writeDrawingRelationships(zip, records.size)
+            zip.closeEntry()
+            zip.setLevel(Deflater.NO_COMPRESSION)
+            files.indices.forEach { index ->
                 val imageNumber = index * 2 + 1
-                zip.write("xl/media/image$imageNumber.jpg", item.bestFrame)
-                zip.write("xl/media/image${imageNumber + 1}.jpg", item.plateCrop)
+                zip.write("xl/media/image$imageNumber.jpg", load(index, true))
+                zip.write("xl/media/image${imageNumber + 1}.jpg", load(index, false))
             }
         }
-        return output.toByteArray()
     }
 
-    private fun worksheetXml(records: List<VehicleResult>, evidence: List<RecordEvidence>): ByteArray {
-        val headers = listOf(
-            "شماره پلاک",
-            "متن خام OCR",
-            "پلاک تأییدشده",
-            "نوع تخلف",
-            "آدرس",
-            "مختصات GPS",
-            "تاریخ",
-            "ساعت",
-            "نوع منبع",
-            "اطمینان",
-            "وضعیت بازبینی",
-            "نام فایل مدرک",
-            "شناسه رکورد",
-        )
-        val rows = buildString {
-            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols><col min="14" max="15" width="16" customWidth="1"/></cols><sheetData>""")
-            appendXlsxRow(1, headers, false)
-            records.forEachIndexed { index, record ->
-                appendXlsxRow(index + 2, recordValues(record, evidence[index]), true)
-            }
-            append("</sheetData><drawing r:id=\"rId1\"/></worksheet>")
+    private fun writeWorksheet(output: OutputStream, records: List<VehicleResult>, files: List<EvidenceFiles>) {
+        output.utf8("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols><col min="14" max="15" width="16" customWidth="1"/></cols><sheetData>""")
+        output.utf8(buildString {
+            appendXlsxRow(1, tableHeader + listOf("فریم ثبت‌شده", "برش پلاک", "زمان فریم در منبع"), false)
+        })
+        records.forEachIndexed { index, record ->
+            val item = files[index]
+            output.utf8(buildString {
+                appendXlsxRow(index + 2, recordValues(record, item) +
+                    listOf(null, null, item.association.frameTimestamp?.toIso8601Value()), true)
+            })
         }
-        return rows.toByteArray(StandardCharsets.UTF_8)
+        output.utf8("</sheetData><drawing r:id=\"rId1\"/></worksheet>")
     }
 
     private fun StringBuilder.appendXlsxRow(rowNumber: Int, values: List<String?>, record: Boolean) {
@@ -421,17 +476,16 @@ the JSON report retains the original values.
         append("</row>")
     }
 
-    private fun drawingXml(recordCount: Int): ByteArray {
-        val xml = buildString {
-            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">""")
-            repeat(recordCount) { index ->
-                val row = index + 1
+    private fun writeDrawing(output: OutputStream, recordCount: Int) {
+        output.utf8("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">""")
+        repeat(recordCount) { index ->
+            val row = index + 1
+            output.utf8(buildString {
                 appendDrawingAnchor(row, index * 2 + 1, index * 2 + 1, "best_frame")
                 appendDrawingAnchor(row, index * 2 + 2, index * 2 + 2, "plate_crop")
-            }
-            append("</xdr:wsDr>")
+            })
         }
-        return xml.toByteArray(StandardCharsets.UTF_8)
+        output.utf8("</xdr:wsDr>")
     }
 
     private fun StringBuilder.appendDrawingAnchor(row: Int, pictureId: Int, relId: Int, label: String) {
@@ -441,16 +495,13 @@ the JSON report retains the original values.
         )
     }
 
-    private fun drawingRelationships(recordCount: Int): ByteArray {
-        val relationships = buildString {
-            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
-            repeat(recordCount * 2) { index ->
-                val imageNumber = index + 1
-                append("""<Relationship Id="rId$imageNumber" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image$imageNumber.jpg"/>""")
-            }
-            append("</Relationships>")
+    private fun writeDrawingRelationships(output: OutputStream, recordCount: Int) {
+        output.utf8("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
+        repeat(recordCount * 2) { index ->
+            val imageNumber = index + 1
+            output.utf8("""<Relationship Id="rId$imageNumber" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image$imageNumber.jpg"/>""")
         }
-        return relationships.toByteArray(StandardCharsets.UTF_8)
+        output.utf8("</Relationships>")
     }
 
     private fun columnName(column: Int): String {
@@ -502,12 +553,24 @@ the JSON report retains the original values.
     private fun ZipOutputStream.write(name: String, text: String) =
         write(name, text.toByteArray(StandardCharsets.UTF_8))
 
+    private fun OutputStream.utf8(text: String) = write(text.toByteArray(StandardCharsets.UTF_8))
+
+    private data class EvidenceFiles(val prefix: String, val association: ZipEvidenceAssociation) {
+        val bestFramePath get() = "$prefix/${imageName(true)}"
+        val plateCropPath get() = "$prefix/${imageName(false)}"
+        fun imageId(bestFrame: Boolean) = if (bestFrame) association.bestFrame else association.plateCrop
+    }
+
     private data class RecordEvidence(
-        val bestFramePath: String,
-        val plateCropPath: String,
+        val files: EvidenceFiles,
         val bestFrame: ByteArray,
         val plateCrop: ByteArray,
     )
+
+    private class NonClosingOutputStream(private val delegate: OutputStream) : OutputStream() {
+        override fun write(value: Int) = delegate.write(value)
+        override fun write(buffer: ByteArray, offset: Int, length: Int) = delegate.write(buffer, offset, length)
+    }
 
     private class EvidenceValidationException(message: String) : IllegalStateException(message)
 

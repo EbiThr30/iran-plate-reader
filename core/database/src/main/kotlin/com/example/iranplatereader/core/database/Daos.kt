@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
+import androidx.room.Transaction
 
 @Dao
 interface ProjectDao {
@@ -49,12 +50,21 @@ interface VehicleTrackDao {
 }
 
 @Dao
-interface PlateObservationDao {
+abstract class PlateObservationDao {
     @Upsert
-    suspend fun upsert(observation: PlateObservationEntity)
+    protected abstract suspend fun writeObservation(observation: PlateObservationEntity)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM vehicle_results WHERE selected_observation_id = :id AND track_id != :track)")
+    protected abstract suspend fun conflicts(id: String, track: String): Boolean
+
+    @Transaction
+    open suspend fun upsert(observation: PlateObservationEntity) {
+        require(!conflicts(observation.id, observation.trackId)) { "Observation belongs to another result track" }
+        writeObservation(observation)
+    }
 
     @Query("SELECT * FROM plate_observations WHERE id = :id")
-    suspend fun findById(id: String): PlateObservationEntity?
+    abstract suspend fun findById(id: String): PlateObservationEntity?
 
     @Query(
         """
@@ -63,31 +73,45 @@ interface PlateObservationDao {
         ORDER BY timestamp_ticks ASC, id ASC
         """,
     )
-    suspend fun getByTrackInTimestampOrder(trackId: String): List<PlateObservationEntity>
+    abstract suspend fun getByTrackInTimestampOrder(trackId: String): List<PlateObservationEntity>
 
     @Query("SELECT * FROM plate_observations WHERE track_id = :trackId")
-    suspend fun getByTrack(trackId: String): List<PlateObservationEntity>
+    abstract suspend fun getByTrack(trackId: String): List<PlateObservationEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(observations: List<PlateObservationEntity>)
+    // REPLACE deletes the old row and would clear a valid selected_observation_id.
+    @Transaction
+    open suspend fun insertAll(observations: List<PlateObservationEntity>) {
+        observations.forEach { upsert(it) }
+    }
 
     @Query("SELECT COUNT(*) FROM plate_observations WHERE track_id = :trackId")
-    suspend fun countByTrack(trackId: String): Int
+    abstract suspend fun countByTrack(trackId: String): Int
 
     @Query("DELETE FROM plate_observations WHERE id = :id")
-    suspend fun deleteById(id: String): Int
+    abstract suspend fun deleteById(id: String): Int
 }
 
 @Dao
-interface VehicleResultDao {
+abstract class VehicleResultDao {
     @Upsert
-    suspend fun upsert(result: VehicleResultEntity)
+    protected abstract suspend fun writeResult(result: VehicleResultEntity)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM plate_observations WHERE id = :id AND track_id = :track)")
+    protected abstract suspend fun owns(id: String, track: String): Boolean
+
+    @Transaction
+    open suspend fun upsert(result: VehicleResultEntity) {
+        result.selectedObservationId?.let {
+            require(owns(it, result.trackId)) { "Selected observation must belong to the result track" }
+        }
+        writeResult(result)
+    }
 
     @Query("SELECT * FROM vehicle_results WHERE id = :id")
-    suspend fun findById(id: String): VehicleResultEntity?
+    abstract suspend fun findById(id: String): VehicleResultEntity?
 
     @Query("SELECT * FROM vehicle_results WHERE track_id = :trackId")
-    suspend fun getByTrack(trackId: String): List<VehicleResultEntity>
+    abstract suspend fun getByTrack(trackId: String): List<VehicleResultEntity>
 
     @Query(
         """
@@ -96,16 +120,16 @@ interface VehicleResultDao {
         WHERE vt.project_id = :projectId
         """,
     )
-    suspend fun listByProject(projectId: String): List<VehicleResultEntity>
+    abstract suspend fun listByProject(projectId: String): List<VehicleResultEntity>
 
     @Query("SELECT * FROM vehicle_results WHERE status = :status")
-    suspend fun listByStatus(status: String): List<VehicleResultEntity>
+    abstract suspend fun listByStatus(status: String): List<VehicleResultEntity>
 
     @Query("SELECT * FROM vehicle_results WHERE status = 'needs_review'")
-    suspend fun listNeedsReview(): List<VehicleResultEntity>
+    abstract suspend fun listNeedsReview(): List<VehicleResultEntity>
 
     @Query("DELETE FROM vehicle_results WHERE id = :id")
-    suspend fun deleteById(id: String): Int
+    abstract suspend fun deleteById(id: String): Int
 }
 
 @Dao
@@ -196,6 +220,12 @@ interface PlateEntryDao {
 
     @Query("SELECT * FROM plate_entries WHERE id = :id")
     suspend fun findById(id: String): PlateEntryEntity?
+
+    @Query("SELECT COUNT(*) FROM plate_entries")
+    suspend fun countAll(): Int
+
+    @Query("SELECT COUNT(*) FROM plate_entries WHERE review_status = :status")
+    suspend fun countStatus(status: String): Int
 
     @Query("SELECT * FROM plate_entries WHERE batch_id = :batchId")
     suspend fun getByBatch(batchId: String): List<PlateEntryEntity>

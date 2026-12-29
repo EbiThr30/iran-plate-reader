@@ -215,17 +215,18 @@ private fun CameraBinding(
                             PlateSession(com.example.iranplatereader.core.model.SourceKind.LIVE_CAMERA))
                     }
                     processor?.let { pipeline ->
-                        val bitmap = frame.toBitmap()
-                        val rotation = frame.imageInfo.rotationDegrees
-                        val oriented = if (rotation == 0) bitmap else android.graphics.Bitmap.createBitmap(
-                            bitmap, 0, 0, bitmap.width, bitmap.height,
-                            android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }, true)
-                        try {
+                        withCameraBitmap(
+                            original = frame.toBitmap(),
+                            orient = { bitmap ->
+                                val rotation = frame.imageInfo.rotationDegrees
+                                if (rotation == 0) bitmap else android.graphics.Bitmap.createBitmap(
+                                    bitmap, 0, 0, bitmap.width, bitmap.height,
+                                    android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }, true)
+                            },
+                            recycle = { it.recycle() },
+                        ) { oriented ->
                             val count = kotlinx.coroutines.runBlocking { pipeline.process(oriented, timestamp / 1000) }
                             mainExecutor.execute { if (!disposed.get()) onCount(count) }
-                        } finally {
-                            if (oriented !== bitmap) oriented.recycle()
-                            bitmap.recycle()
                         }
                     }
                     mainExecutor.execute { if (!disposed.get()) onTimestamp(timestamp) }

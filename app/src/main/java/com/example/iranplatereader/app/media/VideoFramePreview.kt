@@ -20,5 +20,12 @@ internal fun videoFramePreview(image: Image, rotationDegrees: Int, maxSide: Int 
     val bitmap = Bitmap.createBitmap(pixels.argb, pixels.width, pixels.height, Bitmap.Config.ARGB_8888)
     if (rotationDegrees == 0) return bitmap
     val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    val rotated = try {
+        Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    } catch (failure: Throwable) {
+        bitmap.recycle()
+        throw failure
+    }
+    if (rotated !== bitmap) bitmap.recycle()
+    return rotated
 }

@@ -9,6 +9,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +27,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
@@ -62,6 +67,7 @@ import com.example.iranplatereader.BuildConfig
 import com.example.iranplatereader.app.media.DecodeStatus
 import com.example.iranplatereader.app.media.LiveCameraPreview
 import com.example.iranplatereader.app.media.VideoImportViewModel
+import com.example.iranplatereader.app.media.VideoRecognitionMode
 import com.example.iranplatereader.app.theme.AndroidThemeSettingsStorage
 import com.example.iranplatereader.app.theme.ThemeMode
 import com.example.iranplatereader.app.theme.ThemeSettings
@@ -70,6 +76,7 @@ import com.example.iranplatereader.app.ui.system.DemoBanner
 import com.example.iranplatereader.app.ui.system.UiSystemTokens
 import com.example.iranplatereader.app.ui.batch.RoomBatchScreen
 import com.example.iranplatereader.core.model.DemoFeaturePolicy
+import com.example.iranplatereader.core.database.PlateReaderDatabase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -174,7 +181,10 @@ internal fun DemoNavigation(
             restoreState = true
         }
     }
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().background(
+        Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.background))
+    ).padding(16.dp)) {
         Text(if (demoMode) "پلاک‌خوان — نسخه نمایشی" else "پلاک‌خوان", style = MaterialTheme.typography.titleLarge)
         if (demoMode) DemoBanner()
         Text("تشخیص آزمایشی به مدل محلی نیاز دارد. همهٔ رکوردها نیازمند بازبینی‌اند.")
@@ -233,9 +243,40 @@ private fun Page(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun Dashboard(navigate: (Screen) -> Unit, demoMode: Boolean) = Page("داشبورد") {
-    DemoCard("شروع", if (demoMode) "برای آزمایش، ابتدا مدل را در بخش انتخاب ورودی نصب کنید." else "برای بررسی دوربین یا ویدئو، ورودی را انتخاب کنید.")
-    Button(onClick = { navigate(Screen.IMPORT) }) { Text("انتخاب ورودی") }
-    OutlinedButton(onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) }) { Text("گروه‌ها و بازبینی") }
+    val context = LocalContext.current
+    var counts by remember { mutableStateOf<List<Int>?>(null) }
+    var loadError by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        try {
+            counts = withContext(Dispatchers.IO) {
+                val database = PlateReaderDatabase.create(context.applicationContext)
+                try {
+                    val dao = database.plateEntryDao()
+                    listOf(dao.countAll(), dao.countStatus("needs_review"), dao.countStatus("human_confirmed"), dao.countStatus("rejected"))
+                } finally { database.close() }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { loadError = true }
+    }
+    OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .94f))) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("مرکز ثبت و بازبینی پلاک", style = MaterialTheme.typography.titleLarge)
+            Text("پردازش محلی • بدون ارسال خودکار", color = MaterialTheme.colorScheme.primary)
+            val labels = listOf("موارد تشخیص‌داده‌شده", "در انتظار بازبینی", "تأیید دستی", "رد شده")
+            for ((index, label) in labels.withIndex()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(label)
+                    Text(counts?.get(index)?.toString() ?: "—", color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (loadError) Text("آمار ذخیره‌شده در دسترس نیست.")
+            Text("دقت اندازه‌گیری‌شده: نامعلوم")
+            Text("GPS شواهد: غیرفعال (نیازمند قرارداد ثبت مکان)")
+        }
+    }
+    Button(onClick = { navigate(Screen.IMPORT) }, modifier = Modifier.fillMaxWidth()) { Text("شروع نوبت • دوربین یا ویدئو") }
+    OutlinedButton(onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) }, modifier = Modifier.fillMaxWidth()) { Text("گزارش‌گیری و بازبینی کارت‌ها") }
     if (demoMode) OutlinedButton(onClick = { navigate(Screen.RESULTS) }) { Text("مشاهده نتایج نمونه") }
 }
 
@@ -262,8 +303,13 @@ private fun ImportScreen(
     DemoCard("فایل ویدئو", "پس از نصب مدل، شروع رمزگشایی، تشخیص و ذخیرهٔ شواهد را هم فعال می‌کند.")
     val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
     com.example.iranplatereader.app.media.ModelPicker(busy)
-    Text("پلاک‌های ثبت‌شده در ویدئو: ${state.recognized}")
-    OutlinedButton(onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) }) { Text("بازبینی و خروجی گروه‌ها") }
+    val showResults = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) }
+    when (state.recognitionMode) {
+        VideoRecognitionMode.NOT_STARTED -> Text("برای تشخیص پلاک، مدل آفلاین را انتخاب کنید.")
+        VideoRecognitionMode.DECODE_ONLY -> Text("تشخیص پلاک اجرا نشده است؛ فقط فریم‌های ویدئو خوانده می‌شوند.")
+        VideoRecognitionMode.LOCAL_MODEL -> Text("موارد پیدا‌شده برای بازبینی: ${state.recognized}")
+    }
+    OutlinedButton(onClick = showResults) { Text("بازبینی و خروجی گروه‌ها") }
     Button(onClick = { launcher.launch(arrayOf("video/*")) }, enabled = !busy) { Text("انتخاب فایل ویدئو") }
     if (state.reading) Text("در حال خواندن مشخصات ویدئو…")
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -271,7 +317,7 @@ private fun ImportScreen(
         Text("فرمت: ${it.mimeType} | اندازه: ${it.width} × ${it.height} | چرخش: ${it.rotationDegrees}°")
         Text("مدت: ${it.durationUs?.let { duration -> "${duration / 1_000_000} ثانیه" } ?: "نامشخص"}")
         if (state.durableResume) {
-            Text("نقطهٔ ادامه دوره‌ای ذخیره می‌شود؛ پیش از ادامه، محتوای فایل بررسی می‌شود. بازخوانی فایل‌های بزرگ ممکن است زمان ببرد.")
+            Text("نقطهٔ ادامه دوره‌ای ذخیره می‌شود. بازخوانی فایل بزرگ زمان می‌برد و بعد از بسته‌شدن برنامه، نتیجهٔ ادامه ممکن است در گروه جدا ذخیره شود.")
         } else {
             Text("دسترسی پایدار به فایل در دسترس نیست؛ ادامه فقط تا بسته‌شدن برنامه ممکن است.")
         }
@@ -289,8 +335,15 @@ private fun ImportScreen(
         state.previewError?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
         when (state.decodeStatus) {
             DecodeStatus.RUNNING -> {
-                Text("در حال رمزگشایی فریم‌ها…")
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(if (state.recognitionMode == VideoRecognitionMode.LOCAL_MODEL)
+                    "در حال جست‌وجوی پلاک در ویدئو…" else "در حال خواندن فریم‌های ویدئو…")
+                val elapsed = state.checkpoint?.presentationTimeUs
+                val duration = it.durationUs?.takeIf { length -> length > 0 }
+                if (elapsed != null && duration != null) {
+                    val progress = (elapsed.toDouble() / duration).coerceIn(0.0, 1.0).toFloat()
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                } else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text("برای ادامهٔ پردازش ویدئوی طولانی، برنامه را باز نگه دارید.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = videoImport::pause) { Text("توقف موقت") }
                     OutlinedButton(onClick = videoImport::cancel) { Text("لغو") }
@@ -304,13 +357,21 @@ private fun ImportScreen(
                     OutlinedButton(onClick = videoImport::cancel) { Text("لغو") }
                 }
             }
-            else -> {
-                if (state.decodeStatus == DecodeStatus.COMPLETE) Text("رمزگشایی فریم‌ها تمام شد.")
-                Button(onClick = videoImport::startOrResume) { Text("شروع رمزگشایی فریم‌ها") }
+            DecodeStatus.COMPLETE -> {
+                    Text("رمزگشایی فریم‌ها تمام شد.")
+                    if (state.recognitionMode == VideoRecognitionMode.LOCAL_MODEL) {
+                        if (state.recognized > 0) Button(onClick = showResults) { Text("نمایش پلاک‌های پیدا‌شده و خروجی ZIP") }
+                        else Text("در فریم‌های بررسی‌شده موردی برای بازبینی پیدا نشد.")
+                    }
             }
+            DecodeStatus.ERROR -> Text("برای تلاش دوباره، فایل ویدئو را انتخاب کنید.")
+            DecodeStatus.IDLE -> Button(onClick = videoImport::startOrResume) { Text("شروع رمزگشایی فریم‌ها") }
         }
     }
-    if (featurePolicy.liveCameraEnabled) LiveCameraPreview()
+    if (featurePolicy.liveCameraEnabled) {
+        if (!busy && state.decodeStatus != DecodeStatus.PAUSED) LiveCameraPreview()
+        else Text("در زمان پردازش یا توقف موقت ویدئو، دوربین گوشی فعال نیست.")
+    }
     if (demoMode) Button(onClick = { navigate(Screen.PROCESSING) }) { Text("نمایش نمونه پردازش") }
 }
 

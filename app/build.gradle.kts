@@ -1,3 +1,5 @@
+import java.nio.file.Files
+import java.security.MessageDigest
 import org.gradle.api.JavaVersion
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -9,8 +11,52 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Optional, explicitly cleared local artifact. Default and release builds stay weight-free.
+val approvedModelFile = providers.gradleProperty("lpiApprovedModel").orNull?.let { file(it) }
+val modelDistributionNotice = providers.gradleProperty("lpiPublicModelNotice").orNull?.let { file(it) }
+val debugModelAssets = layout.buildDirectory.dir("generated/lpi-model/debugAssets")
+val pinnedModelSha256 = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
+
+val stageApprovedDebugModel = tasks.register("stageApprovedDebugModel") {
+    inputs.property("pinnedSha256", pinnedModelSha256)
+    approvedModelFile?.let { inputs.file(it) }
+    modelDistributionNotice?.let { inputs.file(it) }
+    outputs.dir(debugModelAssets)
+    doLast {
+        val target = debugModelAssets.get().asFile.resolve("lpi-model")
+        val binary = target.resolve("iran-640.onnx")
+        val notice = target.resolve("NOTICE.txt")
+        if (approvedModelFile == null && modelDistributionNotice == null) {
+            Files.deleteIfExists(binary.toPath())
+            Files.deleteIfExists(notice.toPath())
+            return@doLast
+        }
+        checkNotNull(approvedModelFile) { "Supply the approved model together with a public notice." }
+        checkNotNull(modelDistributionNotice) { "Supply the documented public model distribution notice." }
+        val text = modelDistributionNotice.inputStream().use { it.readNBytes(65_537) }
+        check(text.size in 1..65_536) { "Invalid public distribution notice size." }
+        val documentation = text.toString(Charsets.UTF_8)
+        check(documentation.lineSequence().any { it.trim() == "sha256=$pinnedModelSha256" })
+        fun documented(key: String) = documentation.lineSequence().any {
+            it.startsWith("$key=") && it.substringAfter('=').isNotBlank()
+        }
+        check(documented("weights-rights-reference") && documented("dataset-rights-reference")) {
+            "The public notice must reference documented weight and training/evaluation-data rights."
+        }
+        val bytes = approvedModelFile.inputStream().use { it.readNBytes(16_000_001) }
+        check(bytes.size in 1..16_000_000) { "Model is empty or exceeds the size limit." }
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(digest == pinnedModelSha256) { "Model SHA-256 does not match the approved app pin." }
+        check(target.isDirectory || target.mkdirs()) { "Could not create debug model asset directory." }
+        binary.writeBytes(bytes)
+        notice.writeBytes(text)
+    }
+}
+tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(stageApprovedDebugModel) }
+
 android {
     namespace = "com.example.iranplatereader"
+    sourceSets.getByName("debug").assets.srcDir(debugModelAssets.get().asFile)
     compileSdk {
         version = release(37) {
             minorApiLevel = 1

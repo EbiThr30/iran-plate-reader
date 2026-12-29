@@ -27,6 +27,19 @@ import java.util.UUID
 
 class DomainMappersTest {
     @Test
+    fun evidenceReferencesSurviveRoundTripWithoutInventingMissingRoles() {
+        val row = VehicleResultEntity(
+            UUID.randomUUID().toString(), UUID.randomUUID().toString(), null,
+            null, null, null, null, "needs_review", null, null,
+            frameImageId = UUID.randomUUID().toString(), cropImageId = UUID.randomUUID().toString(),
+        )
+        for (original in listOf(row, row.copy(frameImageId = null), row.copy(cropImageId = null),
+            row.copy(frameImageId = null, cropImageId = null))) {
+            assertEquals(original, original.toDomain().toEntity())
+        }
+    }
+
+    @Test
     fun `incomplete or invalid stored optional instants are rejected`() {
         val project = Project(
             id = ProjectId.newId(),

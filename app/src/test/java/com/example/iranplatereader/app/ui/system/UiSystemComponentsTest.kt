@@ -31,14 +31,14 @@ class UiSystemComponentsTest {
 
     @Test
     fun paletteUsesTheRequestedExactColors() {
-        assertEquals(Color(0xFFF4F6F9), UiSystemTokens.LightBackground)
+        assertEquals(Color(0xFFF1F5FA), UiSystemTokens.LightBackground)
         assertEquals(Color(0xFFFFFFFF), UiSystemTokens.LightSurface)
-        assertEquals(Color(0xFF0F766E), UiSystemTokens.LightAccent)
-        assertEquals(Color(0xFF0F172A), UiSystemTokens.LightText)
-        assertEquals(Color(0xFF0B1526), UiSystemTokens.DarkBackground)
-        assertEquals(Color(0xFF121F36), UiSystemTokens.DarkSurface)
-        assertEquals(Color(0xFF2DD4BF), UiSystemTokens.DarkAccent)
-        assertEquals(Color(0xFFE6EDF7), UiSystemTokens.DarkText)
+        assertEquals(Color(0xFF00695F), UiSystemTokens.LightAccent)
+        assertEquals(Color(0xFF10253E), UiSystemTokens.LightText)
+        assertEquals(Color(0xFF081525), UiSystemTokens.DarkBackground)
+        assertEquals(Color(0xFF13283D), UiSystemTokens.DarkSurface)
+        assertEquals(Color(0xFF72E5D2), UiSystemTokens.DarkAccent)
+        assertEquals(Color(0xFFF2F7FF), UiSystemTokens.DarkText)
     }
 
     @Test

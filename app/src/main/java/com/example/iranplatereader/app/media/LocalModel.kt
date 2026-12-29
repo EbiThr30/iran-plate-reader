@@ -6,40 +6,100 @@ import android.graphics.*
 import android.net.Uri
 import java.io.Closeable
 import java.io.File
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.FloatBuffer
 import java.security.MessageDigest
 import kotlin.math.*
 
+private const val MAX_MODEL_STREAM_BYTES = 16_000_000L
+
 internal object LocalModel {
     const val DIGEST = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
-    private fun file(context: Context) = File(context.noBackupFilesDir, "iran-640.onnx")
-    fun installed(context: Context) = com.example.iranplatereader.BuildConfig.DEBUG && file(context).isFile
+    private const val BUNDLED_ROOT = "lpi-model"
+    private const val BUNDLED_FILE = "iran-640.onnx"
+    private val installLock = Any()
+    private fun file(context: Context) = File(context.noBackupFilesDir, BUNDLED_FILE)
 
-    fun install(context: Context, uri: Uri) {
-        val temp = File.createTempFile("onnx", ".tmp", context.noBackupFilesDir)
-        try {
-            val hash = MessageDigest.getInstance("SHA-256")
-            requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
-                temp.outputStream().use { out ->
-                    val bytes = ByteArray(65536)
-                    var total = 0
-                    while (true) {
-                        val n = input.read(bytes)
-                        if (n < 0) break
-                        total += n
-                        require(total <= 16_000_000)
-                        hash.update(bytes, 0, n)
-                        out.write(bytes, 0, n)
-                    }
-                }
-            }
-            require(hash.digest().joinToString("") { "%02x".format(it) } == DIGEST)
-            Engine(temp).use { it.predict(Bitmap.createBitmap(640,640,Bitmap.Config.ARGB_8888)) }
-            check(temp.renameTo(file(context)))
-        } finally { temp.delete() }
+    fun bundled(context: Context): Boolean =
+        com.example.iranplatereader.BuildConfig.DEBUG &&
+            runCatching { context.assets.list(BUNDLED_ROOT)?.contains(BUNDLED_FILE) == true }.getOrDefault(false)
+
+    fun installed(context: Context) = com.example.iranplatereader.BuildConfig.DEBUG &&
+        (file(context).isFile || bundled(context))
+
+    fun install(context: Context, uri: Uri) = synchronized(installLock) {
+        check(com.example.iranplatereader.BuildConfig.DEBUG)
+        materialize(context, probe = true) { requireNotNull(context.contentResolver.openInputStream(uri)) }
     }
 
-    fun open(context: Context) = Engine(file(context))
+    private fun materialize(context: Context, probe: Boolean, open: () -> InputStream) {
+        val target = file(context)
+        val temp = File.createTempFile("onnx", ".tmp", context.noBackupFilesDir)
+        try {
+            open().use { writePinnedModel(it, temp, DIGEST) }
+            if (probe) {
+                val blank = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+                try {
+                    Engine(temp).use { it.predict(blank) }
+                } finally {
+                    blank.recycle()
+                }
+            }
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    fun open(context: Context): Engine = synchronized(installLock) {
+        check(com.example.iranplatereader.BuildConfig.DEBUG)
+        val artifact = file(context)
+        if (!verifyModelDigest(artifact, DIGEST)) {
+            require(bundled(context)) { "Invalid or missing local model" }
+            materialize(context, probe = false) { context.assets.open("$BUNDLED_ROOT/$BUNDLED_FILE") }
+        }
+        Engine(artifact)
+    }
+
+}
+
+/** Writes only to a caller-owned temporary file; the active model is replaced after this passes. */
+internal fun writePinnedModel(input: InputStream, temp: File, expected: String) {
+    val digest = MessageDigest.getInstance("SHA-256")
+    var total = 0L
+    temp.outputStream().use { output ->
+        val buffer = ByteArray(64_000)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= MAX_MODEL_STREAM_BYTES) { "Model exceeds the size limit" }
+            digest.update(buffer, 0, count)
+            output.write(buffer, 0, count)
+        }
+    }
+    require(total > 0 && digest.digest().joinToString("") { "%02x".format(it) } == expected) {
+        "Invalid local model digest"
+    }
+}
+
+internal fun verifyModelDigest(file: File, expected: String): Boolean {
+    if (!file.isFile || file.length() !in 1..MAX_MODEL_STREAM_BYTES) return false
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64_000)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > MAX_MODEL_STREAM_BYTES) return false
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) } == expected
 }
 
 internal data class Letterbox(val scale: Float, val dx: Float, val dy: Float)
@@ -53,10 +113,11 @@ internal fun modelToImage(modelX: Float, modelY: Float, lb: Letterbox): Pair<Flo
     Pair((modelX - lb.dx) / lb.scale, (modelY - lb.dy) / lb.scale)
 
 internal class Engine(file: File) : Closeable {
+    init { check(com.example.iranplatereader.BuildConfig.DEBUG) }
     private val env = OrtEnvironment.getEnvironment()
     private val session = OrtSession.SessionOptions().use {
         it.setIntraOpNumThreads(2)
-        env.createSession(file.absolutePath, it)
+        env.createSession(modelSnapshot(file, LocalModel.DIGEST), it)
     }
     private val size = 640 * 640
     private val pixels = IntArray(size)
@@ -64,7 +125,7 @@ internal class Engine(file: File) : Closeable {
     private val canvasImage = Bitmap.createBitmap(640,640,Bitmap.Config.ARGB_8888)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-    fun predict(image: Bitmap): List<Reading> {
+    fun predict(image: Bitmap, keepUnreadable: Boolean = false): List<Reading> {
         val lb = letterboxFor(image.width, image.height)
         val scale = lb.scale
         val dx = lb.dx
@@ -83,7 +144,7 @@ internal class Engine(file: File) : Closeable {
             session.run(mapOf(session.inputNames.single() to input)).use { outputs ->
                 @Suppress("UNCHECKED_CAST")
                 val rows = (outputs[0].value as Array<Array<FloatArray>>).single()
-                return IranianYolo.decode(rows).mapNotNull { r ->
+                return IranianYolo.decode(rows, keepUnreadable).mapNotNull { r ->
                     val b = r.box
                     if (b.x !in dx..(640-dx) || b.y !in dy..(640-dy)) return@mapNotNull null
                     Reading(b.copy(x=(b.x-dx)/scale, y=(b.y-dy)/scale, w=b.w/scale, h=b.h/scale),

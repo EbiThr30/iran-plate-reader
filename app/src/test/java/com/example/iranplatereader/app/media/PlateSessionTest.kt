@@ -28,7 +28,7 @@ class PlateSessionTest {
         try {
             withContext(Dispatchers.IO) {
                 val bitmap = Bitmap.createBitmap(320,200,Bitmap.Config.ARGB_8888)
-                val session = PlateSession(SourceKind.LIVE_CAMERA)
+                val session = PlateSession(SourceKind.VIDEO_FILE, "content://synthetic/video")
                 val reading = Reading(Hit(0,.9f,160f,100f,160f,36f),"12ب34567",.83f)
                 repeat(2) { session.record(db,store,bitmap,it.toLong(),reading) }
                 assertEquals(1,session.count)
@@ -40,10 +40,18 @@ class PlateSessionTest {
                 assertEquals("needs_review",entry.reviewStatus)
                 val repository = RoomBatchRepository(db)
                 repository.savePlate(entry.id,"12ب34568")
+                repository.addViolation("synthetic violation")
+                repository.addAddress("synthetic inherited address")
+                val v = db.violationTypeDao().getAll().single().id
+                val a = db.addressPresetDao().getAll().single().id
+                repository.setDefaults(batch.id, v, a)
+                assertTrue(runCatching { repository.decide(entry.id,true) }.isFailure)
+                assertTrue(runCatching { repository.setOverrides(batch.id, setOf(entry.id), v, a, null) }.isFailure)
+                repository.setOverrides(batch.id, setOf(entry.id), v, null, "synthetic manual address")
                 repository.decide(entry.id,true)
                 for (format in listOf("csv","xlsx","zip")) {
                     val bytes = ByteArrayOutputStream()
-                    assertEquals(1,writeBatch(db,batch.id,format,store) { bytes })
+                    assertEquals(1,writeBatch(db,batch.id,format,store,setOf(entry.id)) { bytes })
                     assertTrue(bytes.size() > 0)
                     if (format == "csv") {
                         assertTrue(bytes.toString("UTF-8").contains("12ب34568"))
@@ -63,7 +71,10 @@ class PlateSessionTest {
                             }
                             if (format == "zip") assertTrue("PlateReport/report.xlsx" in names)
                             if (format == "zip") assertEquals(2,names.count { it.endsWith(".jpg") })
-                            else assertTrue("xl/worksheets/sheet1.xml" in names)
+                            else {
+                                assertTrue("xl/worksheets/sheet1.xml" in names)
+                                assertEquals(2, names.count { it.startsWith("xl/media/") })
+                            }
                         }
                     }
                 }
@@ -73,15 +84,39 @@ class PlateSessionTest {
                 val selected = ByteArrayOutputStream()
                 assertEquals(1,writeBatch(db,batch.id,"csv",store,setOf(entry.id)) { selected })
                 assertTrue(selected.toString("UTF-8").contains("12ب34568"))
-                var opened = false
-                val failure = runCatching {
-                    writeBatch(db,batch.id,"zip",EvidenceImageSource { null }) {
-                        opened = true
-                        ByteArrayOutputStream()
+                val pending = db.plateEntryDao().getByBatch(batch.id).single { it.id != entry.id }
+                for (format in listOf("csv", "xlsx", "zip")) {
+                    for (ids in listOf(emptySet(), setOf(pending.id), setOf(entry.id, pending.id), setOf("stale"))) {
+                        var opened = false
+                        assertTrue(runCatching {
+                            writeBatch(db, batch.id, format, store, ids) {
+                                opened = true
+                                ByteArrayOutputStream()
+                            }
+                        }.isFailure)
+                        assertFalse(opened)
                     }
+                    var opened = false
+                    assertTrue(runCatching {
+                        writeBatch(db, batch.id, format, EvidenceImageSource { null }, setOf(entry.id)) {
+                            opened = true
+                            ByteArrayOutputStream()
+                        }
+                    }.isFailure)
+                    assertFalse(opened)
                 }
-                assertTrue(failure.isFailure)
-                assertFalse(opened)
+                val approvedResult = requireNotNull(db.vehicleResultDao().findById(requireNotNull(entry.vehicleResultId)))
+                val otherResult = requireNotNull(db.vehicleResultDao().findById(requireNotNull(pending.vehicleResultId)))
+                assertTrue(runCatching {
+                    db.vehicleResultDao().upsert(approvedResult.copy(selectedObservationId = otherResult.selectedObservationId))
+                }.isFailure)
+                assertEquals(approvedResult.selectedObservationId, db.vehicleResultDao().findById(approvedResult.id)?.selectedObservationId)
+                repository.setOverrides(batch.id, setOf(entry.id), null, null, "synthetic replacement", changeViolation = false)
+                val updated = repository.load(batch.id).records.single { it.entry.id == entry.id }
+                assertEquals("needs_review",updated.entry.reviewStatus)
+                assertEquals("synthetic violation",updated.violation)
+                assertEquals("synthetic replacement",updated.address)
+                assertTrue(runCatching { writeBatch(db,batch.id,"zip",store,setOf(entry.id)) { error("must not open") } }.isFailure)
             }
         } finally { db.close() }
     }
@@ -201,8 +236,9 @@ class PlateSessionTest {
         val batchId = batch.id
 
         repo.savePlate(entryId, "12ب34568")
-        repo.decide(entryId, true)
         repo.setOverrides(batchId, setOf(entryId), violation.id, address.id, null)
+        repo.decide(entryId, true)
+        val before = requireNotNull(repo.load(batchId).records.single().result)
 
         session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .95f))
 
@@ -210,6 +246,9 @@ class PlateSessionTest {
         val record = snapshot.records.single()
         assertEquals("12ب34568", record.plate)
         assertEquals("human_confirmed", record.entry.reviewStatus)
+        assertEquals(before.selectedObservationId, record.result?.selectedObservationId)
+        assertEquals(before.frameImageId, record.result?.frameImageId)
+        assertEquals(before.cropImageId, record.result?.cropImageId)
         assertEquals("تجاوز سرعت", record.violation)
         assertEquals("تهران، آزادي", record.address)
     }

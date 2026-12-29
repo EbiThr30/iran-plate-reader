@@ -45,6 +45,34 @@ class ZipExporterTest {
     )
 
     @Test
+    fun `standalone workbook embeds the matching pair and source time`() {
+        val output = ByteArrayOutputStream()
+        val record = record(1)
+        val timebase = com.example.iranplatereader.core.model.SourceTimebase(1, 1_000_000)
+        val kind = com.example.iranplatereader.core.model.SourceKind.VIDEO_FILE
+        val projectSource = com.example.iranplatereader.core.model.ProjectSource(kind, "synthetic.mp4", timebase)
+        val time = ExportTimestamp.fromSource(
+            com.example.iranplatereader.core.model.SourceTimestamp(1_250_000, timebase), projectSource,
+        )
+        val pair = association().copy(sourceKind = kind, frameTimestamp = time)
+        val frame = jpeg(Color.RED)
+        val crop = jpeg(Color.BLUE)
+        val images = mapOf(pair.bestFrame to frame, pair.plateCrop to crop)
+        val exporter = ZipExporter(destination(output), source(images), mapOf(record.id to pair))
+        val session = ExportSession(ProjectId.newId(), listOf(record))
+        assertEquals(exporter.exportWorkbook(session), output.size().toLong())
+        val workbook = unzip(output.toByteArray())
+        assertArrayEquals(frame, workbook.getValue("xl/media/image1.jpg"))
+        assertArrayEquals(crop, workbook.getValue("xl/media/image2.jpg"))
+        val worksheet = workbook.getValue("xl/worksheets/sheet1.xml")
+        parseXml(worksheet)
+        val xml = worksheet.toText()
+        assertTrue(xml.contains("توقف دوبله"))
+        assertTrue(xml.contains(kind.name))
+        assertTrue(xml.contains(time.toIso8601Value()))
+    }
+
+    @Test
     fun `archive and workbook preserve explicit image associations and linked data`() {
         val output = ByteArrayOutputStream()
         val records = listOf(record(1), record(2))
@@ -308,6 +336,103 @@ class ZipExporterTest {
                 .export(ExportSession(ProjectId.newId(), emptyList()))
         }
         assertTrue(error.message.orEmpty().contains("destination"))
+    }
+
+    @Test
+    fun `streaming archive exceeds legacy aggregate budget without losing pairs or workbook`() {
+        val records = (1..3).map {
+            record(it).copy(status = RecognitionStatus.HUMAN_CONFIRMED, plateText = "../row/$it")
+        }
+        val associations = records.associate { it.id to association() }
+        val ids = associations.values.flatMap { listOf(it.bestFrame, it.plateCrop) }
+        val imageSize = 1_500_000
+        val opens = mutableMapOf<EvidenceImageId, Int>()
+        val source = EvidenceImageSource { id ->
+            opens[id] = opens.getOrDefault(id, 0) + 1
+            val bytes = ByteArray(imageSize) { ids.indexOf(id).toByte() }
+            bytes[0] = 0xff.toByte()
+            bytes[1] = 0xd8.toByte()
+            bytes[imageSize - 2] = 0xff.toByte()
+            bytes[imageSize - 1] = 0xd9.toByte()
+            ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(bytes))
+        }
+        val output = ByteArrayOutputStream()
+        val destination = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                assertEquals(ids.associateWith { 1 }, opens)
+                return output
+            }
+        }
+        val result = ZipExporter(destination, source, associations)
+            .exportStreaming(ExportSession(ProjectId.newId(), records))
+        assertEquals(14, result.fileCount)
+        assertEquals(output.size().toLong(), result.sizeBytes)
+        assertEquals(ids.associateWith { 3 }, opens)
+
+        val entries = unzip(output.toByteArray())
+        assertFalse(entries.keys.any { it.split('/').contains("..") || it.contains("row") })
+        val workbook = unzip(entries.getValue("PlateReport/report.xlsx"))
+        parseXml(workbook.getValue("xl/worksheets/sheet1.xml"))
+        assertTrue(entries.getValue("PlateReport/report.csv").toText().contains("../row/1"))
+        assertTrue(entries.getValue("PlateReport/report.json").toText().contains("../row/3"))
+        records.indices.forEach { index ->
+            val prefix = "PlateReport/evidence/record_000${index + 1}"
+            val frame = entries.getValue("$prefix/best_frame.jpg")
+            val crop = entries.getValue("$prefix/plate_crop.jpg")
+            assertEquals(imageSize, frame.size)
+            assertEquals(imageSize, crop.size)
+            assertEquals((index * 2).toByte(), frame[2])
+            assertEquals((index * 2 + 1).toByte(), crop[2])
+            assertArrayEquals(frame, workbook.getValue("xl/media/image${index * 2 + 1}.jpg"))
+            assertArrayEquals(crop, workbook.getValue("xl/media/image${index * 2 + 2}.jpg"))
+        }
+        assertTrue(imageSize * ids.size > ZipExportLimits.MAX_TOTAL_IMAGE_BYTES)
+    }
+
+    @Test
+    fun `streaming validates explicit reviewed selection and all evidence before destination`() {
+        val pending = record(1)
+        val approved = pending.copy(status = RecognitionStatus.HUMAN_CONFIRMED)
+        val ids = association()
+        var opened = false
+        val target = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                opened = true
+                return ByteArrayOutputStream()
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(target).exportStreaming(ExportSession(ProjectId.newId(), emptyList()))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(target, null, mapOf(pending.id to ids))
+                .exportStreaming(ExportSession(ProjectId.newId(), listOf(pending)))
+        }
+        assertThrows(IllegalStateException::class.java) {
+            ZipExporter(target, source(mapOf(ids.bestFrame to jpeg(Color.RED), ids.plateCrop to byteArrayOf(1))),
+                mapOf(approved.id to ids))
+                .exportStreaming(ExportSession(ProjectId.newId(), listOf(approved)))
+        }
+        assertFalse(opened)
+    }
+
+    @Test
+    fun `streaming archive reports a failed destination write`() {
+        val approved = record(1).copy(status = RecognitionStatus.HUMAN_CONFIRMED)
+        val ids = association()
+        val target = object : ZipDestination {
+            override fun openOutputStream() = object : java.io.OutputStream() {
+                private var written = 0
+                override fun write(value: Int) {
+                    if (++written > 128) throw IOException("Synthetic destination failure")
+                }
+            }
+        }
+        assertThrows(IOException::class.java) {
+            ZipExporter(target, source(mapOf(ids.bestFrame to jpeg(Color.RED), ids.plateCrop to jpeg(Color.BLUE))),
+                mapOf(approved.id to ids))
+                .exportStreaming(ExportSession(ProjectId.newId(), listOf(approved)))
+        }
     }
 
     private fun association() = ZipEvidenceAssociation(

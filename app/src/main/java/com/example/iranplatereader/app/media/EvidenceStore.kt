@@ -21,6 +21,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * App-private JPEG storage. Callers must keep the bitmap valid until [save] returns and persist
@@ -103,8 +105,16 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
         return ExportEvidenceImage(EvidenceImageFormat.JPEG, input)
     }
 
+    /** A capture may replace an evidence reference, but not remove files an active export can reopen. */
+    internal suspend fun <T> keepImagesDuringExport(block: suspend () -> T): T =
+        exportEvidenceLock.withLock { block() }
+
     suspend fun delete(imageId: EvidenceImageId): Boolean = withContext(Dispatchers.IO) {
-        Files.deleteIfExists(imageFile(imageId).toPath())
+        exportEvidenceLock.withLock { Files.deleteIfExists(imageFile(imageId).toPath()) }
+    }
+
+    private companion object {
+        val exportEvidenceLock = Mutex()
     }
 
     private fun imageFile(imageId: EvidenceImageId): File = File(directory, "${imageId.value}.jpg")
