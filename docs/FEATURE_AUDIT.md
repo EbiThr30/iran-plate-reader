@@ -89,3 +89,10 @@ was generated from a solid gray source and independently decoded on host;
 SHA-256 `8f56f3565716306fcd6906b084dda9d9dfc22ba48e0f1bfc15d6360749f1a930`.
 Android emulator decode and new end-to-end instrumentation are pending.
 This is not a measurement of mid-range physical device RAM or inference.
+
+V1 cleanup candidate removes unreachable demo route definitions, sample record
+repository and fake project/violation/detail screens from MainActivity entirely.
+No operational destination removed. The older standalone experimental pipeline
+classes are not the actual user entrypoint; they require separate dependency
+audit before any deletion. Debug model gate and legacy optional lock remain
+unchanged; no new out-of-scope function.

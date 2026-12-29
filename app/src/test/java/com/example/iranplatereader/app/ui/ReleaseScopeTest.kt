@@ -8,7 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.iranplatereader.app.DemoNavigation
+import com.example.iranplatereader.app.OperationalNavigation
 import com.example.iranplatereader.app.media.VideoImportViewModel
 import com.example.iranplatereader.app.theme.ThemeSettings
 import com.example.iranplatereader.core.model.DemoFeaturePolicy
@@ -29,11 +29,10 @@ class ReleaseScopeTest {
         val videoImport = VideoImportViewModel(application)
         compose.setContent {
             MaterialTheme {
-                DemoNavigation(
+                OperationalNavigation(
                     settings = ThemeSettings(),
                     saving = false,
                     videoImport = videoImport,
-                    demoMode = false,
                     featurePolicy = DemoFeaturePolicy(liveCameraEnabled = true),
                     saveSettings = {},
                 )
