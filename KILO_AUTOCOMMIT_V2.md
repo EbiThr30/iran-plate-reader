@@ -25,7 +25,7 @@ WORKTREE = iran-plate-reader-kilo
 NEXT = Q02
 ACTIVE = Q02
 BLOCKED = B01, E01, E02 (DEVICE: ??????/???? ????? ????), C04 (BLOCKED pending evidence-provenance design), C04.a (owner approval needed), C05 (blocked behind C04)
-VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, D01, D02, D03
+VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, D01, D02, D03, Q01
 LAST = [D03] parent 949f538
 ```
 
