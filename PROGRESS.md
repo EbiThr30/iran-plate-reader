@@ -179,3 +179,8 @@ installation steps, data handling and remaining limits.
 
 - B05 verified: RecognitionPipeline requires distinct trackIds per frame (RecognitionPipeline.kt:72-74) and each processed track enters histories once; pipeline tests green. Conditional on B04 (done). NEXT = B06.
 
+
+## 2026-12-29 — Kilo B06 frame processor review (kilo/continuous-dev @ 8d337a7)
+
+- B06 verified: PipelineFrameProcessor bridges FrameSource?RecognitionPipeline?PlateSession; :app:testDebugUnitTest green (BUILD SUCCESSFUL). Depends on A02 (done). NEXT = B07.
+
