@@ -19,14 +19,14 @@ Read KILO_AUTOCOMMIT_V2.md through END RULES and execute it in Kilo Code with Au
 ## Cursor
 
 ```text
-PROGRESS = 13/36 (36.1%)
+PROGRESS = 14/36 (38.9%)
 BASE = 30a839e
 WORKTREE = iran-plate-reader-kilo
-NEXT = C07
+NEXT = D02
 ACTIVE = none
 BLOCKED = B01, E01, E02 (DEVICE: دستگاه/فیدل موجود نیست), C04 (schema: PlateObservation ندارد image ID، منشاء تصویر↔متن نشان نمی‌دهد؛ نیاز به مهاجرت C04.a و تایید مالک قبل از اعمال)
-VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06
-LAST = [C06] parent 5040460
+VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06, D01
+LAST = [D01] parent 6837cbc
 ```
 
 ## Bootstrap
@@ -153,7 +153,7 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 | C05 | C04 | TODO | — |
 | C06 | A03 | VERIFIED | Fixed smart-cast compile error in EvidenceStore.kt (local val failNumber); fixed assertThrows suspend call (runBlocking wrapper). EvidenceStoreTest: tests=5, failures=0, errors=0. C06 tests: secondImageWriteFailure (old frame+crop readable, no orphans, no duplicate on retry) PASS; dbTransactionFailure (no dangling refs, retry across fresh DB instance) PASS. EvidenceStore.kt:42-48 failOnSave seam; PlateSessionTest.kt:8-78. XML verified. @ 0d45bfe + uncommitted fixes |
 | C07 | B01,C05,C06 | TODO | — |
-| D01 | A02 | TODO | — |
+| D01 | A02 | VERIFIED | Room schema v6 inspected; all 5 migrations (1→2, 2→3, 3→4, 4→5, 5→6) verified via PlateReaderDatabaseMigrationTest on Pixel 7 API 36 emulator: tests=7, failures=0, errors=0. MIGRATION_5_6 adds frameImageId/cropImageId to vehicle_results without inventing evidence for existing records. Consistency triggers enforced (no cross-project plate entries, no track/result conflicts). No destructive migration. Test fix: renamed DB to avoid stale cache, changed positional INSERTs to named-column INSERTs in exerciseEntryInvariantsAndProjectDeletion. @ 6837cbc + uncommitted fixes |
 | D02 | D01 | TODO | — |
 | D03 | D02 | TODO | — |
 | D04 | D03 | TODO | — |
@@ -375,3 +375,4 @@ C02 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 469c8f4 (والد b20f9
 C03 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 0e17ae7 (والد 469c8f4) | core/fusion/SharpnessScorer.kt، core/fusion/SharpnessScorerTest.kt، KILO_AUTOCOMMIT_V2.md | قبل: کursor 11/36 NEXT=C03 → بعد: کursor 12/36 VERIFIED+=C03 NEXT=C04 | بررسی شد که سنجنده وضوح مبتنی بر پیکسل وجود ندارد (فقط کانتینر QualitySignals). افزودن plateSharpness خالص و محدود (۰..۱) در core/fusion/SharpnessScorer.kt: شبکه بلوک ثابت، انرژی لبه نرمال‌شده ۱-exp(-mean/0.1)، همیشه محدود و در (۰،۱)؛ یکسان/سپریز/کوچک → ۰.۰. تست SharpnessScorerTest (صاف > کثیف در اندازه مساوی، یکسان=۰، سپریز امن، کوچک امن، اندازه‌های تصادفی همیشه در ۰..۱). کتابخانه جدیدی ندارد؛ معیار تخمینی نه اطمینان مدل | :core:fusion:test --tests "*SharpnessScorerTest" → tests=5 failures=0 errors=0 (XML verified) | PASS | سنجنده هنوز به هیچ "wiring" کار وصل نشده؛ اتصال در C04/C05 انجام می‌شود، فریم واقعی عدم دسترسی | C04 | 0e17ae7
 C04 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ a39bea0 (والد 0e17ae7) | KILO_AUTOCOMMIT_V2.md | قبل: کursor 12/36 NEXT=C04 → بعد: کursor 12/36 BLOCKED+=C04 NEXT=C06 | فاصله Schema: PlateObservation تصویر-ID ندارد، منشاء تصویر↔متن نشان نمی‌دهد؛ قبل از خلط شناسه‌ها متوقف شد؛ C04.a (پیوند مشاهده→دليل، ارتقای Schema و تست برگشت-) نیاز به تایيد مالک دارد قبل از اعمال | بررسی کد (EvidenceStore.kt:27، PlateSession.kt) → C04 BLOCKED | BLOCKED | انتخاب sharpness وصل نشده، فریم واقعی عدم دسترسی | C06 | a39bea0
 C06 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 0d45bfe (والد a39bea0) | EvidenceStore.kt، EvidenceStoreTest.kt، KILO_AUTOCOMMIT_V2.md | قبل: C06 COMMITTED (تست اجرا نشده) → بعد: C06 VERIFIED (تست اجرا شد) | تعمیر خطای کامپایل smart-cast (local val failNumber) و assertThrows suspend (runBlocking wrapper). EvidenceStoreTest tests=5 failures=0 errors=0 (XML verified). PlateSessionTest tests=8 failures=0. IranianYoloTest tests=9 failures=0. PlateParserTest tests=15 failures=0. SharpnessScorerTest tests=5 failures=0. LocalModelTest tests=4 failures=0. محیط: JDK 17 Temurin + Android SDK via scripts/env.ps1. محیط تأیید شد. | PASS | C06 اکنون VERIFIED. C04 همچنان BLOCKED (schema gap). NEXT=C07 (وابسته به B01,C05,C06). C05 وابسته به C04 (BLOCKED). | C07 | 0d45bfe
+D01 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 6837cbc (والد 0d45bfe) | core/database/src/androidTest/.../PlateReaderDatabaseMigrationTest.kt | قبل: D01 TODO → بعد: D01 VERIFIED | Room schema v6 و ۵ مهاجرت (1→2, 2→3, 3→4, 4→5, 5→6) تایید شد از طریق PlateReaderDatabaseMigrationTest بر روی emulator Pixel 7 API 36: tests=7 failures=0 errors=0. MIGRATION_5_6 ستون frameImageId/cropImageId به vehicle_results اضافه می‌کند بدون ایجاد chứngض기로 chứngی برای رکوردهای موجود. یکنواختی تریगरهای دیتابیس اجرا می‌شود (بدون ورود PlateEntry 프로젝товان، بدون تضاد مسیر/نتیجه). مهاجرت مخرب نیست. اصلاح تست: تغییر نام دیتابیس برای جلوگیری از کش استrale، تغییر INSERT‌های موقعیت‌دار به INSERT با نام ستونها در exerciseEntryInvariantsAndProjectDeletion. | ./gradlew.bat --offline :core:database:connectedDebugAndroidTest → tests=7 failures=0 errors=0 | PASS | D01 VERIFIED. C04 همچنان BLOCKED (بCreator Schema gap). NEXT=C04.a (نیاز به تایید مالک) یا D02. | D02 | 6837cbc

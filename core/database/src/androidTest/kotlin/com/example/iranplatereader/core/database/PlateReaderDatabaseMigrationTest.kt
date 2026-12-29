@@ -212,7 +212,7 @@ class PlateReaderDatabaseMigrationTest {
     @Test
     fun freshDatabaseEnforcesEntryInvariantsAndProjectDeletion() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val name = "fresh-entry-consistency"
+        val name = "fresh-entry-consistency-v2"
         context.deleteDatabase(name)
         val database = PlateReaderDatabase.create(context, name)
         try {
@@ -255,27 +255,25 @@ class PlateReaderDatabaseMigrationTest {
         db.execSQL("INSERT INTO batches VALUES ('batch', 'Name', 'p', 1, 0, NULL, NULL)")
         db.execSQL("INSERT INTO batches VALUES ('other-batch', 'Name', 'other', 1, 0, NULL, NULL)")
         db.execSQL(
-            "INSERT INTO vehicle_results VALUES ('result', 't1', NULL, 'same', 'same', " +
-                "'same', 0.8, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL)",
+            "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, normalized_ocr_text, plate_text, confidence, status) VALUES ('result', 't1', NULL, 'same', 'same', 'same', 0.8, 'needs_review')",
         )
         db.execSQL(
-            "INSERT INTO vehicle_results VALUES ('result2', 't2', NULL, 'same', 'same', " +
-                "'same', 0.8, 'needs_review', NULL, NULL, NULL, NULL, NULL, NULL)",
+            "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, normalized_ocr_text, plate_text, confidence, status) VALUES ('result2', 't2', NULL, 'same', 'same', 'same', 0.8, 'needs_review')",
         )
-        db.execSQL("INSERT INTO plate_entries VALUES ('one', 'batch', 't1', 'result', 'same', NULL, NULL, NULL, NULL, NULL)")
-        db.execSQL("INSERT INTO plate_entries VALUES ('two', 'batch', 't2', NULL, 'same', NULL, NULL, NULL, NULL, NULL)")
-        db.execSQL("INSERT INTO plate_entries VALUES ('other-entry', 'other-batch', 't3', NULL, 'same', NULL, NULL, NULL, NULL, NULL)")
+        db.execSQL("INSERT INTO plate_entries (id, batch_id, track_id, vehicle_result_id, manual_plate_text) VALUES ('one', 'batch', 't1', 'result', 'same')")
+        db.execSQL("INSERT INTO plate_entries (id, batch_id, track_id, vehicle_result_id, manual_plate_text) VALUES ('two', 'batch', 't2', NULL, 'same')")
+        db.execSQL("INSERT INTO plate_entries (id, batch_id, track_id, vehicle_result_id, manual_plate_text) VALUES ('other-entry', 'other-batch', 't3', NULL, 'same')")
         assertThrows(SQLiteException::class.java) {
-            db.execSQL("INSERT INTO plate_entries VALUES ('duplicate', 'batch', 't2', 'result2', 'same', NULL, NULL, NULL, NULL, NULL)")
+            db.execSQL("INSERT INTO plate_entries (id, batch_id, track_id, vehicle_result_id, manual_plate_text) VALUES ('duplicate', 'batch', 't2', 'result2', 'same')")
         }
         assertThrows(SQLiteException::class.java) {
-            db.execSQL("INSERT INTO plate_entries VALUES ('duplicate-null', 'batch', 't2', NULL, 'same', NULL, NULL, NULL, NULL, NULL)")
+            db.execSQL("INSERT INTO plate_entries (id, batch_id, track_id, vehicle_result_id, manual_plate_text) VALUES ('duplicate-null', 'batch', 't2', NULL, 'same')")
         }
         assertThrows(SQLiteException::class.java) {
-            db.execSQL("INSERT INTO plate_entries VALUES ('wrong-project', 'batch', 't3', NULL, 'same', NULL, NULL, NULL, NULL, NULL)")
+            db.execSQL("INSERT INTO plate_entries (id, batch_id, track_id, vehicle_result_id, manual_plate_text) VALUES ('wrong-project', 'batch', 't3', NULL, 'same')")
         }
         assertThrows(SQLiteException::class.java) {
-            db.execSQL("INSERT INTO plate_entries VALUES ('wrong-result', 'other-batch', 't3', 'result', 'same', NULL, NULL, NULL, NULL, NULL)")
+            db.execSQL("INSERT INTO plate_entries (id, batch_id, track_id, vehicle_result_id, manual_plate_text) VALUES ('wrong-result', 'other-batch', 't3', 'result', 'same')")
         }
         assertThrows(SQLiteException::class.java) {
             db.execSQL("UPDATE plate_entries SET track_id = 't3' WHERE id = 'two'")
@@ -293,7 +291,7 @@ class PlateReaderDatabaseMigrationTest {
             db.execSQL("INSERT INTO batches VALUES ('null-project', 'Name', NULL, 1, 0, NULL, NULL)")
         }
         assertThrows(SQLiteException::class.java) {
-            db.execSQL("INSERT INTO plate_entries VALUES ('null-track', 'batch', NULL, NULL, 'same', NULL, NULL, NULL, NULL, NULL)")
+            db.execSQL("INSERT INTO plate_entries (id, batch_id, track_id, manual_plate_text) VALUES ('null-track', 'batch', NULL, 'same')")
         }
         db.execSQL("UPDATE plate_entries SET manual_plate_text = 'edited' WHERE id = 'two'")
         db.query("SELECT manual_plate_text FROM plate_entries WHERE id = 'two'").use {
