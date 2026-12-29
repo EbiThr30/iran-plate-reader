@@ -2,21 +2,28 @@
 
 ## شاخه و HEAD
 - شاخه: kilo/continuous-dev
-- HEAD: 07d6ce1
+- HEAD: 4df3b1f
 - BASE: 30a839e
 
 ## تیکت‌های تأییدشده (VERIFIED)
-A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06, D01, D02, D03, D04, D05, D06, D07
-(19/36 = 52.8%)
+A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, D01, D02, D03
+(15/36 = 41.7%)
 
-## تیکت‌های پیاده‌سازی‌شده اما تأییدنشده
-- C06: tests now executed and PASS (5/5 EvidenceStoreTest, 0 failures)
+## تیکت‌های Partial (partial evidence — قبول نشده)
+C06: EvidenceStoreTest=5 PASS but same-file reopen/retry evidence missing — REOPENED
+D04: repository tests pass (D02/D03) but no active RTL review flow with corrected/rejected/pending records and reopen — eligible, not verified
+D05: unit tests pass but no actual nested workbook/image linkage verification — eligible, not verified
+D06: formula neutralization verified but no actual selection/rejected count/scope — eligible, not verified
+D07: size boundaries/missing image/failed-write partially covered; cancellation and safe partial-file cleanup not implemented — eligible, not verified
 
 ## تیکت‌های مسدود (BLOCKED)
 - B01: DEVICE (phone + authorized footage)
 - E01: DEVICE (phone camera)
 - E02: DEVICE (zoom/rotation)
 - C04: BLOCKED pending evidence-provenance design — selected_observation_id alone cannot track both OCR-text source and frame/crop-image source when they differ
+- C04.a: test-only proposal; no production DB v7 until owner approval
+- C05: blocked behind C04
+- C07: blocked behind B01, C05, C06
 
 ## نتایج تست
 - PlateSessionTest: 8 tests, 0 failures, 0 errors
@@ -55,4 +62,7 @@ A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06, D01, D02, D03, 
 - External camera: not implemented
 
 ## اقدام بعدی
-- C07 (depends on B01, C05, C06) — blocked
+- Q01: benchmark metric tests
+- Q04: privacy audit
+- E03: camera compatibility assessment
+- Checklists for Q02/Q03/B01/E01/E02/R01
