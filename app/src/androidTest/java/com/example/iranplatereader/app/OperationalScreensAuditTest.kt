@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -51,6 +52,13 @@ class OperationalScreensAuditTest {
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private fun waitForViolationCatalog() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("violation_title") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("violation_title").assertIsEnabled()
     }
 
     private fun selectDarkTheme() {
@@ -145,6 +153,8 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("page-title").performScrollTo()
         compose.onNodeWithText("تخلفات").performScrollTo().performClick()
         expect("انواع تخلف دستی")
+        waitForViolationCatalog()
+        expect("هنوز عنوانی ثبت نشده است.")
         compose.onNodeWithTag("violation_add").assertIsNotEnabled()
         snap("10-settings-violations-empty", compose.onNodeWithTag("page-title"))
         val prefix = "عنوان آزمایشی UI"
@@ -153,14 +163,17 @@ class OperationalScreensAuditTest {
             compose.onNodeWithTag("violation_title").performScrollTo().performTextInput(prefix)
             compose.onNodeWithTag("violation_add").performScrollTo().performClick()
             expect("$prefix • فعال")
+            waitForViolationCatalog()
             compose.onNodeWithText("$prefix • فعال").performScrollTo()
             snap("11-settings-violation-added")
             compose.onNodeWithTag("violation_title").performScrollTo().performTextClearance()
             compose.onNodeWithTag("violation_title").performTextInput("$prefix جدید")
             compose.onNodeWithText("جایگزینی با عنوان جدید").performScrollTo().performClick()
             expect("$prefix جدید • فعال")
+            waitForViolationCatalog()
             compose.onNodeWithText("غیرفعال کردن").performScrollTo().performClick()
             expect("$prefix جدید • غیرفعال")
+            waitForViolationCatalog()
         } finally {
             runBlocking {
                 db.violationTypeDao().getAll().filter { it.label.startsWith(prefix) }.forEach {
