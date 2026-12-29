@@ -1,0 +1,19 @@
+From recovered project, paths refer to existing external host tools. HostEntities.kt was generated outside the worktree for JVM-only mapping tests, stripping Room annotations only.
+p=app/src/main/java/com/example/iranplatereader/app
+d=core/database/src/main/kotlin/com/example/iranplatereader/core/database
+t=app/src/test/java/com/example/iranplatereader/app
+e=core/export/src/main/kotlin/com/example/iranplatereader/core/export
+m=core/model/src/main/kotlin/com/example/iranplatereader/core/model
+python3 - "$d" <<'PY'
+from pathlib import Path
+import re,sys
+s=(Path(sys.argv[1])/'Entities.kt').read_text()
+s=re.sub(r'@Entity\(.*?\)\s*(?=data class)|@ColumnInfo\([^)]*\)|@PrimaryKey', '', re.sub('import androidx.room[^\n]*','',s),flags=re.S)
+Path('../HostEntities.kt').write_text(s)
+PY
+lib=../gradle-9.6.0/lib; cp="$lib/kotlin-stdlib-2.3.21.jar:../junit.jar:../hamcrest.jar:$lib/$(basename $(ls $lib/kotlinx-coroutines-core-jvm*.jar|head -1))"; compile(){ java -cp "$lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -jvm-target 17 -no-stdlib -no-reflect -classpath "$cp" "$@"; }; compile -d ../mapping.jar "$m"/*.kt ../HostEntities.kt "$d/DomainMappers.kt" $(find core/database -name DomainMappersTest.kt) && java -cp "$cp:../mapping.jar" org.junit.runner.JUnitCore com.example.iranplatereader.core.database.DomainMappersTest
+lib=../gradle-9.6.0/lib; cp="$lib/kotlin-stdlib-2.3.21.jar:../junit.jar:../hamcrest.jar:$lib/$(basename $(ls $lib/kotlinx-coroutines-core-jvm*.jar|head -1))"; compile(){ java -cp "$lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -jvm-target 17 -no-stdlib -no-reflect -classpath "$cp" "$@"; }; unset PLATE_EXPORT_TEST_ARCHIVE; cp="$cp:../mapping.jar"; compile -d ../export-tests.jar $(find core/common/src/main -name DomainResult.kt) "$e"/*.kt $(find core/export/src/test -name '*Test.kt') "$p/ui/batch/ReviewScope.kt" "$p/ui/system/VideoPosition.kt" "$t/ui/batch/ReviewScopeTest.kt" "$t/ui/system/VideoPositionTest.kt" && java -cp "$cp:../export-tests.jar" org.junit.runner.JUnitCore com.example.iranplatereader.core.export.{ExportSchemaTest,TabularExporterTest,ZipExporterTest} com.example.iranplatereader.app.ui.{batch.ReviewScopeTest,system.VideoPositionTest}
+unset PLATE_EXPORT_TEST_ARCHIVE; java -cp '../gradle-9.6.0/lib/kotlin-stdlib-2.3.21.jar:../junit.jar:../hamcrest.jar:../mapping.jar:../export-tests.jar' tools/critical-qa/HostReport.java com.example.iranplatereader.core.database.DomainMappersTest com.example.iranplatereader.core.export.{ExportSchemaTest,TabularExporterTest,ZipExporterTest} com.example.iranplatereader.app.ui.{batch.ReviewScopeTest,system.VideoPositionTest}
+python3 tools/critical-qa/check.py
+python3 tools/critical-qa/proposal.py
+GRADLE_USER_HOME=$PWD/../gradle-home ../gradle-9.6.0/bin/gradle --offline --no-daemon --max-workers=2 :app:assembleDebug :app:testDebugUnitTest :core:database:testDebugUnitTest :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug --continue

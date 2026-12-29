@@ -1,0 +1,12 @@
+136895fe5f13e5de69fa54353a77043d0c7b8185 Document critical QA, migration decision, host evidence and Android acceptance gaps
+f35b84f44f176320e69046805004033db0556254 C04 specify named fixture columns to retain existing frame and crop IDs in migration tests
+9ff4c428a5b06c15fcfd030440781d839cfbd97d D06 validate selected or whole-group snapshot and track links before opening the destination
+d114ae7b18b65f35d0e188b64beefef06284c11e DATA-002 bind ZIP reports to source track intervals without guessing image time
+c7d813ded655b6324f76349fafe3c6a83bbab3ae DATA-001 reserve the ZIP confirmation column for human-reviewed entries across CSV and XLSX
+ffe0f7fc593fc1ce7089f2acf6b065f1fd1fa5f7 Close test database handles in finally blocks for two incomplete Kotlin try statements
+8ac1c63fedc4e075cea71cbca543ff131f5b8f48 C06 supplement existing tests with persistent rollback, reopen and retry checks
+fd59e8eb47853f76d3e7a8238342adc4fb80d363 C04.a add independent disposable SQLite tests for unknown provenance, split PTS and rollback
+dcdc0198ea40faa4200501663d3c7429bf8634dc DATA-007 expose eligible ungrouped legacy results read-only after upgrade without backfilling links
+32b02035214d6856662a7357c9fa084c5e0e1766 Carry forward reviewed 4f332ed RTL entry, review and explicit export scope on 949f538
+6fb91383f7e1db42a7b0baff933e91358ec17b63 DATA-006 guard both sides of selected observation writes in Room transactions
+49c42b312389f4d10a1284b04b76d55a6d8f648c DATA-005 preserve each evidence pointer across entity and domain conversions

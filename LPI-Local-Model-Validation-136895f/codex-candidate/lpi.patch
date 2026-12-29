@@ -1,0 +1,2461 @@
+diff --git a/app/src/androidTest/java/com/example/iranplatereader/app/DemoNavigationTest.kt b/app/src/androidTest/java/com/example/iranplatereader/app/DemoNavigationTest.kt
+index 96b1a9f..dffb3e4 100644
+--- a/app/src/androidTest/java/com/example/iranplatereader/app/DemoNavigationTest.kt
++++ b/app/src/androidTest/java/com/example/iranplatereader/app/DemoNavigationTest.kt
+@@ -50,6 +50,18 @@ class DemoNavigationTest {
+         check(AndroidThemeSettingsStorage(compose.activity).write(emptyMap()))
+     }
+ 
++    @Test
++    fun inputLeadsToStoredGroupsWithoutStartingCamera() {
++        val permission = ContextCompat.checkSelfPermission(compose.activity, Manifest.permission.CAMERA)
++        compose.onNodeWithText("انتخاب ورودی").performScrollTo().performClick()
++        compose.onNodeWithText("انتخاب فایل ویدئو").performScrollTo().assertIsDisplayed()
++        compose.onNodeWithText("شروع دوربین موبایل").performScrollTo().assertIsDisplayed()
++        compose.onNodeWithTag("video_review").assertDoesNotExist()
++        compose.onNodeWithText("بازبینی و خروجی گروه‌ها").performScrollTo().performClick()
++        compose.onNodeWithText("گروه‌ها و بازبینی").assertIsDisplayed()
++        assertEquals(permission, ContextCompat.checkSelfPermission(compose.activity, Manifest.permission.CAMERA))
++    }
++
+     @Test
+     fun navigationOpensDemoPages() {
+         val pages = listOf(
+diff --git a/app/src/androidTest/java/com/example/iranplatereader/app/ui/batch/RoomBatchScreenTest.kt b/app/src/androidTest/java/com/example/iranplatereader/app/ui/batch/RoomBatchScreenTest.kt
+index 380c87e..24f4914 100644
+--- a/app/src/androidTest/java/com/example/iranplatereader/app/ui/batch/RoomBatchScreenTest.kt
++++ b/app/src/androidTest/java/com/example/iranplatereader/app/ui/batch/RoomBatchScreenTest.kt
+@@ -1,6 +1,7 @@
+ package com.example.iranplatereader.app.ui.batch
+ 
+ import android.content.Context
++import androidx.compose.ui.test.assertIsEnabled
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.ui.test.junit4.createComposeRule
+ import androidx.compose.ui.test.onAllNodesWithTag
+@@ -59,6 +60,14 @@ class RoomBatchScreenTest {
+         compose.waitUntil(10_000) { compose.onAllNodesWithTag("batch_b").fetchSemanticsNodes().isNotEmpty() }
+         compose.onNodeWithTag("batch_b").performClick()
+         compose.waitUntil(10_000) { compose.onAllNodesWithTag("record_e").fetchSemanticsNodes().isNotEmpty() }
++        compose.onNodeWithTag("review_export").assertIsEnabled()
++        compose.onNodeWithText("انتخاب نتایج").performScrollTo().performClick()
++        compose.onNodeWithTag("review_export").assertIsEnabled().performClick()
++        compose.onNodeWithText("خروجی انتخاب‌ها", substring = true).assertExists()
++        compose.onNodeWithText("جدول اکسل  ·  XLSX").performScrollTo().assertIsEnabled()
++        compose.onNodeWithText("بازگشت به رکوردها").performScrollTo().performClick()
++        compose.onNodeWithText("لغو انتخاب").performClick()
++        compose.onNodeWithTag("review_export").assertIsEnabled()
+         compose.onNodeWithTag("record_e").performScrollTo().performClick()
+         compose.onNodeWithTag("manual_plate").performScrollTo().performTextClearance()
+         compose.onNodeWithTag("manual_plate").performTextInput("corrected")
+diff --git a/app/src/main/java/com/example/iranplatereader/app/MainActivity.kt b/app/src/main/java/com/example/iranplatereader/app/MainActivity.kt
+index 396373c..b6205bf 100644
+--- a/app/src/main/java/com/example/iranplatereader/app/MainActivity.kt
++++ b/app/src/main/java/com/example/iranplatereader/app/MainActivity.kt
+@@ -9,20 +9,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
+ import androidx.compose.foundation.isSystemInDarkTheme
+ import androidx.compose.foundation.Image
+-import androidx.compose.foundation.layout.Arrangement
+-import androidx.compose.foundation.layout.Column
+-import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.Spacer
+-import androidx.compose.foundation.layout.fillMaxSize
+-import androidx.compose.foundation.layout.fillMaxWidth
+-import androidx.compose.foundation.layout.height
+-import androidx.compose.foundation.layout.heightIn
+-import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.horizontalScroll
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material3.Button
+-import androidx.compose.material3.Card
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.selection.selectableGroup
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.graphics.Brush
++import com.example.iranplatereader.app.ui.system.videoPosition
++import com.example.iranplatereader.app.ui.system.GlassPanel
++import com.example.iranplatereader.app.ui.system.GlassTab
++import com.example.iranplatereader.app.ui.system.ActionHeading
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.LinearProgressIndicator
+ import androidx.compose.material3.OutlinedButton
+@@ -58,6 +58,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
+ import androidx.navigation.compose.rememberNavController
+ import androidx.lifecycle.viewmodel.compose.viewModel
+ import com.example.iranplatereader.R
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.heading
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.liveRegion
++import androidx.compose.ui.semantics.LiveRegionMode
+ import com.example.iranplatereader.BuildConfig
+ import com.example.iranplatereader.app.media.DecodeStatus
+ import com.example.iranplatereader.app.media.LiveCameraPreview
+@@ -87,12 +92,12 @@ class MainActivity : ComponentActivity() {
+ private enum class Screen(val title: String) {
+     DASHBOARD("داشبورد"),
+     IMPORT("ورودی"),
+-    PROCESSING("پردازش"),
++    PROCESSING("پردازش آزمایشیِ نمونه"),
+     RESULTS("نتایج نمونه"),
+     SAVED("گروه‌های ثبت‌شده"),
+-    VEHICLE("جزئیات خودرو"),
+-    REPORTS("گزارش و خروجی"),
+-    HISTORY("تاریخچه"),
++    VEHICLE("خودروی نمونه"),
++    REPORTS("گزارش‌های نمونه"),
++    HISTORY("سوابق نمونه"),
+     MODELS("مدیریت مدل"),
+     SETTINGS("تنظیمات"),
+     ABOUT("درباره"),
+@@ -132,7 +137,7 @@ private fun PlateReaderDemo(repository: ThemeSettingsRepository) {
+             colorScheme = if (dark) UiSystemTokens.darkColorScheme() else UiSystemTokens.lightColorScheme(),
+             typography = typography,
+         ) {
+-            Surface(modifier = Modifier.fillMaxSize()) {
++            Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+                 DemoNavigation(settings, saving, videoImport, BuildConfig.DEMO, DemoFeaturePolicy(liveCameraEnabled = true)) { newSettings ->
+                     if (!saving) {
+                         saving = true
+@@ -174,47 +179,63 @@ internal fun DemoNavigation(
+             restoreState = true
+         }
+     }
+-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+-        Text(if (demoMode) "پلاک‌خوان — نسخه نمایشی" else "پلاک‌خوان", style = MaterialTheme.typography.titleLarge)
+-        if (demoMode) DemoBanner()
+-        Text("تشخیص آزمایشی به مدل محلی نیاز دارد. همهٔ رکوردها نیازمند بازبینی‌اند.")
+-        Row(
+-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+-        ) {
+-            Screen.entries.filter { screen ->
+-                (demoMode || screen in setOf(Screen.DASHBOARD, Screen.IMPORT, Screen.RESULTS, Screen.SETTINGS, Screen.ABOUT)) &&
+-                    (screen != Screen.MODELS || featurePolicy.modelManagerEnabled)
+-            }.forEach { screen ->
+-                if (current?.destination?.route == screen.name) {
+-                    Button(onClick = {}, modifier = Modifier.testTag("nav_${screen.name}")) { Text(if (screen == Screen.RESULTS && !demoMode) "نتایج" else screen.title) }
+-                } else {
+-                    OutlinedButton(onClick = { navigate(screen) }, modifier = Modifier.testTag("nav_${screen.name}")) { Text(if (screen == Screen.RESULTS && !demoMode) "نتایج" else screen.title) }
++    val colors = MaterialTheme.colorScheme
++    val review = if (demoMode) Screen.SAVED else Screen.RESULTS
++    val routes = listOf(Screen.DASHBOARD, Screen.IMPORT, review, Screen.SETTINGS, Screen.ABOUT) +
++        if (demoMode) listOf(Screen.PROCESSING, Screen.RESULTS, Screen.VEHICLE,
++            Screen.REPORTS, Screen.HISTORY) + listOfNotNull(Screen.MODELS.takeIf { featurePolicy.modelManagerEnabled })
++        else emptyList()
++    Box(
++        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(
++            colors.primary.copy(alpha = .14f), colors.background, colors.primary.copy(alpha = .045f),
++        ))), contentAlignment = Alignment.TopCenter,
++    ) {
++        Column(Modifier.widthIn(max = 920.dp).fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
++            verticalArrangement = Arrangement.spacedBy(10.dp)) {
++            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                Text("پلاک‌خوان", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
++                    fontWeight = FontWeight.Bold)
++                if (demoMode) DemoBanner(compact = true)
++            }
++            Surface(
++                shape = RoundedCornerShape(22.dp),
++                color = colors.surface.copy(alpha = .82f),
++                border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = .2f)),
++            ) {
++                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
++                    .selectableGroup().padding(4.dp)) {
++                    routes.forEach { screen ->
++                        GlassTab(
++                            if (screen == review) "بازبینی" else screen.title,
++                            current?.destination?.route == screen.name,
++                            Modifier.testTag("nav_${screen.name}"),
++                        ) { if (current?.destination?.route != screen.name) navigate(screen) }
++                    }
+                 }
+             }
+-        }
+-        NavHost(
+-            navController = navController,
+-            startDestination = Screen.DASHBOARD.name,
+-            modifier = Modifier.weight(1f),
+-        ) {
+-            composable(Screen.DASHBOARD.name) { Dashboard(navigate, demoMode) }
+-            composable(Screen.IMPORT.name) { ImportScreen(videoImport, navigate, demoMode, featurePolicy) }
+-            if (demoMode) {
+-                composable(Screen.SAVED.name) { RoomBatchScreen() }
+-                composable(Screen.PROCESSING.name) { ProcessingScreen(navigate) }
+-                composable(Screen.RESULTS.name) { ResultsScreen(navigate, featurePolicy) }
+-                composable(Screen.VEHICLE.name) { VehicleScreen() }
+-                composable(Screen.REPORTS.name) { ReportsScreen(navigate) }
+-                composable(Screen.HISTORY.name) { HistoryScreen(navigate) }
+-                if (featurePolicy.modelManagerEnabled) {
+-                    composable(Screen.MODELS.name) { ModelManagerScreen() }
++            NavHost(
++                navController = navController,
++                startDestination = Screen.DASHBOARD.name,
++                modifier = Modifier.weight(1f),
++            ) {
++                composable(Screen.DASHBOARD.name) { Dashboard(navigate, demoMode) }
++                composable(Screen.IMPORT.name) { ImportScreen(videoImport, navigate, demoMode, featurePolicy) }
++                if (demoMode) {
++                    composable(Screen.SAVED.name) { RoomBatchScreen() }
++                    composable(Screen.PROCESSING.name) { ProcessingScreen(navigate) }
++                    composable(Screen.RESULTS.name) { ResultsScreen(navigate, featurePolicy) }
++                    composable(Screen.VEHICLE.name) { VehicleScreen() }
++                    composable(Screen.REPORTS.name) { ReportsScreen(navigate) }
++                    composable(Screen.HISTORY.name) { HistoryScreen(navigate) }
++                    if (featurePolicy.modelManagerEnabled) {
++                        composable(Screen.MODELS.name) { ModelManagerScreen() }
++                    }
++                } else {
++                    composable(Screen.RESULTS.name) { RoomBatchScreen() }
+                 }
+-            } else {
+-                composable(Screen.RESULTS.name) { RoomBatchScreen() }
++                composable(Screen.SETTINGS.name) { SettingsScreen(settings, saving, saveSettings) }
++                composable(Screen.ABOUT.name) { AboutScreen(demoMode) }
+             }
+-            composable(Screen.SETTINGS.name) { SettingsScreen(settings, saving, saveSettings) }
+-            composable(Screen.ABOUT.name) { AboutScreen(demoMode) }
+         }
+     }
+ }
+@@ -225,7 +246,7 @@ private fun Page(title: String, content: @Composable () -> Unit) {
+         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+         verticalArrangement = Arrangement.spacedBy(12.dp),
+     ) {
+-        Text(title, modifier = Modifier.testTag("page-title"), style = MaterialTheme.typography.titleLarge)
++        Text(title, modifier = Modifier.testTag("page-title").semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+         content()
+         Spacer(Modifier.height(16.dp))
+     }
+@@ -233,9 +254,33 @@ private fun Page(title: String, content: @Composable () -> Unit) {
+ 
+ @Composable
+ private fun Dashboard(navigate: (Screen) -> Unit, demoMode: Boolean) = Page("داشبورد") {
+-    DemoCard("شروع", if (demoMode) "برای آزمایش، ابتدا مدل را در بخش انتخاب ورودی نصب کنید." else "برای بررسی دوربین یا ویدئو، ورودی را انتخاب کنید.")
+-    Button(onClick = { navigate(Screen.IMPORT) }) { Text("انتخاب ورودی") }
+-    OutlinedButton(onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) }) { Text("گروه‌ها و بازبینی") }
++    val start: @Composable () -> Unit = {
++        GlassPanel {
++            ActionHeading(stringResource(R.string.capture_heading), scan = true)
++            Text(stringResource(if (demoMode) R.string.capture_debug else R.string.capture_preview))
++            Button(onClick = { navigate(Screen.IMPORT) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
++                Text("انتخاب ورودی")
++            }
++        }
++    }
++    val history: @Composable () -> Unit = {
++        GlassPanel {
++            ActionHeading("سوابق دستگاه", scan = false)
++            Text("تصویر و متن پلاک را بررسی کنید و از رکوردهای انتخابی خروجی بگیرید.")
++            OutlinedButton(onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) },
++                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("گروه‌ها و بازبینی") }
++        }
++    }
++    BoxWithConstraints(Modifier.fillMaxWidth()) {
++        if (maxWidth >= 600.dp) {
++            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
++                Box(Modifier.weight(1f)) { start() }
++                Box(Modifier.weight(1f)) { history() }
++            }
++        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { start(); history() }
++    }
++    Text(if (demoMode) "تشخیص آزمایشی است. هر پلاک را با تصویر آن تطبیق دهید."
++        else "تشخیص در نسخهٔ انتشار غیرفعال است.", color = MaterialTheme.colorScheme.primary)
+     if (demoMode) OutlinedButton(onClick = { navigate(Screen.RESULTS) }) { Text("مشاهده نتایج نمونه") }
+ }
+ 
+@@ -251,6 +296,92 @@ private fun ImportScreen(
+     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+         if (uri != null) videoImport.select(uri)
+     }
++    val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
++    var pickerError by remember { mutableStateOf(false) }
++    GlassPanel {
++        Text("وضعیت تشخیص", style = MaterialTheme.typography.titleMedium)
++        com.example.iranplatereader.app.media.ModelPicker(busy)
++        OutlinedButton(onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) }) {
++            Text("بازبینی و خروجی گروه‌ها")
++        }
++    }
++    GlassPanel {
++        if (featurePolicy.liveCameraEnabled) LiveCameraPreview()
++        else Text("دوربین در این پیکربندی غیرفعال است.")
++    }
++    GlassPanel {
++        Text("فایل ویدئو", style = MaterialTheme.typography.titleMedium)
++        Button(onClick = {
++            pickerError = false
++            try {
++                launcher.launch(arrayOf("video/*"))
++            } catch (_: android.content.ActivityNotFoundException) {
++                pickerError = true
++            } catch (_: SecurityException) {
++                pickerError = true
++            }
++        }, enabled = !busy) { Text("انتخاب فایل ویدئو") }
++        if (pickerError) Text("دسترسی به انتخاب‌گر فایل ممکن نیست.", color = MaterialTheme.colorScheme.error)
++        if (state.reading) Text("در حال خواندن مشخصات ویدئو…")
++        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
++        state.metadata?.let {
++            val durationUs = it.durationUs
++            Text("پلاک‌های ثبت‌شده در ویدئو: ${state.recognized}")
++            Text("فرمت: ${it.mimeType} | اندازه: ${it.width} × ${it.height} | چرخش: ${it.rotationDegrees}°")
++            Text("مدت: ${it.durationUs?.let { duration -> "${duration / 1_000_000} ثانیه" } ?: "نامشخص"}")
++            if (state.durableResume) {
++                Text("نقطهٔ ادامه دوره‌ای ذخیره می‌شود؛ پیش از ادامه، محتوای فایل بررسی می‌شود. بازخوانی فایل‌های بزرگ ممکن است زمان ببرد.")
++            } else {
++                Text("دسترسی پایدار به فایل در دسترس نیست؛ ادامه فقط تا بسته‌شدن برنامه ممکن است.")
++            }
++            state.resumeWarning?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
++            Text("فریم‌های خوانده‌شده: ${state.decodedFrames}")
++            state.checkpoint?.let { checkpoint -> Text("زمان فریم منبع: ${checkpoint.presentationTimeUs} میکروثانیه") }
++            state.preview?.let { preview ->
++                Text("پیش‌نمایش فریم ویدئو (رنگ تقریبی)")
++                Image(
++                    bitmap = preview.asImageBitmap(),
++                    contentDescription = "پیش‌نمایش فریم ویدئو",
++                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
++                )
++            }
++            state.previewError?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
++            when (state.decodeStatus) {
++                DecodeStatus.RUNNING -> {
++                    Text("در حال رمزگشایی فریم‌ها…", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
++                    val position = videoPosition(state.checkpoint?.presentationTimeUs, durationUs)
++                    if (position == null) {
++                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
++                    } else {
++                        Text("موقعیت فریم در ویدئو  ${(position * 100).toInt()}٪")
++                        LinearProgressIndicator(progress = { position }, modifier = Modifier.fillMaxWidth())
++                    }
++                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                        OutlinedButton(onClick = videoImport::pause) { Text("توقف موقت") }
++                        OutlinedButton(onClick = videoImport::cancel) { Text("لغو") }
++                    }
++                }
++                DecodeStatus.STOPPING -> Text("در حال توقف رمزگشا…")
++                DecodeStatus.PAUSED -> {
++                    Text("متوقف شده؛ ادامه از ابتدای فایل بازخوانی می‌کند.")
++                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                        Button(onClick = videoImport::startOrResume) { Text("ادامه") }
++                        OutlinedButton(onClick = videoImport::cancel) { Text("لغو") }
++                    }
++                }
++                else -> {
++                    if (state.decodeStatus == DecodeStatus.COMPLETE) {
++                        Text("رمزگشایی فریم‌ها تمام شد.", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
++                        OutlinedButton(
++                            modifier = Modifier.fillMaxWidth().testTag("video_review"),
++                            onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) },
++                        ) { Text(stringResource(R.string.video_review)) }
++                    }
++                    Button(onClick = videoImport::startOrResume) { Text("شروع رمزگشایی فریم‌ها") }
++                }
++            }
++        }
++    }
+     if (demoMode) {
+         OutlinedTextField(
+             value = projectName,
+@@ -259,58 +390,6 @@ private fun ImportScreen(
+             modifier = Modifier.fillMaxWidth().testTag("project-name"),
+         )
+     }
+-    DemoCard("فایل ویدئو", "پس از نصب مدل، شروع رمزگشایی، تشخیص و ذخیرهٔ شواهد را هم فعال می‌کند.")
+-    val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
+-    com.example.iranplatereader.app.media.ModelPicker(busy)
+-    Text("پلاک‌های ثبت‌شده در ویدئو: ${state.recognized}")
+-    OutlinedButton(onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) }) { Text("بازبینی و خروجی گروه‌ها") }
+-    Button(onClick = { launcher.launch(arrayOf("video/*")) }, enabled = !busy) { Text("انتخاب فایل ویدئو") }
+-    if (state.reading) Text("در حال خواندن مشخصات ویدئو…")
+-    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+-    state.metadata?.let {
+-        Text("فرمت: ${it.mimeType} | اندازه: ${it.width} × ${it.height} | چرخش: ${it.rotationDegrees}°")
+-        Text("مدت: ${it.durationUs?.let { duration -> "${duration / 1_000_000} ثانیه" } ?: "نامشخص"}")
+-        if (state.durableResume) {
+-            Text("نقطهٔ ادامه دوره‌ای ذخیره می‌شود؛ پیش از ادامه، محتوای فایل بررسی می‌شود. بازخوانی فایل‌های بزرگ ممکن است زمان ببرد.")
+-        } else {
+-            Text("دسترسی پایدار به فایل در دسترس نیست؛ ادامه فقط تا بسته‌شدن برنامه ممکن است.")
+-        }
+-        state.resumeWarning?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
+-        Text("فریم‌های خوانده‌شده: ${state.decodedFrames}")
+-        state.checkpoint?.let { checkpoint -> Text("زمان فریم منبع: ${checkpoint.presentationTimeUs} میکروثانیه") }
+-        state.preview?.let { preview ->
+-            Text("پیش‌نمایش فریم ویدئو (رنگ تقریبی)")
+-            Image(
+-                bitmap = preview.asImageBitmap(),
+-                contentDescription = "پیش‌نمایش فریم ویدئو",
+-                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+-            )
+-        }
+-        state.previewError?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
+-        when (state.decodeStatus) {
+-            DecodeStatus.RUNNING -> {
+-                Text("در حال رمزگشایی فریم‌ها…")
+-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-                    OutlinedButton(onClick = videoImport::pause) { Text("توقف موقت") }
+-                    OutlinedButton(onClick = videoImport::cancel) { Text("لغو") }
+-                }
+-            }
+-            DecodeStatus.STOPPING -> Text("در حال توقف رمزگشا…")
+-            DecodeStatus.PAUSED -> {
+-                Text("متوقف شده؛ ادامه از ابتدای فایل بازخوانی می‌کند.")
+-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-                    Button(onClick = videoImport::startOrResume) { Text("ادامه") }
+-                    OutlinedButton(onClick = videoImport::cancel) { Text("لغو") }
+-                }
+-            }
+-            else -> {
+-                if (state.decodeStatus == DecodeStatus.COMPLETE) Text("رمزگشایی فریم‌ها تمام شد.")
+-                Button(onClick = videoImport::startOrResume) { Text("شروع رمزگشایی فریم‌ها") }
+-            }
+-        }
+-    }
+-    if (featurePolicy.liveCameraEnabled) LiveCameraPreview()
+     if (demoMode) Button(onClick = { navigate(Screen.PROCESSING) }) { Text("نمایش نمونه پردازش") }
+ }
+ 
+@@ -398,21 +477,24 @@ private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (Them
+         ThemeMode.DARK to "تیره",
+         ThemeMode.SCHEDULED to "زمان‌بندی",
+     )
+-    modes.forEach { (mode, label) ->
+-        val selected = settings.mode == mode
+-        OutlinedButton(
+-            onClick = {
+-                if (mode == ThemeMode.SCHEDULED &&
+-                    (settings.darkStart == null || settings.lightStart == null || settings.darkStart == settings.lightStart)
+-                ) {
+-                    Toast.makeText(context, "ابتدا دو زمان متفاوت انتخاب کنید.", Toast.LENGTH_LONG).show()
+-                } else {
+-                    save(settings.copy(mode = mode))
+-                }
+-            },
+-            enabled = !saving,
+-            modifier = Modifier.fillMaxWidth().testTag("theme_${mode.name}"),
+-        ) { Text(if (selected) "✓ $label" else label) }
++    GlassPanel {
++        Text("ظاهر برنامه", style = MaterialTheme.typography.titleMedium)
++        modes.forEach { (mode, label) ->
++            val selected = settings.mode == mode
++            OutlinedButton(
++                onClick = {
++                    if (mode == ThemeMode.SCHEDULED &&
++                        (settings.darkStart == null || settings.lightStart == null || settings.darkStart == settings.lightStart)
++                    ) {
++                        Toast.makeText(context, "ابتدا دو زمان متفاوت انتخاب کنید.", Toast.LENGTH_LONG).show()
++                    } else {
++                        save(settings.copy(mode = mode))
++                    }
++                },
++                enabled = !saving,
++                modifier = Modifier.fillMaxWidth().testTag("theme_${mode.name}"),
++            ) { Text(if (selected) "✓ $label" else label) }
++        }
+     }
+     fun chooseTime(dark: Boolean) {
+         val now = Calendar.getInstance()
+@@ -433,8 +515,11 @@ private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (Them
+             true,
+         ).show()
+     }
+-    OutlinedButton(onClick = { chooseTime(true) }, enabled = !saving, modifier = Modifier.testTag("dark-start")) { Text("شروع حالت تیره: ${formatTime(settings.darkStart)}") }
+-    OutlinedButton(onClick = { chooseTime(false) }, enabled = !saving, modifier = Modifier.testTag("light-start")) { Text("شروع حالت روشن: ${formatTime(settings.lightStart)}") }
++    GlassPanel {
++        Text("ساعت تغییر خودکار", style = MaterialTheme.typography.titleMedium)
++        OutlinedButton(onClick = { chooseTime(true) }, enabled = !saving, modifier = Modifier.testTag("dark-start")) { Text("شروع حالت تیره: ${formatTime(settings.darkStart)}") }
++        OutlinedButton(onClick = { chooseTime(false) }, enabled = !saving, modifier = Modifier.testTag("light-start")) { Text("شروع حالت روشن: ${formatTime(settings.lightStart)}") }
++    }
+     DemoCard("اطلاعات مدل", "وضعیت مدل را در بخش ورودی ببینید.")
+ }
+ 
+@@ -460,11 +545,9 @@ private fun AboutScreen(demoMode: Boolean) = Page("درباره") {
+ 
+ @Composable
+ private fun DemoCard(title: String, body: String) {
+-    Card(modifier = Modifier.fillMaxWidth()) {
+-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+-            Text(title, style = MaterialTheme.typography.titleMedium)
+-            Text(body)
+-        }
++    GlassPanel {
++        Text(title, style = MaterialTheme.typography.titleMedium)
++        Text(body)
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/example/iranplatereader/app/media/LiveCameraPreview.kt b/app/src/main/java/com/example/iranplatereader/app/media/LiveCameraPreview.kt
+index c2dd4cf..91b8a07 100644
+--- a/app/src/main/java/com/example/iranplatereader/app/media/LiveCameraPreview.kt
++++ b/app/src/main/java/com/example/iranplatereader/app/media/LiveCameraPreview.kt
+@@ -79,12 +79,20 @@ fun LiveCameraPreview() {
+     }
+ 
+     var records by remember { mutableStateOf<Int?>(null) }
+-    Text("دوربین موبایل — مدل را پیش از شروع دوربین انتخاب کنید.")
+-    records?.let { Text("پلاک‌های ثبت‌شده در این نوبت: $it") }
+-    Text("با خروج از این صفحه دوربین متوقف می‌شود. زمان فریم، ساعت واقعی نیست.")
++    Text("دوربین موبایل", style = MaterialTheme.typography.titleMedium)
++    Text(when {
++        !active -> "دوربین خاموش است."
++        error != null -> "وضعیت تشخیص نامشخص است."
++        records != null -> "پردازش فریم انجام شده است. نتایج را بازبینی کنید."
++        timestampNs != null -> "پیش‌نمایش فعال است. پردازش پلاک هنوز تأیید نشده است."
++        else -> "در انتظار دریافت اولین فریم…"
++    }, color = MaterialTheme.colorScheme.primary)
++    if (active) records?.let { Text("پلاک‌های ثبت‌شده در این نوبت: $it") }
++    Text("پس از نصب مدل، دوربین را دوباره شروع کنید. خروج از صفحه دوربین را متوقف می‌کند.")
+     if (!active) {
+         Button(onClick = {
+             error = null
++            records = null
+             timestampNs = null
+             permissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+             if (permissionGranted) {
+@@ -198,7 +206,7 @@ private fun CameraBinding(
+         }
+         view.addOnAttachStateChangeListener(attachListener)
+         updateRotation()
+-        displayManager.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
++        displayManager?.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
+         var lastUpdate: Long? = null
+         var processor: PlateProcessor? = null
+         var attempted = false
+@@ -277,7 +285,7 @@ private fun CameraBinding(
+         }, mainExecutor)
+         onDispose {
+             disposed.set(true)
+-            displayManager.unregisterDisplayListener(displayListener)
++            displayManager?.unregisterDisplayListener(displayListener)
+             view.removeOnAttachStateChangeListener(attachListener)
+             camera?.cameraInfo?.cameraState?.removeObserver(cameraObserver)
+             camera?.cameraInfo?.zoomState?.removeObserver(zoomObserver)
+diff --git a/app/src/main/java/com/example/iranplatereader/app/media/ModelPicker.kt b/app/src/main/java/com/example/iranplatereader/app/media/ModelPicker.kt
+index e03967f..d07b68f 100644
+--- a/app/src/main/java/com/example/iranplatereader/app/media/ModelPicker.kt
++++ b/app/src/main/java/com/example/iranplatereader/app/media/ModelPicker.kt
+@@ -38,10 +38,18 @@ internal fun ModelPicker(busy: Boolean) {
+     }
+     Text(when {
+         installing -> "بررسی مدل…"
+-        installed -> "مدل آزمایشی فعال است. با شروع پردازش، تصویر فریم و پلاک روی دستگاه ذخیره می‌شود."
++        installed -> "فایل مدل آزمایشی نصب شده است. در صورت تشخیص، تصویر فریم و پلاک روی دستگاه ذخیره می‌شود."
+         else -> "بدون مدل فقط پیش‌نمایش فعال است. برای تشخیص، فایل iran_lpr_yolov8_640.onnx را انتخاب کنید."
+     })
+     if (!installed) OutlinedButton(enabled = !busy && !installing,
+-        onClick = { picker.launch(arrayOf("*/*")) }) { Text("انتخاب مدل آفلاین") }
+-    if (error) Text("مدل تأیید نشد. نسخهٔ فایل و سازگاری دستگاه را بررسی کنید.")
++        onClick = {
++            try {
++                picker.launch(arrayOf("*/*"))
++            } catch (_: android.content.ActivityNotFoundException) {
++                error = true
++            } catch (_: SecurityException) {
++                error = true
++            }
++        }) { Text("انتخاب مدل آفلاین") }
++    if (error) Text("انتخاب یا بررسی مدل انجام نشد. دسترسی به فایل و نسخهٔ مدل را بررسی کنید.")
+ }
+diff --git a/app/src/main/java/com/example/iranplatereader/app/ui/batch/ReviewScope.kt b/app/src/main/java/com/example/iranplatereader/app/ui/batch/ReviewScope.kt
+new file mode 100644
+index 0000000..42ece1b
+--- /dev/null
++++ b/app/src/main/java/com/example/iranplatereader/app/ui/batch/ReviewScope.kt
+@@ -0,0 +1,35 @@
++package com.example.iranplatereader.app.ui.batch
++
++// Resolve against the whole loaded group. Search filters only affect the list.
++internal data class ReviewScope(val ids: Set<String>, val rejected: Int)
++
++internal fun <T> reviewScope(
++    records: List<T>,
++    selected: Set<String>,
++    id: (T) -> String,
++    status: (T) -> String,
++): ReviewScope {
++    val ids = linkedSetOf<String>()
++    var rejected = 0
++    for (record in records) {
++        val key = id(record)
++        if (selected.isNotEmpty() && key !in selected) continue
++        if (ids.add(key) && status(record) == "rejected") rejected++
++    }
++    return ReviewScope(ids, rejected)
++}
++
++internal class ChangedReviewException : IllegalStateException()
++
++/** Empty selection means the entire current group. Never silently enlarge a stale preview. */
++internal fun <T> reviewedRows(
++    records: List<T>,
++    selected: Set<String>,
++    preview: List<T>?,
++    id: (T) -> String,
++): List<T> {
++    val rows = if (selected.isEmpty()) records else records.filter { id(it) in selected }
++    if (rows.isEmpty() || (selected.isNotEmpty() && rows.map(id).toSet() != selected) ||
++        (preview != null && rows != preview)) throw ChangedReviewException()
++    return rows
++}
+diff --git a/app/src/main/java/com/example/iranplatereader/app/ui/batch/RoomBatchRepository.kt b/app/src/main/java/com/example/iranplatereader/app/ui/batch/RoomBatchRepository.kt
+index b3d3ced..2a2a474 100644
+--- a/app/src/main/java/com/example/iranplatereader/app/ui/batch/RoomBatchRepository.kt
++++ b/app/src/main/java/com/example/iranplatereader/app/ui/batch/RoomBatchRepository.kt
+@@ -25,6 +25,7 @@ internal data class BatchSnapshot(
+     val records: List<ReviewRecord>,
+     val violations: List<ViolationTypeEntity>,
+     val addresses: List<AddressPresetEntity>,
++    val legacy: List<VehicleResultEntity> = emptyList(),
+ )
+ 
+ internal fun filterRecords(
+@@ -42,7 +43,7 @@ internal fun filterRecords(
+     }
+ 
+ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
+-    suspend fun load(batchId: String?): BatchSnapshot = db.withTransaction {
++    suspend fun load(batchId: String?, legacyOffset: Int = 0): BatchSnapshot = db.withTransaction {
+         val batches = db.batchDao().getAll()
+         val batch = batches.firstOrNull { it.id == batchId }
+         val violations = db.violationTypeDao().getAll()
+@@ -60,7 +61,8 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
+                 )
+             }
+         }.orEmpty()
+-        BatchSnapshot(batches, batch, records, violations, addresses)
++        val legacy = if (batchId == null) db.vehicleResultDao().ungrouped(legacyOffset) else emptyList()
++        BatchSnapshot(batches, batch, records, violations, addresses, legacy)
+     }
+ 
+     suspend fun savePlate(entryId: String, text: String) = db.withTransaction {
+diff --git a/app/src/main/java/com/example/iranplatereader/app/ui/batch/RoomBatchScreen.kt b/app/src/main/java/com/example/iranplatereader/app/ui/batch/RoomBatchScreen.kt
+index 5c9e3e2..189b241 100644
+--- a/app/src/main/java/com/example/iranplatereader/app/ui/batch/RoomBatchScreen.kt
++++ b/app/src/main/java/com/example/iranplatereader/app/ui/batch/RoomBatchScreen.kt
+@@ -1,6 +1,23 @@
+ package com.example.iranplatereader.app.ui.batch
+ 
++import android.graphics.BitmapFactory
++import androidx.compose.ui.res.stringResource
++import com.example.iranplatereader.R
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.lazy.rememberLazyListState
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.Surface
++import androidx.compose.material3.TextButton
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import com.example.iranplatereader.app.ui.export.ExportScreen
++import com.example.iranplatereader.app.ui.system.GlassPanel
+ import android.database.sqlite.SQLiteException
+ import androidx.activity.compose.BackHandler
+ import androidx.compose.foundation.layout.Arrangement
+@@ -49,11 +66,17 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
+     var snapshot by remember { mutableStateOf<BatchSnapshot?>(null) }
+     var error by remember { mutableStateOf<String?>(null) }
+     var busy by remember { mutableStateOf(false) }
++    var legacyOffset by remember { mutableStateOf(0) }
++    var legacyOpen by remember { mutableStateOf(false) }
++    var exporting by remember(batchId) { mutableStateOf(false) }
++    var editingGroup by remember(batchId) { mutableStateOf(false) }
++    var filtersOpen by remember(batchId) { mutableStateOf(false) }
++    val listState = androidx.compose.runtime.key(batchId) { rememberLazyListState() }
+     var selected by remember { mutableStateOf(setOf<String>()) }
+-    var search by remember { mutableStateOf("") }
+-    var violationSearch by remember { mutableStateOf("") }
+-    var addressSearch by remember { mutableStateOf("") }
+-    var status by remember { mutableStateOf<String?>(null) }
++    var search by remember(batchId) { mutableStateOf("") }
++    var violationSearch by remember(batchId) { mutableStateOf("") }
++    var addressSearch by remember(batchId) { mutableStateOf("") }
++    var status by remember(batchId) { mutableStateOf<String?>(null) }
+     var plate by remember(recordId) { mutableStateOf("") }
+     var defaultViolation by remember(batchId) { mutableStateOf<String?>(null) }
+     var defaultAddress by remember(batchId) { mutableStateOf<String?>(null) }
+@@ -72,7 +95,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
+             try {
+                 val updated = withContext(Dispatchers.IO) {
+                     operation()
+-                    repository.load(batchId)
++                    repository.load(batchId, legacyOffset)
+                 }
+                 snapshot = updated
+                 if (initializing) {
+@@ -91,11 +114,11 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
+             }
+         }
+     }
+-    LaunchedEffect(batchId) {
++    LaunchedEffect(batchId, legacyOffset) {
+         busy = true
+         error = null
+         try {
+-            val loaded = withContext(Dispatchers.IO) { repository.load(batchId) }
++            val loaded = withContext(Dispatchers.IO) { repository.load(batchId, legacyOffset) }
+             snapshot = loaded
+             selected = emptySet()
+             defaultViolation = loaded.batch?.defaultViolationTypeId
+@@ -113,7 +136,122 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
+     val currentRecord = snapshot?.records?.firstOrNull { it.entry.id == recordId }
+     LaunchedEffect(recordId, currentRecord?.plate) { plate = currentRecord?.plate.orEmpty() }
+     BackHandler(enabled = !busy && (recordId != null || batchId != null)) {
+-        if (recordId != null) recordId = null else { snapshot = null; batchId = null }
++        when {
++            exporting -> exporting = false
++            editingGroup -> editingGroup = false
++            recordId != null -> recordId = null
++            else -> { snapshot = null; batchId = null }
++        }
++    }
++
++    val loaded = snapshot
++    if (loaded?.batch != null && batchId != null && recordId == null && !editingGroup && !busy) {
++        val batch = loaded.batch
++        val filtered = remember(loaded, search, status, violationSearch, addressSearch) {
++            filterRecords(loaded.records, search, status, violationSearch, addressSearch)
++        }
++        LaunchedEffect(search, status, violationSearch, addressSearch) {
++            if (filtersOpen) listState.scrollToItem(0)
++        }
++        val exportScope = remember(loaded, selected) {
++            reviewScope(loaded.records, selected, { it.entry.id }, { it.entry.reviewStatus })
++        }
++        val hidden = exportScope.ids.size - filtered.count { it.entry.id in exportScope.ids }
++        val summary = stringResource(
++            if (selected.isEmpty()) R.string.review_all else R.string.review_subset,
++            exportScope.ids.size, exportScope.rejected,
++        )
++        if (exporting && exportScope.ids.isNotEmpty()) {
++            val chosen = loaded.records.filter { it.entry.id in exportScope.ids }
++            val images = chosen.sumOf { listOfNotNull(it.result?.frameImageId, it.result?.cropImageId).size }
++            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
++                TextButton(onClick = { exporting = false }) { Text("بازگشت به رکوردها") }
++                GlassPanel {
++                    Text("خروجی از ${batch.name}", style = MaterialTheme.typography.titleLarge)
++                    Text(summary)
++                    Text("$images ارجاع تصویر")
++                    chosen.groupingBy { it.entry.reviewStatus }.eachCount().forEach { (state, count) ->
++                        Text("${statusLabel(state)}  ·  $count")
++                    }
++                    if (hidden > 0) Text("$hidden رکورد خارج از فیلتر هم صادر می‌شود.", color = MaterialTheme.colorScheme.error)
++                    Text("فایل ZIP ممکن است تصویر، نشانی و مختصات داشته باشد. مقصد امن انتخاب کنید.")
++                    Text("ستون پلاک تأییدشده فقط برای تأیید دستی پر می‌شود. زمان دقیق مدرک در این نسخه مشخص نیست.", color = MaterialTheme.colorScheme.error)
++                }
++                GlassPanel { ExportScreen(batch.id, database, selected, chosen) }
++            }
++            return
++        }
++        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                TextButton(onClick = { snapshot = null; batchId = null }) { Text("گروه‌ها") }
++                Text(batch.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
++                TextButton(onClick = { editingGroup = true }) { Text("تخلف و نشانی") }
++            }
++            LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
++                item {
++                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                        Text("نمایش ${filtered.size} از ${loaded.records.size} رکورد")
++                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                            OutlinedButton(onClick = { filtersOpen = !filtersOpen }) {
++                                Text(if (filtersOpen) "بستن فیلتر" else "جستجو و فیلتر")
++                            }
++                            TextButton(enabled = filtered.isNotEmpty(), onClick = { selected = selected + filtered.map { it.entry.id } }) {
++                                Text("انتخاب نتایج")
++                            }
++                        }
++                        if (filtered.size != loaded.records.size && loaded.records.isNotEmpty()) {
++                            TextButton(
++                                modifier = Modifier.testTag("select_whole_batch"),
++                                onClick = { selected = loaded.records.map { it.entry.id }.toSet() },
++                            ) { Text(stringResource(R.string.review_select_all, loaded.records.size)) }
++                        }
++                        if (filtersOpen) GlassPanel {
++                            OutlinedTextField(search, { search = it }, label = { Text("جستجوی پلاک") }, modifier = Modifier.fillMaxWidth())
++                            OutlinedTextField(violationSearch, { violationSearch = it }, label = { Text("فیلتر تخلف") }, modifier = Modifier.fillMaxWidth())
++                            OutlinedTextField(addressSearch, { addressSearch = it }, label = { Text("فیلتر نشانی") }, modifier = Modifier.fillMaxWidth())
++                            listOf(null, "needs_review", "human_confirmed", "rejected").forEach { value ->
++                                OutlinedButton(onClick = { status = value }) { Text("${if (status == value) "✓ " else ""}${if (value == null) "همه وضعیت‌ها" else statusLabel(value)}") }
++                            }
++                            TextButton(onClick = { search = ""; status = null; violationSearch = ""; addressSearch = "" }) { Text("پاک کردن فیلترها") }
++                        }
++                        if (loaded.records.isEmpty()) Text("این گروه رکوردی ندارد.")
++                        else if (filtered.isEmpty()) Text("رکوردی با این فیلتر پیدا نشد.")
++                    }
++                }
++                items(filtered, key = { it.entry.id }) { record ->
++                    val id = record.entry.id
++                    GlassPanel {
++                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                            Checkbox(
++                                checked = id in selected,
++                                onCheckedChange = { selected = if (it) selected + id else selected - id },
++                                modifier = Modifier.semantics { contentDescription = "انتخاب ${record.plate ?: "رکورد بدون پلاک"}" },
++                            )
++                            Row(
++                                Modifier.weight(1f).testTag("record_$id").clickable(onClickLabel = "بازبینی رکورد") { recordId = id },
++                                verticalAlignment = Alignment.CenterVertically,
++                                horizontalArrangement = Arrangement.spacedBy(8.dp),
++                            ) {
++                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                                    Text(record.plate?.let { "\u2066$it\u2069" } ?: "پلاک ثبت نشده", style = MaterialTheme.typography.titleMedium)
++                                    ReviewBadge(record.entry.reviewStatus)
++                                }
++                                val thumbnail = record.result?.cropImageId ?: record.result?.frameImageId
++                                if (thumbnail != null) EvidencePreview(thumbnail, "تصویر مدرک", thumbnail = true)
++                            }
++                        }
++                    }
++                }
++            }
++            if (hidden > 0) Text("$hidden رکورد خارج از فیلتر", color = MaterialTheme.colorScheme.error)
++            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                Button(enabled = exportScope.ids.isNotEmpty(), onClick = { exporting = true }, modifier = Modifier.weight(1f).testTag("review_export")) {
++                    Text(summary)
++                }
++                TextButton(enabled = selected.isNotEmpty(), onClick = { selected = emptySet() }) { Text("لغو انتخاب") }
++            }
++        }
++        return
+     }
+ 
+     Column(
+@@ -121,7 +259,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
+         verticalArrangement = Arrangement.spacedBy(8.dp),
+     ) {
+         Text("گروه‌ها و بازبینی", style = MaterialTheme.typography.titleLarge)
+-        Text("تشخیص، تصاویر شواهد و خروجی واقعی به این صفحه متصل نیستند. تخلف و نشانی فقط با انتخاب کاربر ثبت می‌شوند.")
++        if (batchId == null) Text("گروه را برای بازبینی پلاک‌ها و دریافت خروجی انتخاب کنید.")
+         if (busy) Text("در حال خواندن یا ذخیره…")
+         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+         if (error != null && !busy) {
+@@ -131,6 +269,26 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
+         if (data != null && !busy) {
+             if (batchId == null) {
+                 if (data.batches.isEmpty()) Text("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
++                if (data.legacy.isNotEmpty() || legacyOffset > 0) {
++                    OutlinedButton(onClick = { legacyOpen = !legacyOpen }, modifier = Modifier.testTag("legacy_results")) {
++                        Text(stringResource(R.string.legacy_heading))
++                    }
++                    if (legacyOpen) GlassPanel {
++                        Text(stringResource(R.string.legacy_read_only))
++                        data.legacy.take(20).forEach { item ->
++                            Text(item.plateText ?: item.originalOcrText ?: stringResource(R.string.legacy_unknown))
++                            Text(statusLabel(item.status), style = MaterialTheme.typography.labelLarge)
++                            item.frameImageId?.let { EvidencePreview(it, "فریم ثبت‌شده", thumbnail = true) }
++                            item.cropImageId?.let { EvidencePreview(it, "برش پلاک", thumbnail = true) }
++                        }
++                        if (legacyOffset > 0) TextButton(onClick = { legacyOffset -= 20 }) {
++                            Text(stringResource(R.string.legacy_previous))
++                        }
++                        if (data.legacy.size > 20) TextButton(onClick = { legacyOffset += 20 }) {
++                            Text(stringResource(R.string.legacy_next))
++                        }
++                    }
++                }
+                 data.batches.forEach { batch ->
+                     OutlinedButton(onClick = { snapshot = null; batchId = batch.id }, modifier = Modifier.fillMaxWidth().testTag("batch_${batch.id}")) {
+                         Text(batch.name)
+@@ -146,7 +304,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
+                 val record = currentRecord
+                 OutlinedButton(onClick = { recordId = null }) { Text("بازگشت به رکوردها") }
+                 Text("بازبینی رکورد", style = MaterialTheme.typography.titleMedium)
+-                Text("وضعیت بازبینی این رکورد: ${statusLabel(record.entry.reviewStatus)}")
++                ReviewBadge(record.entry.reviewStatus)
+                 Text("تخلف: ${record.violation ?: "انتخاب نشده"}")
+                 Text("نشانی: ${record.address ?: "انتخاب نشده"}")
+                 val frame = record.result?.frameImageId
+@@ -173,40 +331,11 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null) {
+                 }
+             } else {
+                 val batch = data.batch
+-                if (data.records.isNotEmpty()) {
+-                    com.example.iranplatereader.app.ui.export.ExportScreen(batch.id, database, selected)
+-                }
+-                OutlinedButton(onClick = { snapshot = null; batchId = null; recordId = null }) { Text("بازگشت به گروه‌ها") }
++                OutlinedButton(onClick = { editingGroup = false; error = null }) { Text("بازگشت به رکوردها") }
+                 Text(batch.name, style = MaterialTheme.typography.titleMedium)
+-                val filtered = filterRecords(data.records, search, status, violationSearch, addressSearch)
+-                Text("کل: ${data.records.size} | نمایش: ${filtered.size} | انتخاب: ${selected.size}")
++                Text("انتخاب: ${selected.size} از ${data.records.size} رکورد")
+                 Text("وضعیت رکوردها — نیازمند بازبینی: ${data.records.count { it.entry.reviewStatus == "needs_review" }} | تأیید دستی: ${data.records.count { it.entry.reviewStatus == "human_confirmed" }} | رد: ${data.records.count { it.entry.reviewStatus == "rejected" }}")
+                 Text("بدون تخلف: ${data.records.count { it.violation.isNullOrBlank() }} | بدون نشانی: ${data.records.count { it.address.isNullOrBlank() }}")
+-                OutlinedTextField(search, { search = it }, label = { Text("جستجوی پلاک") }, modifier = Modifier.fillMaxWidth())
+-                OutlinedTextField(violationSearch, { violationSearch = it }, label = { Text("فیلتر تخلف") }, modifier = Modifier.fillMaxWidth())
+-                OutlinedTextField(addressSearch, { addressSearch = it }, label = { Text("فیلتر نشانی") }, modifier = Modifier.fillMaxWidth())
+-                listOf(null, "needs_review", "human_confirmed", "rejected").forEach { value ->
+-                    OutlinedButton(onClick = { status = value }) { Text("${if (status == value) "✓ " else ""}${if (value == null) "همه وضعیت‌ها" else statusLabel(value)}") }
+-                }
+-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-                    OutlinedButton(onClick = { selected = selected + filtered.map { it.entry.id } }) { Text("انتخاب نتایج نمایش‌داده‌شده") }
+-                    OutlinedButton(onClick = { selected = emptySet() }) { Text("پاک‌کردن انتخاب") }
+-                }
+-                if (data.records.isEmpty()) Text("این گروه رکوردی ندارد.")
+-                else if (filtered.isEmpty()) Text("رکوردی با این فیلتر پیدا نشد.")
+-                filtered.forEach { record ->
+-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-                        Checkbox(
+-                            checked = record.entry.id in selected,
+-                            onCheckedChange = { checked ->
+-                                selected = if (checked) selected + record.entry.id else selected - record.entry.id
+-                            },
+-                        )
+-                        OutlinedButton(onClick = { recordId = record.entry.id }, modifier = Modifier.weight(1f).testTag("record_${record.entry.id}")) {
+-                            Text("${record.plate ?: "پلاک ثبت نشده"} — ${statusLabel(record.entry.reviewStatus)}")
+-                        }
+-                    }
+-                }
+                 Text("پیش‌فرض گروه (برای رکورد بدون تنظیم اختصاصی؛ در نبود آن مقدار قدیمی نتیجه نمایش داده می‌شود)")
+                 ChoiceButtons("تخلف", defaultViolation, data.violations.filter { it.isActive || it.id == defaultViolation }.map { it.id to (it.label + if (it.isActive) "" else " (غیرفعال)") }) { defaultViolation = it }
+                 ChoiceButtons("نشانی", defaultAddress, data.addresses.filter { it.isActive || it.id == defaultAddress }.map { it.id to (it.label + if (it.isActive) "" else " (غیرفعال)") }) { defaultAddress = it }
+@@ -242,6 +371,7 @@ private fun ChoiceButtons(label: String, selected: String?, options: List<Pair<S
+ private fun statusLabel(status: String?): String = when (status) {
+     "needs_review" -> "نیازمند بازبینی"
+     "human_confirmed" -> "تأیید دستی"
++    "auto_confirmed" -> "تأیید خودکار"
+     "rejected" -> "رد شده"
+     null -> "بدون نتیجه"
+     else -> "وضعیت ناشناخته"
+@@ -251,7 +381,26 @@ private fun storageError(failure: Exception): String =
+     "خواندن یا ذخیره انجام نشد (${failure.javaClass.simpleName})؛ دوباره تلاش کنید."
+ 
+ @Composable
+-private fun EvidencePreview(id: String, description: String) = androidx.compose.runtime.key(id) {
++private fun ReviewBadge(status: String?) {
++    val palette = MaterialTheme.colorScheme
++    val ink = when (status) {
++        "human_confirmed" -> palette.primary
++        "rejected" -> palette.error
++        else -> palette.onSurface
++    }
++    val mark = when (status) {
++        "human_confirmed" -> "✓"
++        "rejected" -> "×"
++        "needs_review" -> "◷"
++        else -> "?"
++    }
++    Surface(color = ink.copy(alpha = 0.09f), contentColor = ink, shape = RoundedCornerShape(12.dp)) {
++        Text("$mark  ${statusLabel(status)}", Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
++    }
++}
++
++@Composable
++private fun EvidencePreview(id: String, description: String, thumbnail: Boolean = false) = androidx.compose.runtime.key(id) {
+     val context = LocalContext.current
+     var image by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+     var failed by remember { mutableStateOf(false) }
+@@ -260,11 +409,19 @@ private fun EvidencePreview(id: String, description: String) = androidx.compose.
+             try {
+                 val store = com.example.iranplatereader.app.media.EvidenceStore(context)
+                 val imageId = com.example.iranplatereader.core.export.EvidenceImageId(java.util.UUID.fromString(id))
+-                store.openImage(imageId)?.inputStream?.use { android.graphics.BitmapFactory.decodeStream(it) }
++                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
++                store.openImage(imageId)?.inputStream?.use { BitmapFactory.decodeStream(it, null, options) }
++                options.inJustDecodeBounds = false
++                val limit = if (thumbnail) 320 else 2048
++                while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > limit) {
++                    options.inSampleSize *= 2
++                }
++                store.openImage(imageId)?.inputStream?.use { BitmapFactory.decodeStream(it, null, options) }
+             } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
+         }
+         failed = image == null
+     }
+-    image?.let { androidx.compose.foundation.Image(it.asImageBitmap(), description, Modifier.fillMaxWidth()) }
+-    if (failed) Text("تصویر شواهد در دسترس نیست.")
++    val bounds = if (thumbnail) Modifier.size(72.dp, 52.dp) else Modifier.fillMaxWidth().heightIn(max = 320.dp)
++    image?.let { androidx.compose.foundation.Image(it.asImageBitmap(), description, bounds) }
++    if (failed) Text(if (thumbnail) "بدون تصویر" else "تصویر شواهد در دسترس نیست.", bounds)
+ }
+diff --git a/app/src/main/java/com/example/iranplatereader/app/ui/export/ExportScreen.kt b/app/src/main/java/com/example/iranplatereader/app/ui/export/ExportScreen.kt
+index b5d68f8..9a7fe61 100644
+--- a/app/src/main/java/com/example/iranplatereader/app/ui/export/ExportScreen.kt
++++ b/app/src/main/java/com/example/iranplatereader/app/ui/export/ExportScreen.kt
+@@ -2,6 +2,13 @@ package com.example.iranplatereader.app.ui.export
+ 
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.semantics.LiveRegionMode
++import androidx.compose.ui.semantics.liveRegion
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.unit.dp
+ import androidx.compose.material3.*
+ import androidx.compose.runtime.*
+ import androidx.compose.runtime.saveable.rememberSaveable
+@@ -9,6 +16,9 @@ import androidx.compose.ui.platform.LocalContext
+ import androidx.room.withTransaction
+ import com.example.iranplatereader.app.media.EvidenceStore
+ import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
++import com.example.iranplatereader.app.ui.batch.ChangedReviewException
++import com.example.iranplatereader.app.ui.batch.ReviewRecord
++import com.example.iranplatereader.app.ui.batch.reviewedRows
+ import com.example.iranplatereader.core.common.DomainResult
+ import com.example.iranplatereader.core.database.PlateReaderDatabase
+ import com.example.iranplatereader.core.database.toDomain
+@@ -20,13 +30,19 @@ import java.util.UUID
+ import kotlinx.coroutines.*
+ 
+ @Composable
+-internal fun ExportScreen(batchId: String, database: PlateReaderDatabase, selected: Set<String>) = key(batchId, selected) {
++internal fun ExportScreen(
++    batchId: String, database: PlateReaderDatabase, selected: Set<String>, preview: List<ReviewRecord>,
++) = key(batchId, selected) {
+     val context = LocalContext.current
+     val scope = rememberCoroutineScope()
+     var status by remember { mutableStateOf("") }
+     var running by remember { mutableStateOf(false) }
+     var pending by rememberSaveable { mutableStateOf<String?>(null) }
+-    Text(if (selected.isEmpty()) "خروجی کل گروه، شامل وضعیت بازبینی" else "خروجی رکوردهای انتخاب‌شده")
++    if (preview.isEmpty()) {
++        Text("برای خروجی حداقل یک رکورد انتخاب کنید.")
++        return@key
++    }
++    Text("قالب فایل را انتخاب کنید", style = MaterialTheme.typography.titleMedium)
+     for ((extension, mime) in listOf(
+         "csv" to "text/csv", "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+         "zip" to "application/zip",
+@@ -34,19 +50,25 @@ internal fun ExportScreen(batchId: String, database: PlateReaderDatabase, select
+         val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mime)) { uri ->
+             val owner = pending
+             pending = null
+-            if (uri != null && owner == batchId) {
++            if (uri == null) {
++                status = "انتخاب مقصد لغو شد."
++            } else if (owner != batchId) {
++                status = "گروه تغییر کرده است. دوباره خروجی بگیرید."
++            } else {
+                 running = true
+                 status = "در حال ذخیره…"
+                 scope.launch {
+                     try {
+                         val count = withContext(Dispatchers.IO) {
+-                            writeBatch(database, owner, extension, EvidenceStore(context), selected) {
++                            writeBatch(database, batchId, extension, EvidenceStore(context), selected, preview) {
+                                 checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
+                             }
+                         }
+                         status = "ذخیره شد ($extension) — $count رکورد"
+                     } catch (e: CancellationException) {
+                         throw e
++                    } catch (_: ChangedReviewException) {
++                        status = "رکوردها تغییر کرده‌اند. گروه را دوباره باز و محدودهٔ خروجی را بررسی کنید."
+                     } catch (_: Exception) {
+                         status = "خروجی کامل نشد. مقصد و موجود بودن تصاویر برای ZIP را بررسی کنید."
+                     } finally {
+@@ -55,29 +77,62 @@ internal fun ExportScreen(batchId: String, database: PlateReaderDatabase, select
+                 }
+             }
+         }
+-        OutlinedButton(enabled = !running && pending == null, onClick = {
+-            pending = batchId
+-            picker.launch("plate_report_${System.currentTimeMillis()}.$extension")
+-        }) { Text(extension.uppercase()) }
++        OutlinedButton(
++            enabled = !running && pending == null,
++            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
++            onClick = {
++                pending = batchId
++                status = "در انتظار انتخاب مقصد…"
++                try {
++                    picker.launch("plate_report_${System.currentTimeMillis()}.$extension")
++                } catch (_: android.content.ActivityNotFoundException) {
++                    pending = null
++                    status = "انتخاب‌گر فایل در این دستگاه در دسترس نیست."
++                } catch (_: SecurityException) {
++                    pending = null
++                    status = "اجازهٔ انتخاب مقصد داده نشد."
++                }
++            },
++        ) {
++            Text(when (extension) {
++                "xlsx" -> "جدول اکسل  ·  XLSX"
++                "zip" -> "گزارش و شواهد  ·  ZIP"
++                else -> "جدول متنی  ·  CSV"
++            })
++        }
++    }
++    if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
++    if (status.isNotEmpty()) {
++        Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+     }
+-    if (status.isNotEmpty()) Text(status)
+ }
+ 
+ internal suspend fun writeBatch(
+     db: PlateReaderDatabase, batchId: String, extension: String,
+-    evidence: EvidenceImageSource, selected: Set<String> = emptySet(), open: () -> OutputStream,
++    evidence: EvidenceImageSource, selected: Set<String> = emptySet(),
++    preview: List<ReviewRecord>? = null, open: () -> OutputStream,
+ ): Int {
+-    val (snapshot, tracks, source) = db.withTransaction {
++    val (records, tracks, projectEntity) = db.withTransaction {
+         val data = RoomBatchRepository(db).load(batchId)
+         val projectId = requireNotNull(data.batch).projectId
+-        Triple(data, db.vehicleTrackDao().getByProject(projectId).associateBy { it.id },
+-            requireNotNull(db.projectDao().findById(projectId)).toDomain().source)
++        val rows = reviewedRows(data.records, selected, preview) { it.entry.id }
++        rows.forEach { record ->
++            val result = record.result
++            require(record.entry.vehicleResultId == result?.id)
++            if (result != null) {
++                require(result.trackId == record.entry.trackId)
++                result.selectedObservationId?.let { id ->
++                    require(db.plateObservationDao().findById(id)?.trackId == result.trackId)
++                }
++            }
++        }
++        Triple(rows, db.vehicleTrackDao().getByProject(projectId).associateBy { it.id },
++            requireNotNull(db.projectDao().findById(projectId)))
+     }
+-    val project = ProjectId.parse(requireNotNull(snapshot.batch).projectId)
++    val project = ProjectId.parse(projectEntity.id)
++    val source = projectEntity.toDomain().source
+     val images = mutableMapOf<VehicleResultId, ZipEvidenceAssociation>()
+     val rows = mutableListOf<ExportRecord>()
+-    val records = snapshot.records.filter { selected.isEmpty() || it.entry.id in selected }
+-    require(selected.isEmpty() || records.size == selected.size)
+     val results = records.map { record ->
+         val entry = record.entry
+         val result = record.result
+@@ -89,7 +144,12 @@ internal suspend fun writeBatch(
+         val status = RecognitionStatus.entries.single { it.wireValue == entry.reviewStatus }
+         val frame = result?.frameImageId?.let { EvidenceImageId(UUID.fromString(it)) }
+         val crop = result?.cropImageId?.let { EvidenceImageId(UUID.fromString(it)) }
+-        if (frame != null && crop != null) images[id] = ZipEvidenceAssociation(frame, crop)
++        if (frame != null && crop != null) {
++            images[id] = ZipEvidenceAssociation(frame, crop, ZipTrackWindow(
++                trackId, source, SourceTimestamp(track.firstSeenTicks, timebase),
++                SourceTimestamp(track.lastSeenTicks, timebase),
++            ))
++        }
+         rows += ExportRecord(project, id, trackId, record.plate, result?.originalOcrText,
+             result?.confidence, status, time(track.firstSeenTicks), null, time(track.lastSeenTicks),
+             track.observationCount, null, frame, crop, null)
+diff --git a/app/src/main/java/com/example/iranplatereader/app/ui/system/Glass.kt b/app/src/main/java/com/example/iranplatereader/app/ui/system/Glass.kt
+new file mode 100644
+index 0000000..5fb5084
+--- /dev/null
++++ b/app/src/main/java/com/example/iranplatereader/app/ui/system/Glass.kt
+@@ -0,0 +1,88 @@
++package com.example.iranplatereader.app.ui.system
++
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.foundation.BorderStroke
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.selection.selectable
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.unit.dp
++
++// Two tinted layers, no bitmap capture or blur on the camera surface.
++@Composable
++internal fun GlassPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
++    val colors = MaterialTheme.colorScheme
++    Surface(
++        modifier = modifier.fillMaxWidth(),
++        color = colors.surface.copy(alpha = .86f),
++        contentColor = colors.onSurface,
++        border = BorderStroke(1.dp, colors.primary.copy(alpha = .22f)),
++        shape = RoundedCornerShape(24.dp),
++        shadowElevation = 2.dp,
++    ) {
++        Column(
++            Modifier.background(Brush.linearGradient(listOf(
++                colors.primary.copy(alpha = .08f), colors.surface.copy(alpha = .12f),
++            ))).padding(16.dp),
++            verticalArrangement = Arrangement.spacedBy(10.dp),
++            content = content,
++        )
++    }
++}
++
++@Composable
++internal fun GlassTab(label: String, active: Boolean, modifier: Modifier, onSelect: () -> Unit) {
++    val colors = MaterialTheme.colorScheme
++    val tint by animateColorAsState(if (active) colors.primary else colors.surface.copy(alpha = .0f))
++    Surface(color = tint, shape = RoundedCornerShape(18.dp)) {
++        Box(
++            modifier.selectable(active, role = Role.Tab, onClick = onSelect)
++                .defaultMinSize(minHeight = 48.dp).padding(horizontal = 14.dp),
++            contentAlignment = androidx.compose.ui.Alignment.Center,
++        ) {
++            Text(label, color = if (active) colors.onPrimary else colors.onSurface,
++                style = MaterialTheme.typography.labelLarge)
++        }
++    }
++}
++
++@Composable
++internal fun ActionHeading(title: String, scan: Boolean) {
++    val ink = MaterialTheme.colorScheme.primary
++    Row(
++        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.spacedBy(12.dp),
++    ) {
++        Surface(shape = RoundedCornerShape(15.dp), color = ink.copy(alpha = .12f)) {
++            androidx.compose.foundation.Canvas(Modifier.size(48.dp).padding(10.dp)) {
++                val stroke = 2.dp.toPx()
++                val radius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
++                val inset = size.width * .12f
++                if (scan) {
++                    drawRoundRect(ink, topLeft = androidx.compose.ui.geometry.Offset(0f, inset),
++                        size = androidx.compose.ui.geometry.Size(size.width, size.height - 2 * inset),
++                        cornerRadius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
++                    drawLine(ink, center.copy(x = inset * 2), center.copy(x = size.width - inset * 2), stroke)
++                } else {
++                    repeat(3) { i ->
++                        val y = inset + i * size.height * .31f
++                        drawRoundRect(ink.copy(alpha = 1f - i * .22f),
++                            topLeft = androidx.compose.ui.geometry.Offset(inset, y),
++                            size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height * .17f),
++                            cornerRadius = radius)
++                    }
++                }
++            }
++        }
++        Text(title, style = MaterialTheme.typography.titleLarge,
++            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
++    }
++}
+diff --git a/app/src/main/java/com/example/iranplatereader/app/ui/system/SystemComponents.kt b/app/src/main/java/com/example/iranplatereader/app/ui/system/SystemComponents.kt
+index 997463e..28b61aa 100644
+--- a/app/src/main/java/com/example/iranplatereader/app/ui/system/SystemComponents.kt
++++ b/app/src/main/java/com/example/iranplatereader/app/ui/system/SystemComponents.kt
+@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
+ import com.example.iranplatereader.R
+ 
+ @Composable
+-fun DemoBanner(modifier: Modifier = Modifier) {
++fun DemoBanner(modifier: Modifier = Modifier, compact: Boolean = false) {
+     val title = stringResource(R.string.ui_system_demo_banner_title)
+     val description = stringResource(R.string.ui_system_demo_banner_description)
+     val accessibilityDescription = stringResource(
+@@ -37,22 +37,14 @@ fun DemoBanner(modifier: Modifier = Modifier) {
+         modifier = modifier.semantics(mergeDescendants = true) {
+             contentDescription = accessibilityDescription
+         },
+-        color = colors.primary,
+-        contentColor = colors.onPrimary,
+-        shape = RoundedCornerShape(12.dp),
++        color = colors.primary.copy(alpha = .12f),
++        contentColor = colors.primary,
++        shape = RoundedCornerShape(14.dp),
+     ) {
+-        Row(
+-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+-            verticalAlignment = Alignment.CenterVertically,
+-        ) {
+-            Text("ⓘ", style = MaterialTheme.typography.titleLarge)
+-            Column(
+-                verticalArrangement = Arrangement.spacedBy(2.dp),
+-            ) {
+-                Text(title, fontWeight = FontWeight.Bold)
+-                Text(description, style = MaterialTheme.typography.bodyMedium)
+-            }
++        Column {
++            Text(title, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
++                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
++            if (!compact) Text(description, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+         }
+     }
+ }
+diff --git a/app/src/main/java/com/example/iranplatereader/app/ui/system/UiSystemTokens.kt b/app/src/main/java/com/example/iranplatereader/app/ui/system/UiSystemTokens.kt
+index 53b4ed1..ed0e2e8 100644
+--- a/app/src/main/java/com/example/iranplatereader/app/ui/system/UiSystemTokens.kt
++++ b/app/src/main/java/com/example/iranplatereader/app/ui/system/UiSystemTokens.kt
+@@ -6,15 +6,15 @@ import androidx.compose.material3.lightColorScheme as materialLightColorScheme
+ import androidx.compose.ui.graphics.Color
+ 
+ object UiSystemTokens {
+-    val LightBackground = Color(0xFFF4F6F9)
++    val LightBackground = Color(0xFFEBF2FA)
+     val LightSurface = Color(0xFFFFFFFF)
+-    val LightAccent = Color(0xFF0F766E)
++    val LightAccent = Color(0xFF005EB4)
+     val LightText = Color(0xFF0F172A)
+ 
+-    val DarkBackground = Color(0xFF0B1526)
+-    val DarkSurface = Color(0xFF121F36)
+-    val DarkAccent = Color(0xFF2DD4BF)
+-    val DarkText = Color(0xFFE6EDF7)
++    val DarkBackground = Color(0xFF0C1017)
++    val DarkSurface = Color(0xFF181F2A)
++    val DarkAccent = Color(0xFF74DBFF)
++    val DarkText = Color(0xFFF1F6FF)
+ 
+     fun lightColorScheme(): ColorScheme = materialLightColorScheme(
+         primary = LightAccent,
+diff --git a/app/src/main/java/com/example/iranplatereader/app/ui/system/VideoPosition.kt b/app/src/main/java/com/example/iranplatereader/app/ui/system/VideoPosition.kt
+new file mode 100644
+index 0000000..348d3ae
+--- /dev/null
++++ b/app/src/main/java/com/example/iranplatereader/app/ui/system/VideoPosition.kt
+@@ -0,0 +1,7 @@
++package com.example.iranplatereader.app.ui.system
++
++/** Source timestamp, not an estimate of recognition accuracy or wall-clock time. */
++internal fun videoPosition(ptsUs: Long?, durationUs: Long?): Float? {
++    if (ptsUs == null || ptsUs < 0 || durationUs == null || durationUs <= 0) return null
++    return (ptsUs.toDouble() / durationUs).coerceIn(0.0, 1.0).toFloat()
++}
+diff --git a/app/src/main/res/values/strings_capture_review.xml b/app/src/main/res/values/strings_capture_review.xml
+new file mode 100644
+index 0000000..5025f82
+--- /dev/null
++++ b/app/src/main/res/values/strings_capture_review.xml
+@@ -0,0 +1,14 @@
++<resources>
++    <string name="review_select_all">انتخاب کل گروه، حتی خارج از فیلتر (%1$d)</string>
++    <string name="capture_heading">دوربین و ویدئو</string>
++    <string name="capture_debug">برای پیش‌نمایش، دوربین را روشن کنید یا ویدئو برگزینید. ثبت پلاک به مدل محلی نیاز دارد.</string>
++    <string name="capture_preview">پیش‌نمایش دوربین و خواندن فریم‌های ویدئو در دسترس است.</string>
++    <string name="video_review">مشاهدهٔ گروه‌های ذخیره‌شده</string>
++    <string name="review_all">خروجی کل گروه · %1$d رکورد · %2$d ردشده</string>
++    <string name="review_subset">خروجی انتخاب‌ها · %1$d رکورد · %2$d ردشده</string>
++    <string name="legacy_heading">سوابق بدون گروه</string>
++    <string name="legacy_read_only">فقط برای مشاهده. این سوابق در خروجی گروه‌ها نیستند و زمان تصویر آن‌ها مشخص نیست.</string>
++    <string name="legacy_unknown">بدون متن</string>
++    <string name="legacy_previous">صفحهٔ قبل</string>
++    <string name="legacy_next">صفحهٔ بعد</string>
++</resources>
+diff --git a/app/src/test/java/com/example/iranplatereader/app/media/PersistentEvidenceRetryTest.kt b/app/src/test/java/com/example/iranplatereader/app/media/PersistentEvidenceRetryTest.kt
+new file mode 100644
+index 0000000..3e2e58c
+--- /dev/null
++++ b/app/src/test/java/com/example/iranplatereader/app/media/PersistentEvidenceRetryTest.kt
+@@ -0,0 +1,118 @@
++package com.example.iranplatereader.app.media
++
++import android.app.Application
++import android.database.sqlite.SQLiteException
++import android.graphics.Bitmap
++import android.graphics.Color
++import androidx.test.core.app.ApplicationProvider
++import com.example.iranplatereader.core.database.PlateReaderDatabase
++import com.example.iranplatereader.core.export.EvidenceImageId
++import com.example.iranplatereader.core.model.SourceKind
++import java.io.File
++import java.io.IOException
++import java.util.UUID
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.runBlocking
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNotEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++import org.robolectric.annotation.GraphicsMode
++
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [35])
++@GraphicsMode(GraphicsMode.Mode.NATIVE)
++class PersistentEvidenceRetryTest {
++    @Test
++    fun secondImageWriteFailureLeavesOldPairReadableAndNoDanglingReferences() =
++        verifyReplacementFailure(failTransaction = false)
++
++    @Test
++    fun dbTransactionFailureLeavesNoDanglingReferencesAndRetryDoesNotDuplicate() =
++        verifyReplacementFailure(failTransaction = true)
++
++    private fun verifyReplacementFailure(failTransaction: Boolean) = runBlocking(Dispatchers.IO) {
++        val context = ApplicationProvider.getApplicationContext<Application>()
++        val name = "c06-${UUID.randomUUID()}.db"
++        val store = EvidenceStore(context)
++        val directory = File(context.filesDir, "plate-evidence")
++        fun files() = directory.list()?.toSet().orEmpty()
++        val baseline = files()
++        val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
++        val session = PlateSession(SourceKind.LIVE_CAMERA)
++        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
++        val stronger = Reading(box, "12ب34567", .95f)
++        fun read(id: String): ByteArray {
++            val image = requireNotNull(store.openImage(EvidenceImageId(UUID.fromString(id))))
++            return image.inputStream.use { it.readBytes() }.also { assertTrue(it.isNotEmpty()) }
++        }
++        var db = PlateReaderDatabase.create(context, name)
++        try {
++            bitmap.eraseColor(Color.RED)
++            session.record(db, store, bitmap, 0, Reading(box, stronger.text, .83f))
++            val batch = db.batchDao().getAll().single()
++            val track = db.vehicleTrackDao().getByProject(batch.projectId).single()
++            val entry = db.plateEntryDao().getByBatch(batch.id).single()
++            val original = db.vehicleResultDao().getByTrack(track.id).single()
++            val old = listOfNotNull(original.frameImageId, original.cropImageId).associateWith(::read)
++            assertEquals(2, old.size)
++            val initialFiles = baseline + old.keys.map { "$it.jpg" }
++            assertEquals(initialFiles, files())
++
++            bitmap.eraseColor(Color.BLUE)
++            if (failTransaction) {
++                // Fail the existing result update after the observation and both JPEG writes.
++                db.openHelper.writableDatabase.execSQL(
++                    "CREATE TRIGGER c06_abort BEFORE UPDATE ON vehicle_results " +
++                        "BEGIN SELECT RAISE(ABORT, 'c06_result_abort'); END",
++                )
++            } else {
++                store.failOnSave(2)
++            }
++            try {
++                session.record(db, store, bitmap, 100_000L, stronger)
++                throw AssertionError("Expected injected failure")
++            } catch (failure: SQLiteException) {
++                if (!failTransaction || failure.message?.contains("c06_result_abort") != true) throw failure
++            } catch (failure: IOException) {
++                if (failTransaction || failure.message != "Injected evidence store failure") throw failure
++            } finally {
++                if (failTransaction) db.openHelper.writableDatabase.execSQL("DROP TRIGGER c06_abort")
++            }
++
++            db.close()
++            db = PlateReaderDatabase.create(context, name)
++            assertEquals(1, session.count)
++            assertEquals(track, db.vehicleTrackDao().getByProject(batch.projectId).single())
++            assertEquals(entry, db.plateEntryDao().getByBatch(batch.id).single())
++            assertEquals(original, db.vehicleResultDao().getByTrack(track.id).single())
++            assertEquals(1, db.plateObservationDao().countByTrack(track.id))
++            assertEquals(initialFiles, files())
++            old.forEach { (id, bytes) -> assertTrue(bytes.contentEquals(read(id))) }
++
++            session.record(db, store, bitmap, 100_000L, stronger)
++            assertEquals(1, session.count)
++            assertEquals(batch, db.batchDao().getAll().single())
++            assertEquals(entry, db.plateEntryDao().getByBatch(batch.id).single())
++            val updated = db.vehicleTrackDao().getByProject(batch.projectId).single()
++            assertEquals(track.id, updated.id)
++            assertEquals(2, updated.observationCount)
++            assertEquals(2, db.plateObservationDao().countByTrack(track.id))
++            val replacement = db.vehicleResultDao().getByTrack(track.id).single()
++            assertEquals(original.id, replacement.id)
++            assertNotEquals(original.selectedObservationId, replacement.selectedObservationId)
++            val ids = setOfNotNull(replacement.frameImageId, replacement.cropImageId)
++            assertEquals(2, ids.size)
++            assertTrue(ids.intersect(old.keys).isEmpty())
++            assertEquals(baseline + ids.map { "$it.jpg" }, files())
++            ids.forEach { read(it) }
++        } finally {
++            db.close()
++            context.deleteDatabase(name)
++            bitmap.recycle()
++        }
++    }
++}
+diff --git a/app/src/test/java/com/example/iranplatereader/app/ui/GlassReviewTest.kt b/app/src/test/java/com/example/iranplatereader/app/ui/GlassReviewTest.kt
+new file mode 100644
+index 0000000..a0f9982
+--- /dev/null
++++ b/app/src/test/java/com/example/iranplatereader/app/ui/GlassReviewTest.kt
+@@ -0,0 +1,81 @@
++package com.example.iranplatereader.app.ui
++
++import android.content.Context
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Surface
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalLayoutDirection
++import androidx.compose.ui.test.*
++import androidx.compose.ui.test.junit4.createComposeRule
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.dp
++import androidx.room.Room
++import androidx.test.core.app.ApplicationProvider
++import androidx.test.ext.junit.runners.AndroidJUnit4
++import com.example.iranplatereader.app.ui.batch.RoomBatchScreen
++import com.example.iranplatereader.app.ui.system.UiSystemTokens
++import com.example.iranplatereader.core.database.*
++import com.github.takahirom.roborazzi.captureRoboImage
++import kotlinx.coroutines.runBlocking
++import org.junit.After
++import org.junit.Rule
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.annotation.Config
++import org.robolectric.annotation.GraphicsMode
++
++@RunWith(AndroidJUnit4::class)
++@GraphicsMode(GraphicsMode.Mode.NATIVE)
++@Config(sdk = [35], qualifiers = "w412dp-h915dp")
++class GlassReviewTest {
++    @get:Rule val compose = createComposeRule()
++    private val db = Room.inMemoryDatabaseBuilder(
++        ApplicationProvider.getApplicationContext<Context>(), PlateReaderDatabase::class.java,
++    ).build()
++
++    @After fun close() = db.close()
++
++    @Test fun threeReviewStatesAndExplicitSelection() {
++        runBlocking {
++            db.projectDao().insert(ProjectEntity("p", "test", 1, 0, "LIVE_CAMERA", null, 1, 1))
++            db.batchDao().upsert(BatchEntity("b", "گروه آزمایشی", "p", 1, 0))
++            listOf("needs_review", "human_confirmed", "rejected").forEachIndexed { index, status ->
++                db.vehicleTrackDao().upsert(VehicleTrackEntity("t$index", "p", 0, 1, 1, 1, 1))
++                db.plateEntryDao().upsert(PlateEntryEntity(
++                    "e$index", "b", "t$index", null,
++                    manualPlateText = "۱۲ ب ۳۴۵ | ۶$index", reviewStatus = status,
++                    reviewedAtSeconds = if (index == 0) null else 1L,
++                    reviewedAtNanos = if (index == 0) null else 0,
++                ))
++            }
++        }
++        compose.setContent {
++            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
++                MaterialTheme(colorScheme = UiSystemTokens.darkColorScheme()) {
++                    Surface { Box(Modifier.padding(16.dp)) { RoomBatchScreen(db) } }
++                }
++            }
++        }
++        fun awaitTag(tag: String) = compose.waitUntil(10_000) {
++            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
++        }
++        awaitTag("batch_b")
++        compose.onNodeWithTag("batch_b").performClick()
++        awaitTag("record_e2")
++        listOf("نیازمند بازبینی", "تأیید دستی", "رد شده").forEach {
++            compose.onNodeWithText(it, substring = true, useUnmergedTree = true).assertIsDisplayed()
++        }
++        compose.onNodeWithTag("review_export").assertIsEnabled()
++        compose.onRoot().captureRoboImage("review_states.png")
++        compose.onNodeWithTag("review_export").performClick()
++        compose.onNodeWithText("خروجی کل گروه", substring = true).assertExists()
++        compose.onNodeWithText("بازگشت به رکوردها").performClick()
++        compose.onNodeWithText("انتخاب نتایج").performClick()
++        compose.onNodeWithTag("review_export").assertIsEnabled().performClick()
++        compose.onNodeWithText("جدول اکسل  ·  XLSX").assertExists()
++        compose.onRoot().captureRoboImage("export_selected.png")
++    }
++}
+diff --git a/app/src/test/java/com/example/iranplatereader/app/ui/batch/ReviewScopeTest.kt b/app/src/test/java/com/example/iranplatereader/app/ui/batch/ReviewScopeTest.kt
+new file mode 100644
+index 0000000..d5230bd
+--- /dev/null
++++ b/app/src/test/java/com/example/iranplatereader/app/ui/batch/ReviewScopeTest.kt
+@@ -0,0 +1,44 @@
++package com.example.iranplatereader.app.ui.batch
++
++import org.junit.Assert.assertEquals
++import org.junit.Test
++import org.junit.Assert.assertThrows
++
++class ReviewScopeTest {
++    private val records = listOf("a" to "needs_review", "b" to "rejected", "c" to "human_confirmed")
++    private fun scope(vararg keys: String) =
++        reviewScope(records, keys.toSet(), { it.first }, { it.second })
++
++    @Test fun exportChecksTheExactPreviewAndAllStatuses() {
++        assertEquals(records, reviewedRows(records, emptySet(), records) { it.first })
++        val rejected = listOf(records[1])
++        assertEquals(rejected, reviewedRows(records, setOf("b"), rejected) { it.first })
++        assertThrows(ChangedReviewException::class.java) {
++            reviewedRows(records.drop(1), emptySet(), records) { it.first }
++        }
++        assertThrows(ChangedReviewException::class.java) {
++            reviewedRows(records, setOf("b"), listOf("b" to "human_confirmed")) { it.first }
++        }
++        assertThrows(ChangedReviewException::class.java) {
++            reviewedRows(records, setOf("missing"), null) { it.first }
++        }
++    }
++
++    @Test fun noSelectionIncludesAllStatuses() {
++        assertEquals(ReviewScope(setOf("a", "b", "c"), 1), scope())
++    }
++
++    @Test fun selectionIncludesOnlyChosenRecords() {
++        assertEquals(ReviewScope(setOf("b", "c"), 1), scope("b", "c"))
++        assertEquals(ReviewScope(setOf("a"), 0), scope("a"))
++    }
++
++    @Test fun staleSelectionNeverFallsBackToAll() {
++        assertEquals(ReviewScope(emptySet(), 0), scope("missing"))
++    }
++
++    @Test fun emptyGroupIsNotExportable() {
++        assertEquals(ReviewScope(emptySet(), 0),
++            reviewScope(emptyList<String>(), emptySet(), { it }, { it }))
++    }
++}
+diff --git a/app/src/test/java/com/example/iranplatereader/app/ui/system/UiSystemComponentsTest.kt b/app/src/test/java/com/example/iranplatereader/app/ui/system/UiSystemComponentsTest.kt
+index 4e2b0a7..4a7f925 100644
+--- a/app/src/test/java/com/example/iranplatereader/app/ui/system/UiSystemComponentsTest.kt
++++ b/app/src/test/java/com/example/iranplatereader/app/ui/system/UiSystemComponentsTest.kt
+@@ -31,14 +31,14 @@ class UiSystemComponentsTest {
+ 
+     @Test
+     fun paletteUsesTheRequestedExactColors() {
+-        assertEquals(Color(0xFFF4F6F9), UiSystemTokens.LightBackground)
++        assertEquals(Color(0xFFEBF2FA), UiSystemTokens.LightBackground)
+         assertEquals(Color(0xFFFFFFFF), UiSystemTokens.LightSurface)
+-        assertEquals(Color(0xFF0F766E), UiSystemTokens.LightAccent)
++        assertEquals(Color(0xFF005EB4), UiSystemTokens.LightAccent)
+         assertEquals(Color(0xFF0F172A), UiSystemTokens.LightText)
+-        assertEquals(Color(0xFF0B1526), UiSystemTokens.DarkBackground)
+-        assertEquals(Color(0xFF121F36), UiSystemTokens.DarkSurface)
+-        assertEquals(Color(0xFF2DD4BF), UiSystemTokens.DarkAccent)
+-        assertEquals(Color(0xFFE6EDF7), UiSystemTokens.DarkText)
++        assertEquals(Color(0xFF0C1017), UiSystemTokens.DarkBackground)
++        assertEquals(Color(0xFF181F2A), UiSystemTokens.DarkSurface)
++        assertEquals(Color(0xFF74DBFF), UiSystemTokens.DarkAccent)
++        assertEquals(Color(0xFFF1F6FF), UiSystemTokens.DarkText)
+     }
+ 
+     @Test
+diff --git a/app/src/test/java/com/example/iranplatereader/app/ui/system/VideoPositionTest.kt b/app/src/test/java/com/example/iranplatereader/app/ui/system/VideoPositionTest.kt
+new file mode 100644
+index 0000000..0e91b8c
+--- /dev/null
++++ b/app/src/test/java/com/example/iranplatereader/app/ui/system/VideoPositionTest.kt
+@@ -0,0 +1,20 @@
++package com.example.iranplatereader.app.ui.system
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class VideoPositionTest {
++    @Test fun unavailableTimingNeverProducesAPercentage() {
++        assertNull(videoPosition(null, 200))
++        assertNull(videoPosition(10, null))
++        assertNull(videoPosition(-1, 200))
++        assertNull(videoPosition(10, 0))
++    }
++
++    @Test fun playbackPositionUsesSourceTimeAndIsBounded() {
++        assertEquals(0f, videoPosition(0, 100))
++        assertEquals(.25f, videoPosition(50, 200))
++        assertEquals(1f, videoPosition(210, 200))
++    }
++}
+diff --git a/core/database/src/androidTest/kotlin/com/example/iranplatereader/core/database/ObservationOwnershipTest.kt b/core/database/src/androidTest/kotlin/com/example/iranplatereader/core/database/ObservationOwnershipTest.kt
+new file mode 100644
+index 0000000..42a3ce2
+--- /dev/null
++++ b/core/database/src/androidTest/kotlin/com/example/iranplatereader/core/database/ObservationOwnershipTest.kt
+@@ -0,0 +1,49 @@
++package com.example.iranplatereader.core.database
++
++import androidx.test.platform.app.InstrumentationRegistry
++import java.util.UUID
++import kotlinx.coroutines.runBlocking
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class ObservationOwnershipTest {
++    private suspend fun rejects(write: suspend () -> Unit) {
++        try {
++            write()
++            throw AssertionError("Cross-track association accepted")
++        } catch (_: IllegalArgumentException) {
++            // Ownership precondition.
++        }
++    }
++
++    @Test fun checksInsertUpdateAndReverseMoves() = runBlocking {
++        val context = InstrumentationRegistry.getInstrumentation().targetContext
++        val name = "ownership-${UUID.randomUUID()}.db"
++        val db = PlateReaderDatabase.create(context, name)
++        try {
++            db.projectDao().insert(ProjectEntity("p", "fixture", 1, 0, "LIVE_CAMERA", null, 1, 1000))
++            for (id in listOf("a", "b")) {
++                db.vehicleTrackDao().upsert(VehicleTrackEntity(id, "p", 1, 2, 1, 1000, 1))
++            }
++            val observations = db.plateObservationDao()
++            val results = db.vehicleResultDao()
++            val observation = PlateObservationEntity("o", "a", 1, 1, 1000, "fixture", null, .9, "needs_review")
++            observations.upsert(observation)
++            val result = VehicleResultEntity("r", "a", "o", null, null, null, null, "needs_review", null, null)
++            rejects { results.upsert(result.copy(trackId = "b")) }
++            results.upsert(result)
++            rejects { results.upsert(result.copy(trackId = "b")) }
++            rejects { observations.upsert(observation.copy(trackId = "b")) }
++            rejects { observations.insertAll(listOf(observation.copy(timestampTicks = 2), observation.copy(trackId = "b"))) }
++            assertEquals(observation, observations.findById("o"))
++            observations.insertAll(listOf(observation.copy(timestampTicks = 2)))
++            assertEquals(result, results.findById("r"))
++            results.upsert(result.copy(selectedObservationId = null))
++            observations.upsert(observation.copy(trackId = "b"))
++            assertEquals(null, results.findById("r")?.selectedObservationId)
++        } finally {
++            db.close()
++            context.deleteDatabase(name)
++        }
++    }
++}
+diff --git a/core/database/src/androidTest/kotlin/com/example/iranplatereader/core/database/PlateReaderDatabaseMigrationTest.kt b/core/database/src/androidTest/kotlin/com/example/iranplatereader/core/database/PlateReaderDatabaseMigrationTest.kt
+index adef880..24f96a2 100644
+--- a/core/database/src/androidTest/kotlin/com/example/iranplatereader/core/database/PlateReaderDatabaseMigrationTest.kt
++++ b/core/database/src/androidTest/kotlin/com/example/iranplatereader/core/database/PlateReaderDatabaseMigrationTest.kt
+@@ -21,6 +21,39 @@ class PlateReaderDatabaseMigrationTest {
+         PlateReaderDatabase::class.java,
+     )
+ 
++    @Test
++    fun populatedV1ResultIsReadableAfterUpgradeWithoutCreatingBatch() = kotlinx.coroutines.runBlocking {
++        val name = "legacy-v1-unlinked"
++        helper.createDatabase(name, 1).apply {
++            execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000)")
++            execSQL("INSERT INTO vehicle_tracks VALUES ('t', 'p', 10, 20, 1, 1000, 1)")
++            execSQL(
++                "INSERT INTO plate_observations VALUES ('o', 't', 15, 1, 1000, " +
++                    "'raw', 'normalized', 0.8, 'needs_review')",
++            )
++            execSQL(
++                "INSERT INTO vehicle_results VALUES ('r', 't', 'o', 'raw', 'normalized', " +
++                    "'corrected', 0.8, 'human_confirmed', 123, 456)",
++            )
++            execSQL("INSERT INTO export_jobs VALUES ('e', 'p', 'CSV', 'PENDING', 1, 0, NULL)")
++            close()
++        }
++        helper.runMigrationsAndValidate(name, 6, true, *PlateReaderDatabase.migrations()).close()
++        val context = InstrumentationRegistry.getInstrumentation().targetContext
++        val database = PlateReaderDatabase.create(context, name)
++        try {
++            val result = database.vehicleResultDao().ungrouped(0).single()
++            assertEquals("corrected", result.plateText)
++            assertEquals("human_confirmed", result.status)
++            assertEquals("o", result.selectedObservationId)
++            assertTrue(result.frameImageId == null && result.cropImageId == null)
++            assertTrue(database.batchDao().getAll().isEmpty())
++        } finally {
++            database.close()
++            context.deleteDatabase(name)
++        }
++    }
++
+     @Test
+     fun migration1To2PreservesLinkedRecordsAndCascadeBehavior() {
+         val name = "migration-linked-records"
+@@ -390,7 +423,9 @@ class PlateReaderDatabaseMigrationTest {
+                     "'۱۲۳۴۵۶', '123456', 0.78, 'needs_review')",
+             )
+             execSQL(
+-                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
++                "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, " +
++                    "normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, " +
++                    "violation, address, frameImageId, cropImageId) VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
+                     "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b')",
+             )
+             close()
+@@ -446,7 +481,9 @@ class PlateReaderDatabaseMigrationTest {
+                     "'۱۲۳۴۵۶', '123456', 0.78, 'needs_review')",
+             )
+             execSQL(
+-                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
++                "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, " +
++                    "normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, " +
++                    "violation, address, frameImageId, cropImageId, gps_lat) VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
+                     "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b', NULL)",
+             )
+             close()
+@@ -497,9 +534,12 @@ class PlateReaderDatabaseMigrationTest {
+         try {
+             migrated.setForeignKeyConstraintsEnabled(true)
+             migrated.execSQL(
+-                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
++                "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, " +
++                    "normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, " +
++                    "violation, address, frameImageId, cropImageId, selected_frame_observation_id) VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
+                     "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b', 'obs-b')",
+             )
++        } finally {
+             migrated.close()
+         }
+ 
+@@ -532,7 +572,9 @@ class PlateReaderDatabaseMigrationTest {
+                     "'آ۱۲۳۴۵۶', '123456', 0.92, 'needs_review')",
+             )
+             execSQL(
+-                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
++                "INSERT INTO vehicle_results (id, track_id, selected_observation_id, original_ocr_text, " +
++                    "normalized_ocr_text, plate_text, confidence, status, reviewed_at_seconds, reviewed_at_nanos, " +
++                    "violation, address, frameImageId, cropImageId, gps_lat) VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
+                     "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b', NULL)",
+             )
+             close()
+@@ -547,6 +589,7 @@ class PlateReaderDatabaseMigrationTest {
+                 assertTrue(it.moveToFirst())
+                 assertEquals("obs-b", it.getString(0))
+             }
++        } finally {
+             migrated.close()
+         }
+ 
+diff --git a/core/database/src/main/kotlin/com/example/iranplatereader/core/database/Daos.kt b/core/database/src/main/kotlin/com/example/iranplatereader/core/database/Daos.kt
+index 23dc10b..c9563cb 100644
+--- a/core/database/src/main/kotlin/com/example/iranplatereader/core/database/Daos.kt
++++ b/core/database/src/main/kotlin/com/example/iranplatereader/core/database/Daos.kt
+@@ -5,6 +5,7 @@ import androidx.room.Insert
+ import androidx.room.OnConflictStrategy
+ import androidx.room.Query
+ import androidx.room.Upsert
++import androidx.room.Transaction
+ 
+ @Dao
+ interface ProjectDao {
+@@ -49,12 +50,21 @@ interface VehicleTrackDao {
+ }
+ 
+ @Dao
+-interface PlateObservationDao {
++abstract class PlateObservationDao {
+     @Upsert
+-    suspend fun upsert(observation: PlateObservationEntity)
++    protected abstract suspend fun writeObservation(observation: PlateObservationEntity)
++
++    @Query("SELECT EXISTS(SELECT 1 FROM vehicle_results WHERE selected_observation_id = :id AND track_id != :track)")
++    protected abstract suspend fun conflicts(id: String, track: String): Boolean
++
++    @Transaction
++    open suspend fun upsert(observation: PlateObservationEntity) {
++        require(!conflicts(observation.id, observation.trackId)) { "Observation belongs to another result track" }
++        writeObservation(observation)
++    }
+ 
+     @Query("SELECT * FROM plate_observations WHERE id = :id")
+-    suspend fun findById(id: String): PlateObservationEntity?
++    abstract suspend fun findById(id: String): PlateObservationEntity?
+ 
+     @Query(
+         """
+@@ -63,31 +73,60 @@ interface PlateObservationDao {
+         ORDER BY timestamp_ticks ASC, id ASC
+         """,
+     )
+-    suspend fun getByTrackInTimestampOrder(trackId: String): List<PlateObservationEntity>
++    abstract suspend fun getByTrackInTimestampOrder(trackId: String): List<PlateObservationEntity>
+ 
+     @Query("SELECT * FROM plate_observations WHERE track_id = :trackId")
+-    suspend fun getByTrack(trackId: String): List<PlateObservationEntity>
++    abstract suspend fun getByTrack(trackId: String): List<PlateObservationEntity>
+ 
+-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+-    suspend fun insertAll(observations: List<PlateObservationEntity>)
++    // REPLACE deletes the old row and would clear a valid selected_observation_id.
++    @Transaction
++    open suspend fun insertAll(observations: List<PlateObservationEntity>) {
++        observations.forEach { upsert(it) }
++    }
+ 
+     @Query("SELECT COUNT(*) FROM plate_observations WHERE track_id = :trackId")
+-    suspend fun countByTrack(trackId: String): Int
++    abstract suspend fun countByTrack(trackId: String): Int
+ 
+     @Query("DELETE FROM plate_observations WHERE id = :id")
+-    suspend fun deleteById(id: String): Int
++    abstract suspend fun deleteById(id: String): Int
+ }
+ 
+ @Dao
+-interface VehicleResultDao {
++abstract class VehicleResultDao {
++    // Read only. Never infer a batch, approval, or missing image source on upgrade.
++    @Query("""
++        SELECT r.* FROM vehicle_results r
++        JOIN vehicle_tracks t ON t.id = r.track_id
++        JOIN projects p ON p.id = t.project_id
++        WHERE NOT EXISTS (SELECT 1 FROM plate_entries e WHERE e.vehicle_result_id = r.id)
++          AND (r.selected_observation_id IS NULL OR EXISTS (
++            SELECT 1 FROM plate_observations o
++            WHERE o.id = r.selected_observation_id AND o.track_id = r.track_id
++          ))
++        ORDER BY p.created_at_seconds DESC, r.id
++        LIMIT 21 OFFSET :offset
++    """)
++    abstract suspend fun ungrouped(offset: Int): List<VehicleResultEntity>
++
+     @Upsert
+-    suspend fun upsert(result: VehicleResultEntity)
++    protected abstract suspend fun writeResult(result: VehicleResultEntity)
++
++    @Query("SELECT EXISTS(SELECT 1 FROM plate_observations WHERE id = :id AND track_id = :track)")
++    protected abstract suspend fun owns(id: String, track: String): Boolean
++
++    @Transaction
++    open suspend fun upsert(result: VehicleResultEntity) {
++        result.selectedObservationId?.let {
++            require(owns(it, result.trackId)) { "Selected observation must belong to the result track" }
++        }
++        writeResult(result)
++    }
+ 
+     @Query("SELECT * FROM vehicle_results WHERE id = :id")
+-    suspend fun findById(id: String): VehicleResultEntity?
++    abstract suspend fun findById(id: String): VehicleResultEntity?
+ 
+     @Query("SELECT * FROM vehicle_results WHERE track_id = :trackId")
+-    suspend fun getByTrack(trackId: String): List<VehicleResultEntity>
++    abstract suspend fun getByTrack(trackId: String): List<VehicleResultEntity>
+ 
+     @Query(
+         """
+@@ -96,16 +135,16 @@ interface VehicleResultDao {
+         WHERE vt.project_id = :projectId
+         """,
+     )
+-    suspend fun listByProject(projectId: String): List<VehicleResultEntity>
++    abstract suspend fun listByProject(projectId: String): List<VehicleResultEntity>
+ 
+     @Query("SELECT * FROM vehicle_results WHERE status = :status")
+-    suspend fun listByStatus(status: String): List<VehicleResultEntity>
++    abstract suspend fun listByStatus(status: String): List<VehicleResultEntity>
+ 
+     @Query("SELECT * FROM vehicle_results WHERE status = 'needs_review'")
+-    suspend fun listNeedsReview(): List<VehicleResultEntity>
++    abstract suspend fun listNeedsReview(): List<VehicleResultEntity>
+ 
+     @Query("DELETE FROM vehicle_results WHERE id = :id")
+-    suspend fun deleteById(id: String): Int
++    abstract suspend fun deleteById(id: String): Int
+ }
+ 
+ @Dao
+diff --git a/core/database/src/main/kotlin/com/example/iranplatereader/core/database/DomainMappers.kt b/core/database/src/main/kotlin/com/example/iranplatereader/core/database/DomainMappers.kt
+index ca446d1..796c263 100644
+--- a/core/database/src/main/kotlin/com/example/iranplatereader/core/database/DomainMappers.kt
++++ b/core/database/src/main/kotlin/com/example/iranplatereader/core/database/DomainMappers.kt
+@@ -122,6 +122,8 @@ fun VehicleResult.toEntity() = VehicleResultEntity(
+     address = address,
+     gps_lat = gpsLat,
+     gps_lon = gpsLon,
++    frameImageId = frameImageId,
++    cropImageId = cropImageId,
+ )
+ 
+ fun VehicleResultEntity.toDomain() = VehicleResult(
+@@ -138,6 +140,8 @@ fun VehicleResultEntity.toDomain() = VehicleResult(
+     address = address,
+     gpsLat = gps_lat,
+     gpsLon = gps_lon,
++    frameImageId = frameImageId,
++    cropImageId = cropImageId,
+ )
+ 
+ private fun optionalInstant(seconds: Long?, nanos: Int?): Instant? {
+diff --git a/core/database/src/test/kotlin/com/example/iranplatereader/core/database/DomainMappersTest.kt b/core/database/src/test/kotlin/com/example/iranplatereader/core/database/DomainMappersTest.kt
+index 55a3a06..0eaea09 100644
+--- a/core/database/src/test/kotlin/com/example/iranplatereader/core/database/DomainMappersTest.kt
++++ b/core/database/src/test/kotlin/com/example/iranplatereader/core/database/DomainMappersTest.kt
+@@ -26,6 +26,19 @@ import java.time.Instant
+ import java.util.UUID
+ 
+ class DomainMappersTest {
++    @Test
++    fun evidenceReferencesSurviveRoundTripWithoutInventingMissingRoles() {
++        val row = VehicleResultEntity(
++            UUID.randomUUID().toString(), UUID.randomUUID().toString(), null,
++            null, null, null, null, "needs_review", null, null,
++            frameImageId = UUID.randomUUID().toString(), cropImageId = UUID.randomUUID().toString(),
++        )
++        for (original in listOf(row, row.copy(frameImageId = null), row.copy(cropImageId = null),
++            row.copy(frameImageId = null, cropImageId = null))) {
++            assertEquals(original, original.toDomain().toEntity())
++        }
++    }
++
+     @Test
+     fun `incomplete or invalid stored optional instants are rejected`() {
+         val project = Project(
+diff --git a/core/export/src/main/kotlin/com/example/iranplatereader/core/export/ZipExporter.kt b/core/export/src/main/kotlin/com/example/iranplatereader/core/export/ZipExporter.kt
+index 26bb509..4be9fba 100644
+--- a/core/export/src/main/kotlin/com/example/iranplatereader/core/export/ZipExporter.kt
++++ b/core/export/src/main/kotlin/com/example/iranplatereader/core/export/ZipExporter.kt
+@@ -2,9 +2,13 @@ package com.example.iranplatereader.core.export
+ 
+ import com.example.iranplatereader.core.model.ExportSession
+ import com.example.iranplatereader.core.model.Exporter
++import com.example.iranplatereader.core.model.RecognitionStatus
+ import com.example.iranplatereader.core.model.ExportResult
+ import com.example.iranplatereader.core.model.VehicleResult
+ import com.example.iranplatereader.core.model.VehicleResultId
++import com.example.iranplatereader.core.model.ProjectSource
++import com.example.iranplatereader.core.model.SourceTimestamp
++import com.example.iranplatereader.core.model.TrackId
+ import java.io.ByteArrayOutputStream
+ import java.io.IOException
+ import java.io.InputStream
+@@ -24,8 +28,25 @@ interface ZipDestination {
+ data class ZipEvidenceAssociation(
+     val bestFrame: EvidenceImageId,
+     val plateCrop: EvidenceImageId,
++    val window: ZipTrackWindow? = null,
+ )
+ 
++/** Track interval only. Do not infer image PTS from an OCR observation or review time. */
++class ZipTrackWindow(
++    val track: TrackId,
++    source: ProjectSource,
++    first: SourceTimestamp,
++    last: SourceTimestamp,
++) {
++    val kind = source.kind.name
++    val start = ExportTimestamp.fromSource(first, source).toIso8601Value()
++    val end = ExportTimestamp.fromSource(last, source).toIso8601Value()
++
++    init {
++        require(first.ticks <= last.ticks) { "Invalid track interval" }
++    }
++}
++
+ /** Limits bound the in-memory evidence retained while constructing the embedded workbook. */
+ object ZipExportLimits {
+     const val MAX_IMAGE_BYTES: Int = 2 * 1024 * 1024
+@@ -82,6 +103,7 @@ class ZipExporter(
+         }
+         val imageIds = records.flatMap { record ->
+             val association = evidenceAssociations.getValue(record.id)
++            association.window?.let { require(it.track == record.trackId) { "Track interval mismatch" } }
+             listOf(association.bestFrame, association.plateCrop)
+         }
+         require(imageIds.toSet().size == imageIds.size) {
+@@ -203,7 +225,8 @@ The text reports use UTF-8; the CSV file includes a BOM for Excel compatibility.
+ Evidence links are relative to the PlateReport folder. Each record includes its source metadata.
+ Evidence IDs and image roles are supplied by the caller; JPEG boundary markers are checked, not image decoding.
+ Exports are limited to 2 MiB per image and 8 MiB total image bytes.
+-Capture date, time and source type are blank because the session does not provide them.
++Track start and end use the source clock (UTC if anchored, otherwise relative ISO durations).
++Missing source details remain blank. These values are not timestamps of the evidence images.
+ CSV fields beginning with formula operators or control characters are prefixed with an apostrophe;
+ the JSON report retains the original values.
+ """.toByteArray(StandardCharsets.UTF_8)
+@@ -216,8 +239,8 @@ the JSON report retains the original values.
+             "نوع تخلف",
+             "آدرس",
+             "مختصات GPS",
+-            "تاریخ",
+-            "ساعت",
++            "اولین مشاهده",
++            "آخرین مشاهده",
+             "نوع منبع",
+             "اطمینان",
+             "وضعیت بازبینی",
+@@ -233,16 +256,17 @@ the JSON report retains the original values.
+     }
+ 
+     private fun recordValues(record: VehicleResult, evidence: RecordEvidence): List<String?> {
++        val window = evidenceAssociations.getValue(record.id).window
+         return listOf(
+             record.plateText,
+             record.originalOcrText,
+-            record.plateText,
++            record.plateText.takeIf { record.status == RecognitionStatus.HUMAN_CONFIRMED },
+             record.violation,
+             record.address,
+             if (record.gpsLat != null && record.gpsLon != null) "${record.gpsLat},${record.gpsLon}" else null,
+-            null,
+-            null,
+-            null,
++            window?.start,
++            window?.end,
++            window?.kind,
+             record.confidence?.toString(),
+             record.status.wireValue,
+             "${evidence.bestFramePath};${evidence.plateCropPath}",
+@@ -271,7 +295,11 @@ the JSON report retains the original values.
+             .toByteArray(StandardCharsets.UTF_8)
+ 
+     private fun recordMetadata(record: VehicleResult, evidence: RecordEvidence): ByteArray {
++        val window = evidenceAssociations.getValue(record.id).window
+         val fields = linkedMapOf<String, String?>(
++            "firstSeen" to window?.start,
++            "lastSeen" to window?.end,
++            "sourceKind" to window?.kind,
+             "recordId" to record.id.toString(),
+             "trackId" to record.trackId.toString(),
+             "plateText" to record.plateText,
+@@ -383,8 +411,8 @@ the JSON report retains the original values.
+             "نوع تخلف",
+             "آدرس",
+             "مختصات GPS",
+-            "تاریخ",
+-            "ساعت",
++            "اولین مشاهده",
++            "آخرین مشاهده",
+             "نوع منبع",
+             "اطمینان",
+             "وضعیت بازبینی",
+diff --git a/core/export/src/test/kotlin/com/example/iranplatereader/core/export/ZipExporterTest.kt b/core/export/src/test/kotlin/com/example/iranplatereader/core/export/ZipExporterTest.kt
+index e7023dc..2951a2c 100644
+--- a/core/export/src/test/kotlin/com/example/iranplatereader/core/export/ZipExporterTest.kt
++++ b/core/export/src/test/kotlin/com/example/iranplatereader/core/export/ZipExporterTest.kt
+@@ -14,6 +14,11 @@ import org.junit.Assert.assertThrows
+ import org.junit.Assert.assertTrue
+ import org.junit.Test
+ import org.w3c.dom.Element
++import com.example.iranplatereader.core.model.ProjectSource
++import com.example.iranplatereader.core.model.SourceTimestamp
++import com.example.iranplatereader.core.model.SourceTimebase
++import com.example.iranplatereader.core.model.SourceKind
++import com.example.iranplatereader.core.model.SourceMetadata
+ import java.awt.Color
+ import java.awt.image.BufferedImage
+ import java.io.ByteArrayInputStream
+@@ -310,6 +315,62 @@ class ZipExporterTest {
+         assertTrue(error.message.orEmpty().contains("destination"))
+     }
+ 
++    @Test
++    fun confirmationColumnRequiresHumanApprovalAcrossCsvAndWorkbook() {
++        val statuses = listOf(RecognitionStatus.NEEDS_REVIEW, RecognitionStatus.REJECTED,
++            RecognitionStatus.HUMAN_CONFIRMED, RecognitionStatus.AUTO_CONFIRMED)
++        val records = statuses.mapIndexed { index, status ->
++            record(index).copy(plateText = "fixture-$index", status = status)
++        }
++        val links = records.associate { it.id to association() }
++        val bytes = jpeg(Color.BLUE)
++        val output = ByteArrayOutputStream()
++        ZipExporter(destination(output), EvidenceImageSource {
++            ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(bytes))
++        }, links).export(ExportSession(ProjectId.newId(), records))
++        val archive = unzip(output.toByteArray())
++        val csv = archive.getValue("PlateReport/report.csv").toText().lines().drop(1)
++        val sheet = unzip(archive.getValue("PlateReport/report.xlsx")).getValue("xl/worksheets/sheet1.xml").toText()
++        statuses.forEachIndexed { i, status ->
++            val confirmed = status == RecognitionStatus.HUMAN_CONFIRMED
++            assertEquals(if (confirmed) "fixture-$i" else "", csv[i].split(',')[2])
++            assertEquals(confirmed, sheet.contains("r=\"C${i + 2}\""))
++            assertTrue(csv[i].contains(status.wireValue))
++        }
++    }
++
++    @Test
++    fun trackTimesUseSourceClockAcrossReportsAndRejectWrongTrack() {
++        val base = SourceTimebase(1, 1000)
++        val row = record(1)
++        val session = ExportSession(ProjectId.newId(), listOf(row))
++        val bytes = jpeg(Color.BLUE)
++        val images = EvidenceImageSource { ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(bytes)) }
++        for (anchor in listOf(null, Instant.EPOCH)) {
++            val origin = ProjectSource(SourceKind.VIDEO_FILE, "private-fixture", base, SourceMetadata(wallClockStart = anchor))
++            fun link(id: TrackId) = association().copy(window = ZipTrackWindow(
++                id, origin, SourceTimestamp(1250, base), SourceTimestamp(2400, base),
++            ))
++            val output = ByteArrayOutputStream()
++            assertThrows(IllegalArgumentException::class.java) {
++                ZipExporter(destination(output), images, mapOf(row.id to link(TrackId.newId()))).export(session)
++            }
++            assertEquals(0, output.size())
++            ZipExporter(destination(output), images, mapOf(row.id to link(row.trackId))).export(session)
++            val files = unzip(output.toByteArray())
++            val sheet = unzip(files.getValue("PlateReport/report.xlsx")).getValue("xl/worksheets/sheet1.xml")
++            val reports = listOf(sheet, files.getValue("PlateReport/report.csv"), files.getValue("PlateReport/report.json"),
++                files.getValue("PlateReport/evidence/record_0001/metadata.json"))
++            reports.forEach {
++                val text = it.toText()
++                assertTrue(text.contains(if (anchor == null) "PT1.250S" else "1970-01-01T00:00:01.250Z"))
++                assertTrue(text.contains(if (anchor == null) "PT2.400S" else "1970-01-01T00:00:02.400Z"))
++                assertTrue(text.contains("VIDEO_FILE"))
++                assertFalse(text.contains("private-fixture"))
++            }
++        }
++    }
++
+     private fun association() = ZipEvidenceAssociation(
+         EvidenceImageId(UUID.randomUUID()), EvidenceImageId(UUID.randomUUID()),
+     )
+diff --git a/core/model/src/main/kotlin/com/example/iranplatereader/core/model/Entities.kt b/core/model/src/main/kotlin/com/example/iranplatereader/core/model/Entities.kt
+index 8d77c29..b026770 100644
+--- a/core/model/src/main/kotlin/com/example/iranplatereader/core/model/Entities.kt
++++ b/core/model/src/main/kotlin/com/example/iranplatereader/core/model/Entities.kt
+@@ -103,6 +103,9 @@ data class VehicleResult(
+     val address: String? = null,
+     val gpsLat: Double? = null,
+     val gpsLon: Double? = null,
++    // Opaque stored links. A missing role must survive a round trip as null.
++    val frameImageId: String? = null,
++    val cropImageId: String? = null,
+ ) {
+     init {
+         require(confidence == null || confidence.isFinite() && confidence in 0.0..1.0) {
+diff --git a/docs/CODEX_CRITICAL_949.md b/docs/CODEX_CRITICAL_949.md
+new file mode 100644
+index 0000000..65f68c2
+--- /dev/null
++++ b/docs/CODEX_CRITICAL_949.md
+@@ -0,0 +1,35 @@
++# LPI critical QA — development only
++
++The clean local clone started at public kilo/continuous-dev 949f538300708e4b47dc39a8001e38a57db39b78, 29 ahead and 0 behind main 90a5128. Neither private 07d6ce1 nor 4df3b1f resolved. Inspect any newer signed-off handoff separately before integrating. The prior candidate ea3f84b and the UI tip 4f332ed were retained. No production version change, new assets, inference changes or release approval.
++
++Last code commit f35b84f44f176320e69046805004033db0556254. The handoff commits.txt includes the subsequent documentation and harness commit.
++
++## Evidence and limits
++
++* DATA-005 reproduced a missing pointer pair in one of seven mapper tests. After 49c42b3 all seven passed including both missing-role combinations. Host compilation strips Room annotations from a temporary entity copy. This validates mapper logic only.
++* DATA-006 reproduced one cross-track selection with zero foreign-key violations. 6fb9138 guards result writes and reverse observation moves including batches within Room transactions. Upsert avoids the implicit deletion in REPLACE. Host SQL verified both ownership predicates. Existing inconsistent rows are neither rewritten nor linked by guesswork. Raw SQL can still circumvent DAO checks in v6. Android transaction and generated DAO verification are pending.
++* 32b0203 ports the active workflow. DATA-007 dcdc019 exposes ungrouped eligible results in read-only pages of 20, skipping cross-track links and leaving original review and evidence fields unchanged. Host SQL replayed the populated v1 migration statements through v6, verified the historical selection, corrected text and status, null images and exclusion once grouped. It did not run Room.
++* C04.a fd59e8e is an isolated host experiment. Unknown image source, independent timestamps and injected rollback passed on disposable files. ffe0f7f closes two incomplete try blocks. f35b84f names the historical fixture columns. All four SQL fixtures were exercised. The inherited Android v7 helper tests still lack a generated v7 identity. Their reverse-DDL test is not rollback evidence. Do not count these as passing or weaken the Android gate.
++* C06 8ac1c63 adds PersistentEvidenceRetryTest alongside upstream tests. Fault injection targets the second save or the result update on the same track. Check both old byte streams, old rows and file set after reopening the original database. Retry the same tick and check one result, one entry, one track and two observations. The host SQL trigger/rollback/reopen/retry passed, but Robolectric bitmap/Room tests have not run. C06 remains open for acceptance.
++* DATA-001 c7d813d reproduced an unreviewed confirmed cell then verified the human-only rule against four states. DATA-002 d114ae7 uses track first/last timestamps and source kind for ZIP CSV, workbook, JSON and metadata. Anchored clocks use UTC, otherwise relative ISO durations. ZIP columns 7 and 8 now mean first and last observation. Exact evidence time is unavailable in v6. D06 9ff4c42 compares the displayed record snapshot with a fresh transaction and rejects mismatches before opening a destination. No selection includes the whole group including rejected entries. Selection includes only those IDs, even when filtered out. Status is taken from the entry.
++* MainActivity launcher, camera, video picker, stored review and writeBatch were traced statically. No SDK, adb, JDK 17 or authorized device was available. No Android build, lint, instrumentation, camera, recognition or visual result is claimed. No private footage or models were used.
++
++## Commands and counts
++
++From the isolated project root with JDK 21.0.13.1, Gradle 9.6.0, Kotlin 2.3.21 targeting JVM 17 and JUnit 4.13.2. The handoff includes host-results.xml produced by the JUnit listener and the host command transcript. It is not Gradle XML.
++
++- GRADLE_USER_HOME=$PWD/../gradle-home ../gradle-9.6.0/bin/gradle --offline --no-daemon --max-workers=2 :app:assembleDebug :app:testDebugUnitTest :core:database:testDebugUnitTest :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug --continue
++- Baseline exit 1 in 27s and final exit 1 in 13s at plugin resolution com.android.application 9.3.1. No Android tasks started.
++- python3 tools/critical-qa/check.py and python3 tools/critical-qa/proposal.py exited 0. Host SQLite only. No production schema files modified.
++- git diff --check 949f538 HEAD, Kotlin PSI parsing of 26 changed Kotlin files, resource XML and static entry checks passed. Syntax parsing does not establish type safety.
++- Independent JUnit exit 0, 41 executed, 0 skipped, 0 failed. DomainMappersTest 7, ExportSchemaTest 12, TabularExporterTest 5, ZipExporterTest 10, ReviewScopeTest 5, VideoPositionTest 2. Earlier new-regression runs had 1 failure in 7 and 1 in 32 respectively.
++
++## Decision required before production migration
++
++Approve or defer a nullable selected_frame_observation_id for an atomic frame/crop pair separately from selected_observation_id for OCR. Require same-track ownership on result inserts, updates and reverse observation changes. Only a real persisted source observation may supply PTS with its actual timebase. Historical pointers stay unchanged, unknown provenance stays null. Reject partial or cross-track new pairs. Never infer image ownership from text, project time or review time. Define explicit deletion and retention policy before adding database constraints. Audit existing mismatches read-only and quarantine for owner review without deleting or reassigning any row. If approved, generate Room v7 from code, compare fresh and migrated triggers, test all supported populated upgrades including v1 and v6, inject failure before commit and reopen the same v6 file with unchanged bytes and references. Only after approval and those checks should C04/C05 production separation proceed.
++
++## Next acceptance pass
++
++Use the isolated validation script with a local repository containing the exact base, JDK 17 and installed SDK 37.1/build tools 36.0.0. Keep proposal-only failures distinct from actual v6 tests. Run :core:database:connectedDebugAndroidTest and :app:connectedDebugAndroidTest only on an authorized disposable device. Run PersistentEvidenceRetryTest and PlateSessionTest under Robolectric. Launch MainActivity and check Persian RTL, light/dark, large text, picker cancel, camera permissions and stop, pause/resume, old read-only results and correction/rejection after reopen. Use synthetic fixtures. Compare IDs, rejected counts, both image roles, time intervals, all vs selected and failure/cancel behavior in exported files. Check no destination opens on stale selection or invalid links.
++
++The public ledger contains 16 unique VERIFIED labels out of 36 (A01–A04, B02–B06, C01–C03, C06, D01–D03). This is a report, not 16 independently accepted parents. Excluding C06 leaves 15 reported labels for revalidation. Four further accepted parents would yield 20 only if all original 16 stand. No additional parent is accepted here. Private D04–D07 claims, Q01/Q04, real-device and release gates remain separate.
+diff --git a/tools/critical-qa/HostReport.java b/tools/critical-qa/HostReport.java
+new file mode 100644
+index 0000000..e2820fd
+--- /dev/null
++++ b/tools/critical-qa/HostReport.java
+@@ -0,0 +1,48 @@
++import java.util.*;
++import javax.xml.parsers.DocumentBuilderFactory;
++import javax.xml.transform.*;
++import javax.xml.transform.dom.DOMSource;
++import javax.xml.transform.stream.StreamResult;
++import org.junit.runner.*;
++import org.junit.runner.notification.*;
++import org.w3c.dom.*;
++public class HostReport {
++  public static void main(String[] names) throws Exception {
++    Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
++    Element root = doc.createElement("testsuites");
++    doc.appendChild(root);
++    int count=0, failures=0;
++    for(String name:names) {
++      Element suite = doc.createElement("testsuite");
++      root.appendChild(suite);
++      suite.setAttribute("name",name);
++      JUnitCore runner = new JUnitCore();
++      runner.addListener(new RunListener(){
++        final Map<Description,Element> nodes=new HashMap<>();
++        public void testStarted(Description d){
++          Element t=doc.createElement("testcase");
++          t.setAttribute("classname",name);
++          t.setAttribute("name",d.getMethodName());
++          nodes.put(d,t); suite.appendChild(t);
++        }
++        public void testFailure(Failure f){
++          Element e=doc.createElement("failure");
++          e.setAttribute("type",f.getException().getClass().getName());
++          nodes.getOrDefault(f.getDescription(),suite).appendChild(e);
++        }
++        public void testAssumptionFailure(Failure f){nodes.get(f.getDescription()).appendChild(doc.createElement("skipped"));}
++        public void testIgnored(Description d){testStarted(d); nodes.get(d).appendChild(doc.createElement("skipped"));}
++      });
++      org.junit.runner.Result r=runner.run(Class.forName(name));
++      count+=r.getRunCount(); failures+=r.getFailureCount();
++      suite.setAttribute("tests",""+(r.getRunCount()+r.getIgnoreCount()));
++      suite.setAttribute("failures",""+r.getFailureCount());
++      suite.setAttribute("skipped",""+suite.getElementsByTagName("skipped").getLength());
++      System.err.println(name+" run="+r.getRunCount()+" failed="+r.getFailureCount()+" skipped="+suite.getAttribute("skipped"));
++    }
++    Transformer tr=TransformerFactory.newInstance().newTransformer();
++    tr.setOutputProperty(OutputKeys.INDENT,"yes");
++    tr.transform(new DOMSource(doc),new StreamResult(new java.io.File("host-results.xml")));
++    if(failures!=0 || count==0) System.exit(1);
++  }
++}
+diff --git a/tools/critical-qa/check.py b/tools/critical-qa/check.py
+new file mode 100644
+index 0000000..8599fc0
+--- /dev/null
++++ b/tools/critical-qa/check.py
+@@ -0,0 +1,103 @@
++"""Run from candidate root with Python 3. Host SQLite only."""
++from pathlib import Path
++import json, re, sqlite3, subprocess
++root=Path("core/database")
++test=next(root.rglob("PlateReaderDatabaseMigrationTest.kt"))
++source=next((root/"src/main").rglob("PlateReaderDatabase.kt")).read_text()
++def schema(version):
++    db=sqlite3.connect(":memory:")
++    db.execute("PRAGMA foreign_keys=ON")
++    for entity in json.loads(next((root/"schemas").glob("*/%s.json"%version)).read_text())["database"]["entities"]:
++        for item in [entity]+entity.get("indices",[]):
++            db.execute(item["createSql"].replace("${TABLE_NAME}",entity["tableName"]).replace("${INDEX_NAME}",item.get("name","")))
++    for sql in re.findall('"""(.*?)""".trimIndent',source.split("private fun createPlateEntryConsistencyTriggers")[1],re.S):
++        for op in ("INSERT","UPDATE"):
++            db.execute(sql.replace("${operation.lowercase()}",op.lower()).replace("$operation",op))
++    return db
++db=schema(6)
++db.execute("INSERT INTO projects VALUES ('p','test',1,0,'LIVE_CAMERA',NULL,1,1000,'',NULL,NULL)")
++for k in ("a","b"):
++    db.execute("INSERT INTO vehicle_tracks VALUES (?, 'p',1,2,1,1000,1)",(k,))
++    db.execute("INSERT INTO plate_observations VALUES (?,?,1,1,1000,'fixture',NULL,0.9,'needs_review')",("o"+k,k))
++db.execute("INSERT INTO vehicle_results(id,track_id,selected_observation_id,status) VALUES ('r','a','ob','needs_review')")
++assert not db.execute("PRAGMA foreign_key_check").fetchall()
++assert db.execute("SELECT count(*) FROM vehicle_results r JOIN plate_observations o ON o.id=r.selected_observation_id WHERE o.track_id<>r.track_id").fetchone()==(1,)
++print("DATA-006 baseline: raw v6 accepts mismatch even with FKs enabled")
++db.execute("UPDATE vehicle_results SET selected_observation_id='oa'")
++assert db.execute("SELECT count(*) FROM batches").fetchone()==(0,)
++print("DATA-007 baseline: populated project, no groups")
++dao=next((root/"src/main").rglob("Daos.kt")).read_text()
++conflicts,owns=re.findall(r'@Query\("(SELECT EXISTS\(SELECT 1 FROM (?:vehicle_results|plate_observations)[^"]+)"\)',dao)
++for key in ["a","b"]:
++    args={"track":key,"id":"oa"}
++    assert bool(db.execute(owns,args).fetchone()[0])==(key=="a")
++    assert bool(db.execute(conflicts,args).fetchone()[0])==(key=="b")
++print("DATA-006 forward/reverse SQL guards pass")
++legacy=dao.split('abstract class VehicleResultDao {')[1].split('"""')[1]
++assert db.execute(legacy,{"offset":0}).fetchone()[0]=="r"
++db.execute("INSERT INTO batches VALUES ('b','batch','p',1,0,NULL,NULL)")
++db.execute("INSERT INTO plate_entries (id,batch_id,track_id,vehicle_result_id) VALUES ('e','b','a','r')")
++assert not db.execute(legacy,{"offset":0}).fetchall()
++# Replay the production migration statements on the populated v1 schema.
++v1=sqlite3.connect(":memory:")
++v1.execute("PRAGMA foreign_keys=ON")
++for entity in json.loads(next((root/"schemas").glob("*/1.json")).read_text())["database"]["entities"]:
++    for item in [entity]+entity.get("indices",[]):
++        v1.execute(item["createSql"].replace("${TABLE_NAME}",entity["tableName"]))
++def sqls(s):
++    for m in re.finditer(r'execSQL\(\s*(?:"""(.*?)""".trimIndent\(\)|((?:"[^"]+"\s*\+?\s*)+)),?\s*\)',s,re.S):
++        yield m[1] or "".join(re.findall('"([^"]+)"',m[2]))
++for sql in sqls(test.read_text().split("fun populatedV1")[1].split("helper.runMigrations")[0]): v1.execute(sql)
++for n in range(1,6):
++    block=source.split(f"val MIGRATION_{n}_{n+1}")[1].split("val MIGRATION_")[0].split("private fun createPlateEntry")[0]
++    for sql in sqls(block): v1.execute(sql)
++row=v1.execute(legacy,{"offset":0}).fetchone()
++assert row[2]=="o" and row[5]=="corrected" and row[7]=="human_confirmed" and row[-2:]==(None,None)
++assert not v1.execute("PRAGMA foreign_key_check").fetchall()
++print("DATA-007 populated v1 to v6 host SQL, ungrouped discovery and exclusion pass")
++# Apply actual migration SQL, then replay the C06 trigger in a disposable SQLite file.
++import tempfile
++db=schema(5)
++fixture=test.read_text().split('fun migration5To6DoesNotInventEvidenceForExistingResults')[1].split('close()')[0]
++for statement in re.findall('execSQL\\("([^"]+)"',fixture):
++    db.execute(statement)
++for statement in re.findall('execSQL\\("([^"]+)"',source.split('val MIGRATION_5_6 =')[1].split("fun migrations")[0]):
++    db.execute(statement)
++assert db.execute("SELECT frameImageId,cropImageId,original_ocr_text,status FROM vehicle_results WHERE id='r'").fetchone()==(None,None,"raw","needs_review")
++print("5->6 OCR, status preserved, evidence null")
++db.execute("UPDATE vehicle_results SET frameImageId='old-frame',cropImageId='old-crop' WHERE id='r'")
++db.commit()
++evidence=next(Path("app/src/test").rglob("PersistentEvidenceRetryTest.kt")).read_text()
++trigger="".join(re.findall('"([^"]+)"',evidence.split('db.openHelper.writableDatabase.execSQL(')[1].split(')\n')[0]))
++with tempfile.TemporaryDirectory() as work:
++    path=Path(work)/"c06.db"
++    disk=sqlite3.connect(path)
++    db.backup(disk)
++    disk.execute(trigger)
++    def replace():
++        with disk:
++            disk.execute("UPDATE vehicle_tracks SET observation_count=2 WHERE id='t'")
++            disk.execute("UPDATE vehicle_results SET frameImageId='new-frame',cropImageId='new-crop' WHERE id='r'")
++    try: replace()
++    except sqlite3.IntegrityError as err: assert "c06_result_abort" in str(err)
++    else: raise AssertionError("fault did not fire")
++    disk.execute("DROP TRIGGER c06_abort")
++    disk.close()
++    disk=sqlite3.connect(path)
++    query="SELECT observation_count,frameImageId,cropImageId FROM vehicle_results JOIN vehicle_tracks ON vehicle_tracks.id=vehicle_results.track_id"
++    assert disk.execute(query).fetchall()==[(1,"old-frame","old-crop")]
++    replace()
++    assert disk.execute(query).fetchall()==[(2,"new-frame","new-crop")]
++    disk.close()
++print("SQLite trigger, rollback, reopen and retry passed (SQL only)")
++# Validate the four historical proposal fixtures independently of a v7 Room identity.
++for name in ("c04Schema","c04aMigrationPreserves","c04aMigrationTracks","c04aMigrationRollback"):
++    block=test.read_text().split("fun "+name)[1].split("    @Test")[0]
++    fixture=schema(6)
++    for statement in sqls(block):
++        if not statement.startswith("INSERT INTO"): continue
++        if "selected_frame_observation_id" in statement:
++            fixture.execute("ALTER TABLE vehicle_results ADD COLUMN selected_frame_observation_id TEXT")
++        fixture.execute(statement)
++    assert fixture.execute("SELECT frameImageId,cropImageId FROM vehicle_results").fetchall()==[("frame-id-b","crop-id-b")]
++print("Four C04/C04.a SQL fixtures place both IDs correctly")
+diff --git a/tools/critical-qa/proposal.py b/tools/critical-qa/proposal.py
+new file mode 100644
+index 0000000..a0c4509
+--- /dev/null
++++ b/tools/critical-qa/proposal.py
+@@ -0,0 +1,57 @@
++"""Test-only SQLite experiment. Never reads or writes a user database."""
++from pathlib import Path
++import json
++import sqlite3
++import tempfile
++
++def exercise(link, fail):
++    with tempfile.TemporaryDirectory() as tmp:
++        path = Path(tmp) / "fixture.db"
++        db = sqlite3.connect(path)
++        db.execute("PRAGMA foreign_keys=ON")
++        db.execute("PRAGMA user_version=6")
++        source = next(Path("core/database/schemas").glob("*/6.json"))
++        for table in json.loads(source.read_text())["database"]["entities"]:
++            for item in [table] + table.get("indices", []):
++                db.execute(item["createSql"].replace("${TABLE_NAME}", table["tableName"]))
++        db.execute("INSERT INTO projects VALUES ('p','test',1,0,'LIVE_CAMERA',NULL,1,1000,'',NULL,NULL)")
++        db.execute("INSERT INTO vehicle_tracks VALUES ('t','p',1,2,1,1000,2)")
++        for key, pts in [('a', 1), ('b', 2)]:
++            db.execute("INSERT INTO plate_observations VALUES (?,'t',?,1,1000,'fixture',NULL,.8,'needs_review')", (key, pts))
++        db.execute("""INSERT INTO vehicle_results(id,track_id,selected_observation_id,status,frameImageId,cropImageId)
++                      VALUES ('r','t','a','needs_review','frame','crop')""")
++        db.commit()
++        db.execute("BEGIN")
++        try:
++            db.execute("ALTER TABLE vehicle_results ADD COLUMN selected_frame_observation_id TEXT")
++            db.execute("PRAGMA user_version=7")
++            if link:
++                db.execute("""UPDATE vehicle_results SET selected_frame_observation_id='b'
++                           WHERE EXISTS(SELECT 1 FROM plate_observations
++                           WHERE id='b' AND track_id=vehicle_results.track_id)""")
++            if fail:
++                db.execute("UPDATE vehicle_results SET frameImageId=NULL, cropImageId=NULL")
++                db.execute("INSERT INTO vehicle_results(id,track_id,status) VALUES ('r','t','needs_review')")
++                raise AssertionError("Missing injected constraint failure")
++            db.commit()
++        except sqlite3.IntegrityError as err:
++            assert fail and "vehicle_results.id" in str(err)
++            db.rollback()
++        db.close()
++        db = sqlite3.connect(path)
++        assert db.execute("PRAGMA user_version").fetchone() == (6 if fail else 7,)
++        assert db.execute("SELECT selected_observation_id,frameImageId,cropImageId FROM vehicle_results").fetchall() == [('a','frame','crop')]
++        if fail:
++            assert not db.execute("SELECT 1 FROM pragma_table_info('vehicle_results') WHERE name='selected_frame_observation_id'").fetchall()
++        else:
++            row = db.execute("""SELECT x.timestamp_ticks,y.timestamp_ticks
++                                FROM vehicle_results r JOIN plate_observations x ON x.id=r.selected_observation_id
++                                LEFT JOIN plate_observations y ON y.id=r.selected_frame_observation_id AND y.track_id=r.track_id""").fetchone()
++            assert row == (1, 2 if link else None)
++        assert not db.execute("PRAGMA foreign_key_check").fetchall()
++        db.close()
++
++if __name__ == "__main__":
++    for args in [(False, False), (True, False), (True, True)]:
++        exercise(*args)
++    print("Three test-only SQLite proposal checks passed")
