@@ -80,3 +80,12 @@ The new candidate makes primary input/review/home immediately visible and
 secondary menus explicit; puts start action above stats; groups export and settings
 controls in compact rows; handles insets, keyboard and light-system-bar contrast.
 No external app, cloud sharing or network controls are added.
+
+P4 candidate: `SyntheticV1FlowTest` uses actual Android decode and test-only
+opaque synthetic readings, then real evidence persistence, explicit human
+correction/approval, and readback of CSV/XLSX/ZIP. It never runs the model.
+The test-only ten-minute blank H.264 fixture (320×180, 10 FPS, 6,000 frames)
+was generated from a solid gray source and independently decoded on host;
+SHA-256 `8f56f3565716306fcd6906b084dda9d9dfc22ba48e0f1bfc15d6360749f1a930`.
+Android emulator decode and new end-to-end instrumentation are pending.
+This is not a measurement of mid-range physical device RAM or inference.

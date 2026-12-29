@@ -35,7 +35,7 @@ done
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug.apk"
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug-androidTest.apk"
 # Explicit allowlist of tests using synthetic assets/Room. No model runtime test.
-CLASSES="com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest"
+CLASSES="com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.SyntheticV1FlowTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest"
 timeout 600 "$ADB" -s "$SERIAL" shell am instrument -w -r -e class "$CLASSES" \
   com.example.iranplatereader.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
 # Pull only predeclared app-private synthetic screenshots from the isolated emulator.

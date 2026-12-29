@@ -25,3 +25,5 @@ __pycache__/
 /data-collection/private/
 
 !app/src/androidTest/assets/synthetic-abstract-*.mp4
+
+!app/src/androidTest/assets/synthetic-10min-blank.mp4
