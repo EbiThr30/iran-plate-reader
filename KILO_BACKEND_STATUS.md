@@ -63,6 +63,6 @@ D07: size boundaries/missing image/failed-write covered; cancellation via isCanc
 
 ## اقدام بعدی
 - Q01: benchmark metric tests — DONE (passage-level metrics, 25 tests pass)
-- Q04: privacy audit
+- Q04: privacy audit — DONE (no logs, no backup, no bundled weights, ReleaseScopeTest + DemoScopeTest pass)
 - E03: camera compatibility assessment
 - Checklists for Q02/Q03/B01/E01/E02/R01

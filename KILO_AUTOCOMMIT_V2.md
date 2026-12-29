@@ -22,10 +22,9 @@ Read KILO_AUTOCOMMIT_V2.md through END RULES and execute it in Kilo Code with Au
 PROGRESS = 15/36 (41.7%)
 BASE = 30a839e
 WORKTREE = iran-plate-reader-kilo
-NEXT = Q02
-ACTIVE = Q02
-BLOCKED = B01, E01, E02 (DEVICE: ??????/???? ????? ????), C04 (BLOCKED pending evidence-provenance design), C04.a (owner approval needed), C05 (blocked behind C04)
-VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, D01, D02, D03, Q01
+NEXT = C05
+ACTIVE = none
+VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, D01, D02, D03, Q01, Q04
 LAST = [D03] parent 949f538
 ```
 
@@ -170,7 +169,7 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 | Q01 | A02 | VERIFIED | Passage-level metrics added to benchmark harness: timestamp_ms field support, extract_passages groups continuous appearances across frames by time+location, match_passages one-to-one matching, reports missed/duplicate/unmatched passages and review_count separately; 25 tests all PASS | python -m unittest discover -s benchmark/tests -v ? 25 tests, 0 failures | VERIFIED | Q01 gaps resolved | Q02 | 07d6ce1 |
 | Q02 | Q01,B01,C07 | TODO | — |
 | Q03 | E02,Q01 | TODO | — |
-| Q04 | A04 | TODO | — |
+| Q04 | A04 | VERIFIED | Privacy audit: allowBackup=false; no Log/println/printStackTrace in codebase; no model weights bundled (NOTICE); ReleaseScopeTest + DemoScopeTest pass; NOTICE documents Vazirmatn (OFL 1.1) and CameraX (Apache 2.0); model digest pinned (548116b7...); exports use local OutputStreams only | ./gradlew.bat --offline --max-workers=1 :app:testDebugUnitTest --tests "*ReleaseScopeTest" --tests "*DemoScopeTest" ? passed | VERIFIED | Q04 audit complete; rights remain unresolved pending licensed weights | R01 | 07d6ce1 |
 | R01 | B02,B05,B06,C07,D04,D06,D07,E02,Q02,Q03,Q04 | TODO | — |
 | R02 | R01,E06 | TODO | — |
 
