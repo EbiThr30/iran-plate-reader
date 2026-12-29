@@ -206,4 +206,76 @@ class EvidenceStoreTest {
         } finally {
         }
     }
+
+    @Test
+    fun sameFileReopenAfterFailureRetriesWithoutDuplication() {
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Application>()
+            val store = EvidenceStore(context)
+            val tempFile = File.createTempFile("plate-reopen-test", ".db", context.cacheDir)
+            tempFile.deleteOnExit()
+            val db = Room.databaseBuilder(context, PlateReaderDatabase::class.java, tempFile.absolutePath).build()
+            try {
+                withContext(Dispatchers.IO) {
+                    val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                    val session = PlateSession(SourceKind.LIVE_CAMERA)
+                    val boxA = Hit(0, .9f, 160f, 100f, 160f, 36f)
+                    val readingA = Reading(boxA, "12ب34567", .83f)
+
+                    session.record(db, store, bitmap, 0, readingA)
+                    assertEquals(1, session.count)
+
+                    val batchId = db.batchDao().getAll().single().id
+                    val entriesBefore = db.plateEntryDao().getByBatch(batchId).size
+                    assertEquals(1, entriesBefore)
+
+                    val projectId = db.batchDao().findById(batchId)!!.projectId
+                    val trackA = db.vehicleTrackDao().getByProject(projectId).single()
+                    val resultA = db.vehicleResultDao().getByTrack(trackA.id).single()
+                    val frameIdA = EvidenceImageId(UUID.fromString(resultA.frameImageId!!))
+                    val cropIdA = EvidenceImageId(UUID.fromString(resultA.cropImageId!!))
+
+                    // Inject failure on the next save.
+                    store.failOnSave(1)
+                    val boxB = Hit(0, .9f, 80f, 100f, 60f, 36f)
+                    val readingB = Reading(boxB, "99ب99999", .83f)
+                    val bitmapB = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                    assertThrows(IOException::class.java) {
+                        runBlocking { session.record(db, store, bitmapB, 100_000L, readingB) }
+                    }
+
+                    // Close and reopen the SAME file.
+                    db.close()
+                    val directory = File(context.filesDir, "plate-evidence")
+                    val remainingAfterFailure = directory.list()?.toSet().orEmpty()
+                    assertEquals(setOf("${frameIdA.value}.jpg", "${cropIdA.value}.jpg"), remainingAfterFailure)
+
+                    val db2 = Room.databaseBuilder(context, PlateReaderDatabase::class.java, tempFile.absolutePath).build()
+                    try {
+                        withContext(Dispatchers.IO) {
+                            // Same file: prior entry still present, no duplication.
+                            val entriesAfterReopen = db2.plateEntryDao().getByBatch(batchId).size
+                            assertEquals(entriesBefore, entriesAfterReopen)
+
+                            // Retry succeeds on the same file (new session creates its own batch).
+                            val session2 = PlateSession(SourceKind.LIVE_CAMERA)
+                            session2.record(db2, store, bitmapB, 200_000L, readingB)
+                            val newBatchCount = db2.batchDao().getAll().size
+                            assertEquals(2, newBatchCount)
+
+                            // Old evidence still readable, no dangling references.
+                            val oldFrame = requireNotNull(store.openImage(frameIdA))
+                            val oldCrop = requireNotNull(store.openImage(cropIdA))
+                            oldFrame.inputStream.use { it.readBytes() }
+                            oldCrop.inputStream.use { it.readBytes() }
+                        }
+                    } finally {
+                        db2.close()
+                    }
+                }
+            } finally {
+                db.close()
+            }
+        }
+    }
 }
