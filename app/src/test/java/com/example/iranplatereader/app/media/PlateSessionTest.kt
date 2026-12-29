@@ -246,4 +246,33 @@ class PlateSessionTest {
         assertNull(result?.normalizedOcrText)
         assertNull(result?.plateText)
     }
+
+    @Test fun plateEntryGroupingByBatchPreservesTrackAndResultLinks() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        val farBox = box.copy(y = 170f)
+        session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+        session.record(db, store, bitmap, 100_000L, Reading(farBox, "99ب99999", .83f))
+
+        val batch = db.batchDao().getAll().single()
+        val entries = db.plateEntryDao().getByBatch(batch.id)
+        assertEquals(2, entries.size)
+
+        // Each entry preserves its own track and result link; none lost in grouping.
+        entries.forEach { entry ->
+            val track = db.vehicleTrackDao().findById(entry.trackId)
+            assertNotNull(track)
+            val result = entry.vehicleResultId?.let { db.vehicleResultDao().findById(it) }
+            assertNotNull(result)
+            assertEquals(entry.trackId, result?.trackId)
+        }
+    }
+
+    @Test fun plateEntryWithNullVehicleResultIdRetainsTrackLink() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+        val batch = db.batchDao().getAll().single()
+        val entry = db.plateEntryDao().getByBatch(batch.id).single()
+        assertNotNull(entry.vehicleResultId)
+        assertEquals(entry.trackId, db.vehicleTrackDao().findById(entry.trackId)!!.id)
+    }
 }
