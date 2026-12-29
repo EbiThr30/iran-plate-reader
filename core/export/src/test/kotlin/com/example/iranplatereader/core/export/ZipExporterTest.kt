@@ -6,7 +6,7 @@ import com.example.iranplatereader.core.model.RecognitionStatus
 import com.example.iranplatereader.core.model.TrackId
 import com.example.iranplatereader.core.model.VehicleResult
 import com.example.iranplatereader.core.model.VehicleResultId
-import kotlin.concurrent.CancellationException
+import java.util.concurrent.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -343,10 +343,8 @@ class ZipExporterTest {
         }
         val record1 = record(1)
         val record2 = record(2)
-        val associations = mapOf(
-            record1.id to association(firstId, secondId),
-            record2.id to association(),
-        )
+        val firstAssoc = ZipEvidenceAssociation(firstId, secondId)
+        val associations = mapOf(record1.id to firstAssoc, record2.id to association())
         val exporter = ZipExporter(
             destination(ByteArrayOutputStream()),
             source,
