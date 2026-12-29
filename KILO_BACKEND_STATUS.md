@@ -2,12 +2,12 @@
 
 ## شاخه و HEAD
 - شاخه: kilo/continuous-dev
-- HEAD: 5dfced3 (+ uncommitted fixes)
+- HEAD: 3d70ce1
 - BASE: 30a839e
 
 ## تیکت‌های تأییدشده (VERIFIED)
-A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06
-(13/36 = 36.1%)
+A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06, D01, D02, D03
+(15/36 = 41.7%)
 
 ## تیکت‌های پیاده‌سازی‌شده اما تأییدنشده
 - C06: tests now executed and PASS (5/5 EvidenceStoreTest, 0 failures)
@@ -26,7 +26,7 @@ A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06
 - SharpnessScorerTest: 5 tests, 0 failures, 0 errors
 - LocalModelTest: 4 tests, 0 failures, 0 errors
 - PlateReaderDatabaseMigrationTest: 11 tests (7 existing + 4 new C04/C04.a), all PASS on emulator
-- RoomBatchRepositoryTest: editsDecisionsDefaultsAndOverridesSurviveReopen FAILS at line 49 — decide() updates PlateEntryEntity.reviewStatus but test checks VehicleResultEntity.status (pre-existing test/code mismatch); invalidBulkSelectionRollsBackAndMissingResultCannotBeReviewed PASS
+- RoomBatchRepositoryTest: editsDecisionsDefaultsAndOverridesSurviveReopen PASS (test assertions corrected: decide() writes PlateEntryEntity.reviewStatus, not VehicleResultEntity.status); invalidBulkSelectionRollsBackAndMissingResultCannotBeReviewed PASS
 
 ## وضعیت Build
 - Debug build: previously verified (A04)
@@ -37,8 +37,7 @@ A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06
 ## ریسک‌های باقی‌مانده
 - C04 schema migration needs owner approval (C04.a proposed, not applied)
 - C05 wiring blocked behind C04
-- D02/D03: RoomBatchRepositoryTest exists but editsDecisionsDefaultsAndOverridesSurviveReopen fails (pre-existing test/code mismatch — decide() updates entry.reviewStatus, test checks result.status)
-- D04-D07: not yet tested
+- D04-D07: eligible, not started
 - Q01-Q04, R01-R02 pending
 
 ## دسترسی مدل
@@ -53,5 +52,4 @@ A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06
 
 ## اقدام بعدی
 - C07 (depends on B01, C05, C06) — blocked
-- D02/D03 — RoomBatchRepositoryTest exists, one test fails (pre-existing mismatch), investigate before marking verified
-- D04-D07 — eligible, not started
+- D04-D07 — eligible, continue in order

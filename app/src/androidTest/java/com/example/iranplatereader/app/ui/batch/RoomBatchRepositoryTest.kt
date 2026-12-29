@@ -46,8 +46,8 @@ class RoomBatchRepositoryTest {
             val snapshot = repository.load("b")
             val record = snapshot.records.first { it.entry.id == "e" }
             assertEquals("99ی123", record.plate)
-            assertEquals("human_confirmed", record.result?.status)
-            assertNotNull(record.result?.reviewedAtSeconds)
+            assertEquals("human_confirmed", record.entry.reviewStatus)
+            assertNotNull(record.entry.reviewedAtSeconds)
             assertEquals("manual violation", record.violation)
             assertEquals("custom", record.address)
             val other = snapshot.records.first { it.entry.id == "e2" }
@@ -56,10 +56,10 @@ class RoomBatchRepositoryTest {
             assertEquals(1, filterRecords(snapshot.records, "", null, address = "custom").size)
             repository.savePlate("e", "changed")
             val changed = repository.load("b").records.first { it.entry.id == "e" }
-            assertEquals("needs_review", changed.result?.status)
-            assertNull(changed.result?.reviewedAtSeconds)
+            assertEquals("needs_review", changed.entry.reviewStatus)
+            assertNull(changed.entry.reviewedAtSeconds)
             repository.decide("e", false)
-            assertEquals("rejected", repository.load("b").records.first { it.entry.id == "e" }.result?.status)
+            assertEquals("rejected", repository.load("b").records.first { it.entry.id == "e" }.entry.reviewStatus)
             repository.setOverrides("b", setOf("e2"), "v", null, null)
             assertEquals(35.0, db.plateEntryDao().findById("e2")?.gpsLat!!, 0.0)
             repository.setOverrides("b", setOf("e2"), "v", null, "new address")

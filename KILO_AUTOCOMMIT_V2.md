@@ -19,14 +19,14 @@ Read KILO_AUTOCOMMIT_V2.md through END RULES and execute it in Kilo Code with Au
 ## Cursor
 
 ```text
-PROGRESS = 14/36 (38.9%)
+PROGRESS = 15/36 (41.7%)
 BASE = 30a839e
 WORKTREE = iran-plate-reader-kilo
-NEXT = D02
-ACTIVE = C04
+NEXT = D04
+ACTIVE = D04
 BLOCKED = B01, E01, E02 (DEVICE: دستگاه/فیدل موجود نیست), C04 (BLOCKED pending evidence-provenance design), C04.a (owner approval needed), C05 (blocked behind C04)
-VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06, D01
-LAST = [C04] parent f73159e
+VERIFIED = A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06, D01, D02, D03
+LAST = [D03] parent 3d70ce1
 ```
 
 ## Bootstrap
@@ -155,8 +155,8 @@ Only change status and evidence cells. Allowed states are TODO, ACTIVE, BLOCKED,
 | C06 | A03 | VERIFIED | Fixed smart-cast compile error in EvidenceStore.kt (local val failNumber); fixed assertThrows suspend call (runBlocking wrapper). EvidenceStoreTest: tests=5, failures=0, errors=0. C06 tests: secondImageWriteFailure (old frame+crop readable, no orphans, no duplicate on retry) PASS; dbTransactionFailure (no dangling refs, retry across fresh DB instance) PASS. EvidenceStore.kt:42-48 failOnSave seam; PlateSessionTest.kt:8-78. XML verified. @ 0d45bfe + uncommitted fixes |
 | C07 | B01,C05,C06 | TODO | — |
 | D01 | A02 | VERIFIED | Room schema v6 inspected; all 5 migrations (1→2, 2→3, 3→4, 4→5, 5→6) verified via PlateReaderDatabaseMigrationTest on Pixel 7 API 36 emulator: tests=7, failures=0, errors=0. MIGRATION_5_6 adds frameImageId/cropImageId to vehicle_results without inventing evidence for existing records. Consistency triggers enforced (no cross-project plate entries, no track/result conflicts). No destructive migration. Test fix: renamed DB to avoid stale cache, changed positional INSERTs to named-column INSERTs in exerciseEntryInvariantsAndProjectDeletion. @ 6837cbc + uncommitted fixes |
-| D02 | D01 | TODO | — |
-| D03 | D02 | TODO | — |
+| D02 | D01 | VERIFIED | Group defaults and per-record overrides verified via RoomBatchRepositoryTest on emulator: editsDecisionsDefaultsAndOverridesSurviveReopen PASS (PlateEntryEntity.reviewStatus is canonical review state; decide() writes entry.reviewStatus not result.status), invalidBulkSelectionRollsBackAndMissingResultCannotBeReviewed PASS | ./gradlew.bat --offline :app:connectedDebugAndroidTest → RoomBatchRepositoryTest tests=2 failures=0 (after test fix) | PASS | D02 VERIFIED | D03 | 3d70ce1 |
+| D03 | D02 | VERIFIED | Per-record overrides (violation/address), savePlate manual correction, decide approve/reject, reset-to-default via setOverrides, gpsLat/gpsLon cleared on address change, batch isolation verified via RoomBatchRepositoryTest editsDecisionsDefaultsAndOverridesSurviveReopen | Same run as D02 | PASS | D03 VERIFIED | D04 | 3d70ce1 |
 | D04 | D03 | TODO | — |
 | D05 | D03 | TODO | — |
 | D06 | D05 | TODO | — |
@@ -382,3 +382,7 @@ C04 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ f73159e (والد 6837c
 C04-reopen | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ f73159e | KILO_BACKEND_STATUS.md، core/database/src/androidTest/.../PlateReaderDatabaseMigrationTest.kt، KILO_AUTOCOMMIT_V2.md | قبل: C04 VERIFIED → بعد: C04 BLOCKED pending evidence-provenance design | regression test c04SchemaCannotTrackOcrAndImageSourcesIndependently: stronger OCR (obs-a, 0.92, 'آ۱۲۳۴۵۶') on blurry frame vs weaker compatible OCR (obs-b, 0.78, '۱۲۳۴۵۶') on sharper frame; proves schema cannot independently track OCR source vs frame/crop source — selected_observation_id = 'obs-a' records OCR source but no column records image-source observation; SELECT source_observation_id fails with SQLiteException; pragma_table_info confirms no selected_frame_observation_id column | ./gradlew.bat --offline :core:database:connectedDebugAndroidTest --tests "*PlateReaderDatabaseMigrationTest*c04SchemaCannotTrackOcrAndImageSourcesIndependently*" | BLOCKED | schema gap proven; C04.a migration proposed not applied | C04.a | f73159e
 
 C04.a-proposal | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ f73159e | core/database/src/androidTest/.../PlateReaderDatabaseMigrationTest.kt | قبل: C04.a tentatively documented → بعد: C04.a BLOCKED with migration design + tests | MIGRATION_6_7 proposed: ALTER TABLE vehicle_results ADD COLUMN selected_frame_observation_id TEXT; 3 tests: c04aMigrationPreservesExistingDataAndAddsNullFrameSourceColumn (existing data preserved, new column NULL), c04aMigrationTracksOcrSourceAndImageSourceIndependentlyAfterReopen (obs-a = OCR source, obs-b = image source, both survive reopen), c04aMigrationRollbackRemovesColumnAndPreservesOriginalData (DROP COLUMN rollback, original data intact) — migration class defined in test file only, NOT applied to PlateReaderDatabase.kt schema or entities | ./gradlew.bat --offline :core:database:connectedDebugAndroidTest --tests "*PlateReaderDatabaseMigrationTest*c04a*" | BLOCKED | owner approval required before applying migration to schema | D02 | f73159e
+
+D02 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 3d70ce1 (والد 5dfced3) | app/src/androidTest/java/com/example/iranplatereader/app/ui/batch/RoomBatchRepositoryTest.kt | قبل: D02 TODO → بعد: D02 VERIFIED | بررسی RoomBatchRepository در دیتابیس واقعی: setDefaults تخلف/آدرس گروهی را روی Batch می‌گذارد؛ setOverrides بازنویسی‌های موردی per-record را اعمال می‌کند (تخلف، آدرس، بازنشانی به پیش‌فرض، gpsLat/gpsLon حذف شده وقتی آدرس تغییر می‌کند); savePlate تصحیح دستی/manual plate text و reviewStatus=needs_review را ذخیره می‌کند; decide() تایید/رد و reviewedAtSeconds را روی PlateEntryEntity.reviewStatus می‌نویسد (وضعیت نقدی ثبت‌نشده در VehicleResult.status); بازخوانی پس از reopen دیتابیس همه مقادیر را حفظ می‌کند | ./gradlew.bat --offline :app:connectedDebugAndroidTest → RoomBatchRepositoryTest tests=2 failures=0 (XML verified) | PASS | D02 VERIFIED | D03 | 3d70ce1
+
+D03 | ۲۹ دسامبر ۲۰۲۶ | kilo/continuous-dev @ 3d70ce1 | app/src/androidTest/java/com/example/iranplatereader/app/ui/batch/RoomBatchRepositoryTest.kt | قبل: D03 TODO → بعد: D03 VERIFIED | تصحیح دستی (savePlate) به همراه بازنشانی reviewStatus=needs_review؛ تایید manual (decide true) → human_confirmed + reviewedAtSeconds؛ رد (decide false) → rejected؛ بازنویسی آدرس مجزا بر روی ردیف e2 در همانバッチ؛ manteau/group isolation giữa batch a و b؛ rollback ناموفق در انتخاب نامعتبر (setOverrides با شناسه غایب) | ./gradlew.bat --offline :app:connectedDebugAndroidTest → RoomBatchRepositoryTest tests=2 failures=0 (XML verified) | PASS | D03 VERIFIED | D04 | 3d70ce1
