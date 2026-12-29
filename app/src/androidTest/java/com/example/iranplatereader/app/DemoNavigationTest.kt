@@ -50,6 +50,13 @@ class DemoNavigationTest {
         check(AndroidThemeSettingsStorage(compose.activity).write(emptyMap()))
     }
 
+    private fun navigate(route: String) {
+        if (route in setOf("REPORTS", "HISTORY", "MODELS", "SETTINGS", "ABOUT")) {
+            compose.onNodeWithTag("nav_MORE").performClick()
+        }
+        compose.onNodeWithTag("nav_$route").performClick()
+    }
+
     @Test
     fun navigationOpensOperationalPages() {
         val pages = listOf(
@@ -63,7 +70,7 @@ class DemoNavigationTest {
             "DASHBOARD" to "داشبورد",
         )
         for ((route, title) in pages) {
-            compose.onNodeWithTag("nav_$route").performScrollTo().performClick()
+            navigate(route)
             compose.onNodeWithTag("page-title").assertTextEquals(title)
         }
     }
@@ -74,7 +81,7 @@ class DemoNavigationTest {
         compose.onNodeWithTag("page-title").assertTextEquals("انتخاب ورودی")
         compose.onNodeWithText("بازبینی و خروجی گروه‌ها").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("گروه‌ها و بازبینی")
-        compose.onNodeWithTag("nav_REPORTS").performScrollTo().performClick()
+        navigate("REPORTS")
         compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")
         compose.onNodeWithText("فقط رکوردهای انتخاب‌شده، تأییدشده و دارای شواهد قابل خروجی هستند.", substring = true).performScrollTo().assertIsDisplayed()
         listOf("nav_PROCESSING", "nav_VEHICLE", "nav_SAVED").forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
@@ -83,7 +90,7 @@ class DemoNavigationTest {
     @Test
     fun scheduledThemeAndConfiguredTimesPersistAcrossRecreation() {
         val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(compose.activity))
-        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        navigate("SETTINGS")
         compose.onNodeWithTag("dark-start").performScrollTo().performClick()
         setDialogTime(21, 15)
         val darkTime = "%02d:%02d".format(21, 15)
@@ -121,7 +128,7 @@ class DemoNavigationTest {
 
     @Test
     fun themeChoicePersistsAcrossActivityRecreation() {
-        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        navigate("SETTINGS")
         compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodes(androidx.compose.ui.test.hasText("✓ تیره")).fetchSemanticsNodes().isNotEmpty()
@@ -133,7 +140,7 @@ class DemoNavigationTest {
     @Test
     fun lightAndSystemChoicesPersistAcrossActivityRecreation() {
         val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(compose.activity))
-        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        navigate("SETTINGS")
         for ((mode, label) in listOf(ThemeMode.LIGHT to "روشن", ThemeMode.SYSTEM to "پیروی از سیستم")) {
             compose.onNodeWithTag("theme_${mode.name}").performScrollTo().performClick()
             compose.waitUntil(5_000) {
@@ -147,31 +154,34 @@ class DemoNavigationTest {
 
     @Test
     fun laterScopeFeaturesAreAbsentFromDefaultNavigation() {
-        compose.onNodeWithTag("nav_MODELS").assertExists()
+        navigate("MODELS")
+        compose.onNodeWithTag("page-title").assertTextEquals("مدیریت مدل")
+        navigate("SETTINGS")
+        compose.onNodeWithText("حساب و قفل").assertExists()
         val cameraPermission = ContextCompat.checkSelfPermission(compose.activity, Manifest.permission.CAMERA)
-        compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
+        navigate("IMPORT")
         compose.onNodeWithText("شروع دوربین موبایل").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("توقف دوربین").assertDoesNotExist()
         compose.onNodeWithText("زمان فریم دوربین:", substring = true).assertDoesNotExist()
         compose.onNodeWithText("برای پیش‌نمایش، اجازهٔ دوربین لازم است.").assertDoesNotExist()
         assertEquals(cameraPermission, ContextCompat.checkSelfPermission(compose.activity, Manifest.permission.CAMERA))
-        compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
+        navigate("RESULTS")
         compose.onNodeWithText("کد تخلف نمونه").assertDoesNotExist()
         compose.onNodeWithText("اعمال گروهی نمونه").assertDoesNotExist()
     }
 
     @Test
     fun videoOptionsSurviveNavigationAndThemeChange() {
-        compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
+        navigate("IMPORT")
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().performClick()
         compose.onNodeWithTag("resolution_STANDARD").performScrollTo().performClick()
-        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        navigate("SETTINGS")
         compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodes(androidx.compose.ui.test.hasText("✓ تیره")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
-        compose.onNodeWithTag("nav_IMPORT").performScrollTo().performClick()
+        navigate("IMPORT")
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
         compose.onNodeWithTag("resolution_STANDARD").performScrollTo().assertTextContains("✓", substring = true)
         compose.onNodeWithTag("project-name").assertDoesNotExist()

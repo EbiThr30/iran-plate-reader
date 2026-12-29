@@ -31,43 +31,50 @@ class ScreenshotTests {
         check(AndroidThemeSettingsStorage(compose.activity).write(emptyMap()))
     }
 
+    private fun navigate(route: String) {
+        if (route in setOf("REPORTS", "HISTORY", "MODELS", "SETTINGS", "ABOUT")) {
+            compose.onNodeWithTag("nav_MORE").performClick()
+        }
+        compose.onNodeWithTag("nav_$route").performClick()
+    }
+
     @Test
     fun dashboardDarkTheme() {
-        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        navigate("SETTINGS")
         compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
-        compose.onNodeWithTag("nav_DASHBOARD").performScrollTo().performClick()
+        navigate("DASHBOARD")
         compose.onRoot().captureRoboImage("dashboard_dark.png")
     }
 
     @Test
     fun dashboardLightTheme() {
-        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        navigate("SETTINGS")
         compose.onNodeWithTag("theme_LIGHT").performScrollTo().performClick()
-        compose.onNodeWithTag("nav_DASHBOARD").performScrollTo().performClick()
+        navigate("DASHBOARD")
         compose.onRoot().captureRoboImage("dashboard_light.png")
     }
 
     @Test
     fun reportsScreen() {
-        compose.onNodeWithTag("nav_REPORTS").performScrollTo().performClick()
+        navigate("REPORTS")
         compose.onRoot().captureRoboImage("reports.png")
     }
 
     @Test
     fun resultsEmptyState() {
-        compose.onNodeWithTag("nav_RESULTS").performScrollTo().performClick()
+        navigate("RESULTS")
         compose.onRoot().captureRoboImage("results_empty.png")
     }
 
     @Test
     fun settingsScreen() {
-        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        navigate("SETTINGS")
         compose.onRoot().captureRoboImage("settings.png")
     }
 
     @Test
     fun modelManagerScreen() {
-        compose.onNodeWithTag("nav_MODELS").performScrollTo().performClick()
+        navigate("MODELS")
         compose.onRoot().captureRoboImage("models.png")
     }
 }

@@ -65,3 +65,18 @@ not the operational path. External-camera work is outside V1. Retain the
 invalid-reading regression idea and only verified compatible changes, no
 wholesale merge. New end-to-end fake-recognizer UI path and phone performance
 remain pending, not completed by existing synthetic Room/decoder tests.
+
+## Phase evidence ledger (branch candidate)
+- P1/P2 phase4 baseline bcd030f: 214 host +27 emulator, 20 verified PNGs; build/Lint green. New compact-navigation/IME/contrast checks require fresh candidate CI.
+- P3 current candidate: full camera outline and atomic stale-review/selection guards implemented with synthetic regressions; tests pending. Sharpness/voting, normalized stored bbox, short-pass and long-device budgets not validated.
+- P4 existing synthetic decoder/Room and export tests cover component workflow; a single test-only fake-recognizer full SAF flow still pending.
+- P5 phase4 actual emulator navigation and screenshots green; new branch audit pending. P6 real accuracy and P7 physical device test NOT MEASURED.
+
+UI references (not copied): [Android compact navigation](https://developer.android.com/develop/ui/compose/components/navigation-bar),
+[Material 3](https://developer.android.com/develop/ui/compose/designsystems/material3),
+[Window insets](https://developer.android.com/develop/ui/compose/system/insets-ui),
+[Google Drive scanning workflow](https://support.google.com/drive/answer/3145835).
+The new candidate makes primary input/review/home immediately visible and
+secondary menus explicit; puts start action above stats; groups export and settings
+controls in compact rows; handles insets, keyboard and light-system-bar contrast.
+No external app, cloud sharing or network controls are added.

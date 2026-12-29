@@ -1,6 +1,9 @@
 package com.example.iranplatereader.app
 
 import android.graphics.Bitmap
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -13,6 +16,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.iranplatereader.core.database.BatchEntity
@@ -36,7 +42,8 @@ class OperationalScreensAuditTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     private fun screen(route: String, title: String) {
-        compose.onNodeWithTag("nav_$route").performScrollTo().performClick()
+        if (route in setOf("REPORTS", "HISTORY", "MODELS", "SETTINGS", "ABOUT")) compose.onNodeWithTag("nav_MORE").performClick()
+        compose.onNodeWithTag("nav_$route").performClick()
         compose.onNodeWithTag("page-title").performScrollTo().assertTextEquals(title)
     }
 
@@ -46,7 +53,32 @@ class OperationalScreensAuditTest {
         }
     }
 
-    private fun snap(name: String) {
+    private fun selectDarkTheme() {
+        screen("SETTINGS", "تنظیمات")
+        compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
+        expect("✓ تیره")
+        compose.onNodeWithTag("theme_DARK").assertTextContains("✓ تیره")
+    }
+
+    private fun hideIme() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val window = compose.activity.window
+        instrumentation.runOnMainSync {
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+        }
+        compose.waitUntil(5_000) {
+            var hidden = false
+            instrumentation.runOnMainSync {
+                hidden = ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == false
+            }
+            hidden
+        }
+        compose.waitForIdle()
+    }
+
+    private fun snap(name: String, anchor: SemanticsNodeInteraction? = null) {
+        hideIme()
+        anchor?.performScrollTo()?.assertIsDisplayed()
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.waitForIdleSync()
@@ -71,31 +103,33 @@ class OperationalScreensAuditTest {
         listOf("nav_PROCESSING", "nav_VEHICLE", "nav_SAVED").forEach {
             compose.onNodeWithTag(it).assertDoesNotExist()
         }
-        screen("SETTINGS", "تنظیمات")
-        compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
-        expect("✓ تیره")
+        selectDarkTheme()
         screen("DASHBOARD", "داشبورد")
         expect("مرکز ثبت و بازبینی پلاک")
-        snap("01-dashboard")
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("dashboard_count_0") and hasText("0")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("dashboard_count_0").assertTextEquals("0")
+        snap("01-dashboard", compose.onNodeWithTag("page-title"))
         screen("IMPORT", "انتخاب ورودی")
         compose.onNodeWithText("انتخاب فایل ویدئو").assertIsEnabled()
-        snap("02-import")
+        snap("02-import", compose.onNodeWithTag("page-title"))
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().performClick()
         compose.onNodeWithTag("sampling_ECONOMY").assertTextContains("✓", substring = true)
         compose.onNodeWithText("شروع دوربین موبایل").performScrollTo()
         snap("03-import-camera")
         screen("RESULTS", "گروه‌ها و بازبینی")
         expect("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
-        snap("04-results-empty")
+        snap("04-results-empty", compose.onNodeWithTag("page-title"))
         screen("REPORTS", "گزارش و خروجی")
         expect("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
         compose.onNodeWithTag("date_start").performScrollTo().performTextInput("2026-02-31")
         expect("بازهٔ تاریخ نامعتبر")
         compose.onNodeWithTag("date_start").performTextClearance()
-        snap("05-reports-empty")
+        snap("05-reports-empty", compose.onNodeWithTag("page-title"))
         screen("HISTORY", "تاریخچه")
         expect("تعداد گروه‌های نمایش‌داده‌شده")
-        snap("06-history-empty")
+        snap("06-history-empty", compose.onNodeWithTag("page-title"))
         screen("MODELS", "مدیریت مدل")
         expect("فایل مدل در دسترس نیست")
         compose.onNodeWithText("بررسی دوبارهٔ وضعیت فایل").performScrollTo().performClick()
@@ -103,7 +137,7 @@ class OperationalScreensAuditTest {
         snap("07-models")
         screen("SETTINGS", "تنظیمات")
         expect("✓ تیره")
-        snap("08-settings-general")
+        snap("08-settings-general", compose.onNodeWithTag("page-title"))
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
         compose.onNodeWithTag("resolution_STANDARD").performScrollTo().performClick()
         compose.onNodeWithTag("resolution_STANDARD").assertTextContains("✓", substring = true)
@@ -112,7 +146,7 @@ class OperationalScreensAuditTest {
         compose.onNodeWithText("تخلفات").performScrollTo().performClick()
         expect("انواع تخلف دستی")
         compose.onNodeWithTag("violation_add").assertIsNotEnabled()
-        snap("10-settings-violations-empty")
+        snap("10-settings-violations-empty", compose.onNodeWithTag("page-title"))
         val prefix = "عنوان آزمایشی UI"
         val db = PlateReaderDatabase.create(compose.activity.applicationContext)
         try {
@@ -138,14 +172,14 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("page-title").performScrollTo()
         compose.onNodeWithText("منابع ورودی").performScrollTo().performClick()
         expect("دوربین خارجی / شبکه‌ای: در این نسخه متصل نمی‌شود")
-        snap("12-settings-sources")
+        snap("12-settings-sources", compose.onNodeWithTag("page-title"))
         compose.onNodeWithTag("page-title").performScrollTo()
         compose.onNodeWithText("حساب و قفل").performScrollTo().performClick()
         expect("قفل محلی برنامه")
-        snap("13-settings-account-lock")
+        snap("13-settings-account-lock", compose.onNodeWithTag("page-title"))
         screen("ABOUT", "درباره")
         expect("هیچ ادعایی درباره دقت")
-        snap("14-about")
+        snap("14-about", compose.onNodeWithTag("page-title"))
         compose.onNodeWithText("مشاهده متن مجوز فونت").performScrollTo().performClick()
         compose.onNodeWithText("بستن متن مجوز فونت").assertExists()
         snap("15-about-license")
@@ -153,6 +187,7 @@ class OperationalScreensAuditTest {
 
     @Test fun captureSyntheticRecordAndVerifyApprovalGates() {
         requireEmptyDb()
+        selectDarkTheme()
         val db = PlateReaderDatabase.create(compose.activity.applicationContext)
         try {
             runBlocking {
@@ -171,7 +206,7 @@ class OperationalScreensAuditTest {
             compose.onNodeWithTag("export_zip").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithTag("filter_plate").performScrollTo().performTextInput("not-present")
             expect("رکوردی با این فیلتر پیدا نشد")
-            snap("17-report-filters")
+            snap("17-report-filters", compose.onNodeWithText("رکوردی با این فیلتر پیدا نشد", substring = true))
             compose.onNodeWithTag("filter_plate").performTextClearance()
             expect("TEST-ONLY")
             compose.onNodeWithTag("record_ui-audit-e").performScrollTo().performClick()
@@ -184,7 +219,7 @@ class OperationalScreensAuditTest {
             compose.waitUntil(10_000) { runBlocking { db.plateEntryDao().findById("ui-audit-e")?.manualPlateText == "TEST-CORRECTED" } }
             expect("پلاک دستی و تصمیم")
             compose.onNodeWithText("تأیید دستی").performScrollTo().assertIsNotEnabled()
-            snap("19-review-edit")
+            snap("19-review-edit", compose.onNodeWithText("تأیید دستی"))
             compose.onNodeWithText("رد").performScrollTo().performClick()
             expect("بازکردن دوباره برای بازبینی")
             compose.onNodeWithText("بازکردن دوباره برای بازبینی").performScrollTo()

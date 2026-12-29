@@ -10,6 +10,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import androidx.room.withTransaction
 import com.example.iranplatereader.app.media.EvidenceStore
@@ -44,6 +48,7 @@ internal fun ExportScreen(
         !canExport -> "برای خروجی، همهٔ موارد باید تأیید دستی، تخلف، نشانی دستی و شواهد داشته باشند."
         else -> "خروجی ${selected.size} رکورد تأییدشدهٔ انتخابی"
     })
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
     for ((extension, mime) in listOf(
         "csv" to "text/csv", "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "zip" to "application/zip",
@@ -83,11 +88,12 @@ internal fun ExportScreen(
                 status = "انتخاب قبلی معتبر نیست؛ دوباره خروجی بگیرید."
             }
         }
-        OutlinedButton(enabled = canExport && !running && pending == null, modifier = Modifier.testTag("export_$extension"), onClick = {
+        OutlinedButton(enabled = canExport && !running && pending == null, modifier = Modifier.weight(1f).testTag("export_$extension"), onClick = {
             pending = batchId
             frozenPreview = previewRecords.toList()
             picker.launch("plate_report_${System.currentTimeMillis()}.$extension")
         }) { Text(extension.uppercase()) }
+    }
     }
     if (status.isNotEmpty()) Text(status)
 }

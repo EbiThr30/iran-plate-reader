@@ -41,6 +41,12 @@ class ReleaseScopeTest {
         }
         compose.onNodeWithTag("nav_RESULTS").assertExists()
         compose.onNodeWithTag("nav_PROCESSING").assertDoesNotExist()
+        compose.onNodeWithTag("nav_MORE").performClick()
+        listOf("REPORTS", "HISTORY", "SETTINGS", "ABOUT").forEach {
+            compose.onNodeWithTag("nav_$it").assertExists()
+        }
+        compose.onNodeWithTag("nav_SETTINGS").performClick()
+        compose.onNodeWithText("حساب و قفل").assertExists()
         compose.onNodeWithText("خودرو نمونه ۱").assertDoesNotExist()
         compose.onNodeWithTag("nav_IMPORT").performClick()
         compose.onNodeWithText("شروع دوربین موبایل").assertExists()

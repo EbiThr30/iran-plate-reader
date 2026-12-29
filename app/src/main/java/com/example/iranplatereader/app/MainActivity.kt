@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -14,6 +15,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +30,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +46,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,6 +60,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -88,7 +101,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(applicationContext))
-        setContent { PlateReaderDemo(repository) }
+        enableEdgeToEdge()
+        setContent {
+            val window = this.window
+            PlateReaderDemo(repository) { dark ->
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                bars.isAppearanceLightStatusBars = !dark
+                bars.isAppearanceLightNavigationBars = !dark
+            }
+        }
     }
 }
 
@@ -112,7 +133,7 @@ private val vazirmatn = FontFamily(
 )
 
 @Composable
-private fun PlateReaderDemo(repository: ThemeSettingsRepository) {
+private fun PlateReaderDemo(repository: ThemeSettingsRepository, updateSystemBars: (Boolean) -> Unit) {
     val context = LocalContext.current
     val videoImport: VideoImportViewModel = viewModel()
     var settings by remember { mutableStateOf(repository.load()) }
@@ -126,6 +147,7 @@ private fun PlateReaderDemo(repository: ThemeSettingsRepository) {
         }
     }
     val dark = settings.isDark(isSystemInDarkTheme(), minute)
+    SideEffect { updateSystemBars(dark) }
     val typography = Typography().let { base ->
         base.copy(
             bodyLarge = base.bodyLarge.copy(fontFamily = vazirmatn),
@@ -190,11 +212,10 @@ internal fun DemoNavigation(
     Column(modifier = Modifier.fillMaxSize().background(
         Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surface,
             MaterialTheme.colorScheme.background))
-    ).padding(16.dp)) {
-        Text(if (demoMode) "پلاک‌خوان — نسخه نمایشی" else "پلاک‌خوان", style = MaterialTheme.typography.titleLarge)
+    ).safeDrawingPadding().padding(horizontal = 12.dp)) {
+        Text(if (demoMode) "پلاک‌خوان — نسخه نمایشی" else "پلاک‌خوان", modifier = Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
         if (demoMode) DemoBanner()
-        Text("تشخیص آزمایشی به مدل محلی نیاز دارد. همهٔ رکوردها نیازمند بازبینی‌اند.")
-        Row(
+        if (demoMode) Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -245,6 +266,63 @@ internal fun DemoNavigation(
             }
             composable(Screen.ABOUT.name) { AboutScreen(demoMode) }
         }
+        if (!demoMode) CompactNavigation(current?.destination?.route, featurePolicy, navigate)
+    }
+}
+
+/** Equal-width, always visible destinations for a narrow screen. Other routes are explicit menu entries. */
+@Composable
+private fun CompactNavigation(
+    currentRoute: String?,
+    featurePolicy: DemoFeaturePolicy,
+    navigate: (Screen) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val primary = listOf(Screen.DASHBOARD to "خانه", Screen.IMPORT to "ورودی", Screen.RESULTS to "بازبینی")
+    val secondary = listOf(Screen.REPORTS, Screen.HISTORY, Screen.MODELS, Screen.SETTINGS, Screen.ABOUT)
+        .filter { it != Screen.MODELS || featurePolicy.modelManagerEnabled }
+    val moreSelected = secondary.any { it.name == currentRoute }
+    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            primary.forEach { (screen, title) ->
+                val active = currentRoute == screen.name
+                TextButton(
+                    onClick = { if (!active) navigate(screen) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("nav_${screen.name}")
+                        .semantics { selected = active },
+                    colors = ButtonDefaults.textButtonColors(
+                        containerColor = if (active) MaterialTheme.colorScheme.primary.copy(alpha = .17f) else MaterialTheme.colorScheme.surface,
+                        contentColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+                ) { Text(title, textAlign = TextAlign.Center) }
+            }
+            Box(Modifier.weight(1f)) {
+                TextButton(
+                    onClick = { expanded = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("nav_MORE")
+                        .semantics { selected = moreSelected },
+                    colors = ButtonDefaults.textButtonColors(
+                        containerColor = if (moreSelected) MaterialTheme.colorScheme.primary.copy(alpha = .17f) else MaterialTheme.colorScheme.surface,
+                        contentColor = if (moreSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+                ) { Text("بیشتر", textAlign = TextAlign.Center) }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    secondary.forEach { screen ->
+                        DropdownMenuItem(
+                            text = { Text(screen.title) },
+                            onClick = {
+                                expanded = false
+                                if (currentRoute != screen.name) navigate(screen)
+                            },
+                            modifier = Modifier.testTag("nav_${screen.name}")
+                                .semantics { selected = currentRoute == screen.name },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -277,6 +355,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, demoMode: Boolean, decode: Dec
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { loadError = true }
     }
+    Button(onClick = { navigate(Screen.IMPORT) }, modifier = Modifier.fillMaxWidth()) { Text("شروع نوبت • دوربین یا ویدئو") }
     OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .94f))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -286,7 +365,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, demoMode: Boolean, decode: Dec
             for ((index, label) in labels.withIndex()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(label)
-                    Text(counts?.get(index)?.toString() ?: "—", color = MaterialTheme.colorScheme.primary)
+                    Text(counts?.get(index)?.toString() ?: "—", color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("dashboard_count_$index"))
                 }
             }
             if (loadError) Text("آمار ذخیره‌شده در دسترس نیست.")
@@ -295,7 +374,6 @@ private fun Dashboard(navigate: (Screen) -> Unit, demoMode: Boolean, decode: Dec
         }
     }
     SourceStatusPanel(decode)
-    Button(onClick = { navigate(Screen.IMPORT) }, modifier = Modifier.fillMaxWidth()) { Text("شروع نوبت • دوربین یا ویدئو") }
     OutlinedButton(onClick = { navigate(if (demoMode) Screen.SAVED else Screen.RESULTS) }, modifier = Modifier.fillMaxWidth()) { Text("گزارش‌گیری و بازبینی کارت‌ها") }
     OutlinedButton(onClick = { navigate(Screen.HISTORY) }, modifier = Modifier.fillMaxWidth()) { Text("تاریخچهٔ ثبت محلی") }
     if (demoMode) OutlinedButton(onClick = { navigate(Screen.RESULTS) }) { Text("مشاهده نتایج نمونه") }
@@ -474,10 +552,14 @@ private fun ModelManagerScreen() = Page("مدیریت مدل") {
 @Composable
 private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (ThemeSettings) -> Unit, decode: DecodeStatus, videoImport: VideoImportViewModel) = Page("تنظیمات") {
     var tab by rememberSaveable { mutableStateOf("عمومی") }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("عمومی", "تخلفات", "منابع ورودی", "حساب و قفل").forEach { label ->
-            if (tab == label) Button(onClick = {}) { Text(label) }
-            else OutlinedButton(onClick = { tab = label }) { Text(label) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf("عمومی", "تخلفات", "منابع ورودی", "حساب و قفل").chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { label ->
+                    if (tab == label) Button(onClick = {}, modifier = Modifier.weight(1f)) { Text(label) }
+                    else OutlinedButton(onClick = { tab = label }, modifier = Modifier.weight(1f)) { Text(label) }
+                }
+            }
         }
     }
     when (tab) {
