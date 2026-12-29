@@ -16,7 +16,7 @@ A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06
 - B01: DEVICE (phone + authorized footage)
 - E01: DEVICE (phone camera)
 - E02: DEVICE (zoom/rotation)
-- C04: schema gap (PlateObservation lacks image-ID field)
+- C04: BLOCKED pending evidence-provenance design — selected_observation_id alone cannot track both OCR-text source and frame/crop-image source when they differ
 
 ## نتایج تست
 - PlateSessionTest: 8 tests, 0 failures, 0 errors
@@ -33,9 +33,9 @@ A01, A02, A03, A04, B02, B03, B04, B05, B06, C01, C02, C03, C06
 - AVD: Pixel 7 API 36
 
 ## ریسک‌های باقی‌مانده
-- C04 schema migration needs owner approval
+- C04 schema migration needs owner approval (C04.a proposed, not applied)
 - C05 wiring blocked behind C04
-- D01-D07 (DB/export) not started
+- D02-D07 (DB/export) eligible — D01 verified
 - Q01-Q04, R01-R02 pending
 
 ## دسترسی مدل

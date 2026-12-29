@@ -374,4 +374,204 @@ class PlateReaderDatabaseMigrationTest {
             }
         } finally { migrated.close() }
     }
+
+    @Test
+    fun c04SchemaCannotTrackOcrAndImageSourcesIndependently() {
+        val name = "c04-provenance-gap"
+        helper.createDatabase(name, 6).apply {
+            execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+            execSQL("INSERT INTO vehicle_tracks VALUES ('t', 'p', 10, 20, 1, 1000, 1)")
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('obs-a', 't', 15, 1, 1000, " +
+                    "'آ۱۲۳۴۵۶', '123456', 0.92, 'needs_review')",
+            )
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('obs-b', 't', 16, 1, 1000, " +
+                    "'۱۲۳۴۵۶', '123456', 0.78, 'needs_review')",
+            )
+            execSQL(
+                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
+                    "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b')",
+            )
+            close()
+        }
+
+        val reopened = helper.runMigrationsAndValidate(name, 6, true)
+        try {
+            reopened.setForeignKeyConstraintsEnabled(true)
+            reopened.query(
+                "SELECT selected_observation_id, original_ocr_text, plate_text, frameImageId, cropImageId " +
+                    "FROM vehicle_results WHERE id = 'r'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("obs-a", cursor.getString(0))
+                assertEquals("آ۱۲۳۴۵۶", cursor.getString(1))
+                assertEquals("آ۱۲۳۴۵۶", cursor.getString(2))
+                assertEquals("frame-id-b", cursor.getString(3))
+                assertEquals("crop-id-b", cursor.getString(4))
+            }
+
+            assertThrows(SQLiteException::class.java) {
+                reopened.query(
+                    "SELECT source_observation_id FROM vehicle_results WHERE id = 'r'",
+                ).use { cursor -> assertTrue(cursor.moveToFirst()) }
+            }
+
+            reopened.query(
+                "SELECT name FROM pragma_table_info('vehicle_results') WHERE name = 'selected_frame_observation_id'",
+            ).use { cursor ->
+                assertFalse(cursor.moveToFirst())
+            }
+        } finally { reopened.close() }
+    }
+
+    private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE vehicle_results ADD COLUMN selected_frame_observation_id TEXT")
+        }
+    }
+
+    @Test
+    fun c04aMigrationPreservesExistingDataAndAddsNullFrameSourceColumn() {
+        val name = "c04a-compat-6-to-7"
+        helper.createDatabase(name, 6).apply {
+            execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+            execSQL("INSERT INTO vehicle_tracks VALUES ('t', 'p', 10, 20, 1, 1000, 1)")
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('obs-a', 't', 15, 1, 1000, " +
+                    "'آ۱۲۳۴۵۶', '123456', 0.92, 'needs_review')",
+            )
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('obs-b', 't', 16, 1, 1000, " +
+                    "'۱۲۳۴۵۶', '123456', 0.78, 'needs_review')",
+            )
+            execSQL(
+                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
+                    "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b', NULL)",
+            )
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7)
+        try {
+            migrated.setForeignKeyConstraintsEnabled(true)
+            migrated.query(
+                "SELECT selected_observation_id, selected_frame_observation_id, original_ocr_text, " +
+                    "plate_text, frameImageId, cropImageId FROM vehicle_results WHERE id = 'r'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("obs-a", cursor.getString(0))
+                assertTrue(cursor.isNull(1))
+                assertEquals("آ۱۲۳۴۵۶", cursor.getString(2))
+                assertEquals("آ۱۲۳۴۵۶", cursor.getString(3))
+                assertEquals("frame-id-b", cursor.getString(4))
+                assertEquals("crop-id-b", cursor.getString(5))
+            }
+            migrated.query(
+                "SELECT name FROM pragma_table_info('vehicle_results') WHERE name = 'selected_frame_observation_id'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertFalse(cursor.moveToNext())
+            }
+        } finally { migrated.close() }
+    }
+
+    @Test
+    fun c04aMigrationTracksOcrSourceAndImageSourceIndependentlyAfterReopen() {
+        val name = "c04a-dual-source-6-to-7"
+        helper.createDatabase(name, 6).apply {
+            execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+            execSQL("INSERT INTO vehicle_tracks VALUES ('t', 'p', 10, 20, 1, 1000, 1)")
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('obs-a', 't', 15, 1, 1000, " +
+                    "'آ۱۲۳۴۵۶', '123456', 0.92, 'needs_review')",
+            )
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('obs-b', 't', 16, 1, 1000, " +
+                    "'۱۲۳۴۵۶', '123456', 0.78, 'needs_review')",
+            )
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7)
+        try {
+            migrated.setForeignKeyConstraintsEnabled(true)
+            migrated.execSQL(
+                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
+                    "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b', 'obs-b')",
+            )
+            migrated.close()
+        }
+
+        val reopened = helper.runMigrationsAndValidate(name, 7, true)
+        try {
+            reopened.setForeignKeyConstraintsEnabled(true)
+            reopened.query(
+                "SELECT selected_observation_id, selected_frame_observation_id, original_ocr_text, " +
+                    "plate_text, frameImageId, cropImageId FROM vehicle_results WHERE id = 'r'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("obs-a", cursor.getString(0))
+                assertEquals("obs-b", cursor.getString(1))
+                assertEquals("آ۱۲۳۴۵۶", cursor.getString(2))
+                assertEquals("آ۱۲۳۴۵۶", cursor.getString(3))
+                assertEquals("frame-id-b", cursor.getString(4))
+                assertEquals("crop-id-b", cursor.getString(5))
+            }
+        } finally { reopened.close() }
+    }
+
+    @Test
+    fun c04aMigrationRollbackRemovesColumnAndPreservesOriginalData() {
+        val name = "c04a-rollback-7-to-6"
+        helper.createDatabase(name, 6).apply {
+            execSQL("INSERT INTO projects VALUES ('p', 'Project', 1, 0, 'LIVE_CAMERA', NULL, 1, 1000, '', NULL, NULL)")
+            execSQL("INSERT INTO vehicle_tracks VALUES ('t', 'p', 10, 20, 1, 1000, 1)")
+            execSQL(
+                "INSERT INTO plate_observations VALUES ('obs-a', 't', 15, 1, 1000, " +
+                    "'آ۱۲۳۴۵۶', '123456', 0.92, 'needs_review')",
+            )
+            execSQL(
+                "INSERT INTO vehicle_results VALUES ('r', 't', 'obs-a', 'آ۱۲۳۴۵۶', '123456', " +
+                    "'آ۱۲۳۴۵۶', 0.92, 'needs_review', NULL, NULL, NULL, NULL, 'frame-id-b', 'crop-id-b', NULL)",
+            )
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7)
+        try {
+            migrated.execSQL(
+                "UPDATE vehicle_results SET selected_frame_observation_id = 'obs-b' WHERE id = 'r'",
+            )
+            migrated.query("SELECT selected_frame_observation_id FROM vehicle_results WHERE id = 'r'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("obs-b", it.getString(0))
+            }
+            migrated.close()
+        }
+
+        val rollback = object : androidx.room.migration.Migration(7, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE vehicle_results DROP COLUMN selected_frame_observation_id")
+            }
+        }
+        helper.runMigrationsAndValidate(name, 6, true, rollback).use { db ->
+            db.query(
+                "SELECT selected_observation_id, original_ocr_text, plate_text, frameImageId, cropImageId " +
+                    "FROM vehicle_results WHERE id = 'r'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("obs-a", cursor.getString(0))
+                assertEquals("آ۱۲۳۴۵۶", cursor.getString(1))
+                assertEquals("آ۱۲۳۴۵۶", cursor.getString(2))
+                assertEquals("frame-id-b", cursor.getString(3))
+                assertEquals("crop-id-b", cursor.getString(4))
+            }
+            db.query(
+                "SELECT name FROM pragma_table_info('vehicle_results') WHERE name = 'selected_frame_observation_id'",
+            ).use { cursor ->
+                assertFalse(cursor.moveToFirst())
+            }
+        }
+    }
 }
