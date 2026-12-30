@@ -42,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -93,6 +92,7 @@ import com.example.iranplatereader.app.theme.ThemeMode
 import com.example.iranplatereader.app.theme.ThemeSettings
 import com.example.iranplatereader.app.theme.ThemeSettingsRepository
 import com.example.iranplatereader.app.ui.system.UiSystemTokens
+import com.example.iranplatereader.app.ui.system.lpiTypography
 import com.example.iranplatereader.app.ui.batch.RoomBatchScreen
 import com.example.iranplatereader.app.ui.dashboard.SourceStatusPanel
 import com.example.iranplatereader.app.ui.settings.ViolationSettingsPanel
@@ -152,20 +152,7 @@ private fun PlateReaderApp(repository: ThemeSettingsRepository, updateSystemBars
     }
     val dark = settings.isDark(isSystemInDarkTheme(), minute)
     SideEffect { updateSystemBars(dark) }
-    val typography = Typography().let { base ->
-        base.copy(
-            bodyLarge = base.bodyLarge.copy(fontFamily = vazirmatn),
-            bodyMedium = base.bodyMedium.copy(fontFamily = vazirmatn),
-            bodySmall = base.bodySmall.copy(fontFamily = vazirmatn),
-            labelLarge = base.labelLarge.copy(fontFamily = vazirmatn),
-            labelMedium = base.labelMedium.copy(fontFamily = vazirmatn),
-            labelSmall = base.labelSmall.copy(fontFamily = vazirmatn),
-            titleLarge = base.titleLarge.copy(fontFamily = vazirmatn, fontWeight = FontWeight.Bold),
-            titleMedium = base.titleMedium.copy(fontFamily = vazirmatn, fontWeight = FontWeight.Bold),
-            titleSmall = base.titleSmall.copy(fontFamily = vazirmatn, fontWeight = FontWeight.Medium),
-            headlineSmall = base.headlineSmall.copy(fontFamily = vazirmatn, fontWeight = FontWeight.Bold),
-        )
-    }
+    val typography = remember { lpiTypography(vazirmatn) }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
             colorScheme = if (dark) UiSystemTokens.darkColorScheme() else UiSystemTokens.lightColorScheme(),
