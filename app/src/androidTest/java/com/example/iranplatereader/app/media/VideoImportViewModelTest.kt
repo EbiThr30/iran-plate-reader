@@ -228,6 +228,82 @@ class VideoImportViewModelTest {
         }
     }
 
+    @Test
+    fun immediateCancelOfPendingReadClearsStateAndGrant() = withPersistableVideoGrant("cancel-pending.mp4") { uri ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val resolver = context.contentResolver
+        val model = VideoImportViewModel(context.applicationContext as Application)
+        instrumentation.runOnMainSync {
+            model.select(uri)
+            assertTrue(model.state.value.reading)
+            model.cancel()
+            assertEquals(VideoImportState(), model.state.value)
+            assertFalse(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+        }
+        instrumentation.waitForIdleSync()
+        assertEquals(VideoImportState(), model.state.value)
+    }
+
+    @Test
+    fun supersededPendingReadReleasesOnlyObsoleteGrant() = withPersistableVideoGrant("superseded.mp4") { old ->
+        withPersistableVideoGrant("current.mp4") { current ->
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            val resolver = context.contentResolver
+            val model = VideoImportViewModel(context.applicationContext as Application)
+            instrumentation.runOnMainSync {
+                model.select(old)
+                model.select(current)
+                model.select(current) // same URI must not revoke the current request
+            }
+            val loaded = awaitState(model) { !it.reading }
+            assertNotNull(loaded.metadata)
+            assertNull(loaded.error)
+            assertFalse(resolver.persistedUriPermissions.any { it.uri == old && it.isReadPermission })
+            assertTrue(resolver.persistedUriPermissions.any { it.uri == current && it.isReadPermission })
+            instrumentation.runOnMainSync { model.cancel() }
+            assertFalse(resolver.persistedUriPermissions.any { it.uri == current && it.isReadPermission })
+        }
+    }
+
+    @Test
+    fun failedRestoredSourceReleasesItsGrantAndClearsCheckpoint() = withPersistableVideoGrant("changed-restore.mp4") { uri ->
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val resolver = context.contentResolver
+        val store = DecodeResumeStore(context)
+        val sha = runBlocking {
+            requireNotNull(resolver.openInputStream(uri)).use { sourceFingerprint(it) }
+        }
+        val different = (if (sha[0] == '0') "1" else "0") + sha.drop(1)
+        assertTrue(store.save(SavedDecode(uri, different, DecodeCheckpoint(1, 42))))
+        try {
+            val model = VideoImportViewModel(context.applicationContext as Application)
+            val failed = awaitState(model) { !it.reading }
+            assertNotNull(failed.error)
+            assertNull(failed.checkpoint)
+            assertNull(store.load())
+            assertFalse(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+        } finally { store.clear() }
+    }
+
+    private fun withPersistableVideoGrant(name: String, action: (Uri) -> Unit) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val uri = Uri.parse("content://com.example.iranplatereader.test.video/$name")
+        val resolver = context.contentResolver
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        context.grantUriPermission(context.packageName, uri, flags)
+        try {
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            action(uri)
+        } finally {
+            if (resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
+                resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.revokeUriPermission(uri, flags)
+        }
+    }
+
     private fun awaitState(
         model: VideoImportViewModel,
         predicate: (VideoImportState) -> Boolean,

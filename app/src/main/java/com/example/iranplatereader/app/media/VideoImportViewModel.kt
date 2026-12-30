@@ -63,6 +63,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
     private var selectedFingerprint: String? = null
     private var durableResume = false
     private var readJob: Job? = null
+    private var pendingReadUri: Uri? = null
     private var decodeJob: Job? = null
     private var requestId = 0L
     @Volatile private var discardOnStop = false
@@ -78,9 +79,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             return
         }
         val previousUri = selectedUri
-        requestId += 1
+        abandonPendingRead(keepUri = uri)
         val currentRequest = requestId
-        readJob?.cancel()
         if (previousUri != null && previousUri != uri) releasePersistableReadPermission(previousUri)
         selectedUri = null
         selectedFingerprint = null
@@ -89,34 +89,32 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         resumeStore.clear()
         mutableState.value = VideoImportState(reading = true)
         val persisted = persistReadPermission(uri)
+        pendingReadUri = uri
         readJob = viewModelScope.launch {
             try {
                 val (metadata, fingerprint) = withContext(Dispatchers.IO) {
                     reader.read(uri) to fingerprint(uri)
                 }
                 if (currentRequest == requestId) {
+                    pendingReadUri = null
                     selectedUri = uri
                     selectedFingerprint = fingerprint
                     durableResume = persisted
                     mutableState.value = VideoImportState(metadata = metadata, durableResume = persisted)
                 }
             } catch (error: CancellationException) {
+                if (currentRequest == requestId) abandonPendingRead()
                 throw error
             } catch (_: IOException) {
-                releasePersistableReadPermission(uri)
-                reportReadError(currentRequest, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
+                reportReadError(currentRequest, uri, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
             } catch (_: SecurityException) {
-                releasePersistableReadPermission(uri)
-                reportReadError(currentRequest, "اجازه دسترسی به ویدئو در دسترس نیست.")
+                reportReadError(currentRequest, uri, "اجازه دسترسی به ویدئو در دسترس نیست.")
             } catch (_: IllegalArgumentException) {
-                releasePersistableReadPermission(uri)
-                reportReadError(currentRequest, "اطلاعات ویدئو معتبر یا پشتیبانی‌شده نیست.")
+                reportReadError(currentRequest, uri, "اطلاعات ویدئو معتبر یا پشتیبانی‌شده نیست.")
             } catch (_: IllegalStateException) {
-                releasePersistableReadPermission(uri)
-                reportReadError(currentRequest, "خواندن ساختار ویدئو ممکن نیست.")
+                reportReadError(currentRequest, uri, "خواندن ساختار ویدئو ممکن نیست.")
             } catch (_: RuntimeException) {
-                releasePersistableReadPermission(uri)
-                reportReadError(currentRequest, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
+                reportReadError(currentRequest, uri, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
             }
         }
     }
@@ -221,7 +219,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                                     recognized = count ?: mutableState.value.recognized,
                                     decodedFrames = frame.frameIndex + 1,
                                     checkpoint = frame,
-                                    preview = preview ?: mutableState.value.preview,
+                                    preview = if (previewError != null) null else preview ?: mutableState.value.preview,
                                     previewError = previewError ?: mutableState.value.previewError,
                                 )
                             }
@@ -313,6 +311,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         } else if (mutableState.value.decodeStatus == DecodeStatus.STOPPING) {
             discardOnStop = true
         } else {
+            abandonPendingRead()
             resumeStore.clear()
             releasePersistableReadPermission(selectedUri)
             selectedUri = null
@@ -335,8 +334,26 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         inProcessOptions = null
     }
 
-    private fun reportReadError(id: Long, message: String) {
-        if (id == requestId) mutableState.value = VideoImportState(error = message)
+    private fun abandonPendingRead(keepUri: Uri? = null) {
+        requestId += 1
+        val abandonedUri = pendingReadUri
+        pendingReadUri = null
+        readJob?.cancel()
+        readJob = null
+        if (abandonedUri != keepUri) releasePersistableReadPermission(abandonedUri)
+    }
+
+    private fun reportReadError(id: Long, uri: Uri, message: String) {
+        if (id != requestId) return
+        pendingReadUri = null
+        releasePersistableReadPermission(uri)
+        mutableState.value = VideoImportState(error = message)
+    }
+
+    private fun reportRestoreError(id: Long, uri: Uri, message: String) {
+        if (id != requestId) return
+        resumeStore.clear()
+        reportReadError(id, uri, message)
     }
 
     private fun reportDecodeError(message: String) {
@@ -375,6 +392,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun restore(saved: SavedDecode) {
         val id = ++requestId
+        pendingReadUri = saved.uri
         mutableState.value = VideoImportState(reading = true)
         readJob = viewModelScope.launch {
             try {
@@ -387,6 +405,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     reader.read(saved.uri)
                 }
                 if (id == requestId) {
+                    pendingReadUri = null
                     selectedUri = saved.uri
                     selectedFingerprint = saved.fingerprint
                     durableResume = true
@@ -403,30 +422,15 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             } catch (error: CancellationException) {
                 throw error
             } catch (_: IOException) {
-                if (id == requestId) {
-                    resumeStore.clear()
-                    reportReadError(id, "فایل ذخیره‌شده تغییر کرده یا قابل خواندن نیست؛ دوباره انتخاب کنید.")
-                }
+                reportRestoreError(id, saved.uri, "فایل ذخیره‌شده تغییر کرده یا قابل خواندن نیست؛ دوباره انتخاب کنید.")
             } catch (_: SecurityException) {
-                if (id == requestId) {
-                    resumeStore.clear()
-                    reportReadError(id, "دسترسی به فایل ذخیره‌شده از دست رفته است؛ دوباره انتخاب کنید.")
-                }
+                reportRestoreError(id, saved.uri, "دسترسی به فایل ذخیره‌شده از دست رفته است؛ دوباره انتخاب کنید.")
             } catch (_: IllegalArgumentException) {
-                if (id == requestId) {
-                    resumeStore.clear()
-                    reportReadError(id, "فایل ذخیره‌شده معتبر نیست؛ دوباره انتخاب کنید.")
-                }
+                reportRestoreError(id, saved.uri, "فایل ذخیره‌شده معتبر نیست؛ دوباره انتخاب کنید.")
             } catch (_: IllegalStateException) {
-                if (id == requestId) {
-                    resumeStore.clear()
-                    reportReadError(id, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
-                }
+                reportRestoreError(id, saved.uri, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
             } catch (_: RuntimeException) {
-                if (id == requestId) {
-                    resumeStore.clear()
-                    reportReadError(id, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
-                }
+                reportRestoreError(id, saved.uri, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
             }
         }
     }
