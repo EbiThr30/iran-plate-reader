@@ -4,10 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
+import org.junit.After
+import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -19,60 +17,52 @@ class LocalModelTest {
     private val context: Context = ApplicationProvider.getApplicationContext<Context>()
     private val modelDir = context.noBackupFilesDir
     private val modelFile = File(modelDir, "iran-640.onnx")
-
-    private fun writeCandidate(bytes: ByteArray): File {
-        val candidate = File(modelDir, "candidate.onnx")
-        candidate.writeBytes(bytes)
-        return candidate
-    }
-
-    private fun cleanupModel() {
-        modelFile.delete()
-    }
+    @After fun cleanupModel() { modelFile.delete() }
 
     @Test fun pinnedDigestIs64LowerHex() {
         assertEquals(64, LocalModel.DIGEST.length)
         assertTrue(LocalModel.DIGEST.all { c -> (c in '0'..'9') || (c in 'a'..'f') })
     }
 
-    @Test fun installedIsFalseBeforeModelFileExists() {
+    @Test fun pendingGateReportsAbsenceWithoutActivation() {
         cleanupModel()
+        assertFalse(LocalModel.activationAllowed)
         assertFalse(LocalModel.installed(context))
+        assertEquals(LocalModelStatus.LICENSE_PENDING_ABSENT, LocalModel.inspectLocalArtifact(context))
     }
 
-    @Test fun installRejectsWrongDigestAndPreservesPriorModel() {
-        cleanupModel()
-        val prior = "prior-working-model".toByteArray()
+    @Test fun pendingGateRejectsInstallBeforeOpeningUriAndPreservesExistingFile() {
+        val prior = "opaque-unactivated-placeholder".toByteArray()
         modelFile.writeBytes(prior)
-        assertTrue(LocalModel.installed(context))
-
-        val bad = writeCandidate("some other bytes that are not the model".toByteArray())
-        try {
-            LocalModel.install(context, Uri.fromFile(bad))
-            fail("expected IllegalArgumentException for wrong digest")
-        } catch (_: IllegalArgumentException) {
-            // expected: rejected before touching the committed model
+        val before = modelDir.list()?.toSet().orEmpty()
+        assertFalse(LocalModel.installed(context))
+        assertEquals(LocalModelStatus.LICENSE_PENDING_FILE_PRESENT, LocalModel.inspectLocalArtifact(context))
+        val error = assertThrows(IllegalStateException::class.java) {
+            LocalModel.install(context, Uri.parse("content://invalid-do-not-open/opaque"))
         }
-
-        assertEquals(prior.contentToString(), modelFile.readBytes().contentToString())
-        assertTrue(LocalModel.installed(context))
-        cleanupModel()
+        assertTrue(error.message.orEmpty().contains("rights review pending"))
+        assertArrayEquals(prior, modelFile.readBytes())
+        assertEquals(before, modelDir.list()?.toSet().orEmpty())
     }
 
-    @Test fun installRejectsOversizedCandidateAndPreservesPriorModel() {
+    @Test fun pendingGateRejectsOpenAndDirectEngineBeforeAnyNativeOrFileRead() {
         cleanupModel()
-        val prior = "prior-working-model".toByteArray()
+        for (error in listOf(
+            assertThrows(IllegalStateException::class.java) { LocalModel.open(context) },
+            assertThrows(IllegalStateException::class.java) { Engine(modelFile) },
+        )) assertTrue(error.message.orEmpty().contains("rights review pending"))
+        assertFalse(modelFile.exists())
+    }
+
+    @Test fun byteStagingStillRejectsOversizeWithoutTouchingExistingFile() {
+        val prior = "opaque-unactivated-placeholder".toByteArray()
         modelFile.writeBytes(prior)
-
-        val over = ByteArray(16_000_001) { 65 }
+        val temp = File.createTempFile("staging-test-", ".tmp", modelDir)
         try {
-            LocalModel.install(context, Uri.fromFile(writeCandidate(over)))
-            fail("expected IllegalArgumentException for oversized candidate")
-        } catch (_: IllegalArgumentException) {
-            // expected: rejected at the size boundary before the digest check
-        }
-
-        assertEquals(prior.contentToString(), modelFile.readBytes().contentToString())
-        cleanupModel()
+            assertThrows(IllegalArgumentException::class.java) {
+                ByteArray(16_000_001).inputStream().use { writePinnedModel(it, temp, LocalModel.DIGEST) }
+            }
+            assertArrayEquals(prior, modelFile.readBytes())
+        } finally { temp.delete() }
     }
 }

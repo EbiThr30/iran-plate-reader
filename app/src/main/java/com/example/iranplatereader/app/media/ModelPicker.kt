@@ -17,6 +17,10 @@ internal fun ModelPicker(
         Text("تشخیص تا تأیید مدل برای انتشار غیرفعال است.")
         return
     }
+    if (!LocalModel.activationAllowed) {
+        Text("تا تأیید مستند مجوز مدل، نصب و تشخیص متوقف است؛ فقط پیش‌نمایش فریم‌ها فعال است.")
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val bundled = remember(context) { LocalModel.bundled(context) }

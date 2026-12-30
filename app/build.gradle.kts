@@ -14,11 +14,17 @@ plugins {
 // Optional, explicitly cleared local artifact. Default and release builds stay weight-free.
 val approvedModelFile = providers.gradleProperty("lpiApprovedModel").orNull?.let { file(it) }
 val modelDistributionNotice = providers.gradleProperty("lpiPublicModelNotice").orNull?.let { file(it) }
+// LICENSE_DECISION is PENDING. Reject optional staging before any model input is read.
+val modelRightsReviewed = false
+check(modelRightsReviewed || (approvedModelFile == null && modelDistributionNotice == null)) {
+    "Model staging blocked: model/data rights review pending"
+}
 val debugModelAssets = layout.buildDirectory.dir("generated/lpi-model/debugAssets")
 val pinnedModelSha256 = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
 
 val stageApprovedDebugModel = tasks.register("stageApprovedDebugModel") {
     inputs.property("pinnedSha256", pinnedModelSha256)
+    inputs.property("modelRightsReviewed", modelRightsReviewed)
     approvedModelFile?.let { inputs.file(it) }
     modelDistributionNotice?.let { inputs.file(it) }
     outputs.dir(debugModelAssets)

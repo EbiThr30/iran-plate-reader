@@ -520,7 +520,11 @@ private fun ImportScreen(
         GlassPanel {
             SectionLead(R.drawable.lpi_ic_file, "ویدئوی انتخاب‌شده")
             when (state.recognitionMode) {
-                VideoRecognitionMode.NOT_STARTED -> Text("برای تشخیص پلاک، مدل آفلاین را انتخاب کنید.")
+                VideoRecognitionMode.NOT_STARTED -> Text(
+                    if (com.example.iranplatereader.app.media.LocalModel.activationAllowed)
+                        "برای تشخیص پلاک، مدل آفلاین را انتخاب کنید."
+                    else "مجوز مدل در انتظار بررسی است؛ تشخیص غیرفعال است."
+                )
                 VideoRecognitionMode.DECODE_ONLY -> Text("تشخیص پلاک اجرا نشده است؛ فقط فریم‌های ویدئو خوانده می‌شوند.")
                 VideoRecognitionMode.LOCAL_MODEL -> Text("موارد پیدا‌شده برای بازبینی: ${state.recognized}")
             }

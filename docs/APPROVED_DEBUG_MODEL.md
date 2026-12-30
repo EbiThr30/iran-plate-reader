@@ -1,3 +1,7 @@
+> **PENDING — the workflow below is historical guidance, not authorization.**
+> The current app and build reject activation/staging until a separately reviewed
+> model/data rights decision. See LICENSE_DECISION.md.
+
 # Approved model in a private debug APK
 
 The normal APK does **not** contain model weights. A licensed and cleared copy of

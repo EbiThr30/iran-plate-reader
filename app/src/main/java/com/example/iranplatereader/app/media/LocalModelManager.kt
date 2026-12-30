@@ -9,7 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal enum class LocalModelStatus {
-    RELEASE_BLOCKED, LOCAL_HASH_MATCH, LOCAL_INVALID, BUNDLED_UNVERIFIED, ABSENT,
+    RELEASE_BLOCKED, LICENSE_PENDING_ABSENT, LICENSE_PENDING_FILE_PRESENT, LOCAL_HASH_MATCH, LOCAL_INVALID, BUNDLED_UNVERIFIED, ABSENT,
 }
 
 @Composable
@@ -27,6 +27,8 @@ internal fun LocalModelManager(busy: Boolean) {
         else -> when (status) {
             null -> "در حال بررسی فایل محلی…"
             LocalModelStatus.RELEASE_BLOCKED -> "تشخیص در نسخهٔ انتشار تا تأیید مدل غیرفعال است."
+            LocalModelStatus.LICENSE_PENDING_ABSENT -> "مجوز مدل در انتظار بررسی است؛ فایل مدل در دسترس نیست و تشخیص غیرفعال است."
+            LocalModelStatus.LICENSE_PENDING_FILE_PRESENT -> "مجوز مدل در انتظار بررسی است؛ فایل موجود فعال نیست و بایت‌ها یا استنتاج بررسی نشده‌اند."
             LocalModelStatus.LOCAL_HASH_MATCH -> "هش فایل محلی مطابق قرارداد است؛ سازگاری و دقت واقعی هنوز باید آزموده شود."
             LocalModelStatus.LOCAL_INVALID -> "فایل محلی با قرارداد مدل مطابقت ندارد؛ پیش از پردازش بررسی لازم است."
             LocalModelStatus.BUNDLED_UNVERIFIED -> "فایل همراه برنامه موجود است؛ اینجا بایت‌ها و استنتاج بررسی نشده‌اند."

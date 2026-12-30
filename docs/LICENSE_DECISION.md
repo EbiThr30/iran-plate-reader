@@ -20,3 +20,25 @@ Owner decisions/evidence required (no claim yet):
    do not include public street identifiers or unapproved data.
 4. Approval of a compatible debug-only controlled validation plan;
    production/release inference stays blocked until separately validated.
+
+## Current blocked behavior and public metadata check
+
+The PENDING decision is enforced before manual picker installation, model-open,
+and direct native Engine initialization; optional Gradle staging also rejects
+model properties while PENDING. A local or bundled file is not an
+approval record. No settings toggle, dispatch input, or self-attested notice
+can enable in-app inference in this candidate. Preview and synthetic tests
+remain available. Separately reviewed source/CI changes are required after
+rights and validation scope are established.
+
+Publisher [file metadata](https://huggingface.co/shahriarhd/iranian-car-plate-recognition-yolov8/blob/main/iran_lpr_yolov8_640.onnx),
+[config](https://huggingface.co/shahriarhd/iranian-car-plate-recognition-yolov8/blob/main/config.json)
+and [class metadata](https://huggingface.co/shahriarhd/iranian-car-plate-recognition-yolov8/blob/main/classes.json)
+show 12.3 MB, the exact pinned digest, 41 classes, and the declared 640-input /
+45-by-8400 output interface. The six additional class categories outside the
+existing decoder's mapping remain unsupported; shape agreement is not a
+verified recognition result. No ONNX bytes were opened to confirm embedded
+metadata, dtype, device behavior or accuracy. The publisher MIT tag does not
+establish upstream rights; consult the applicable [Ultralytics terms](https://www.ultralytics.com/license)
+and actual checkpoint/data permissions. Real-device accuracy, latency and RAM:
+NOT MEASURED.

@@ -20,16 +20,32 @@ internal object LocalModel {
     private const val BUNDLED_ROOT = "lpi-model"
     private const val BUNDLED_FILE = "iran-640.onnx"
     private val installLock = Any()
+
+    // No reviewed model/data rights approval record exists. Only a separately reviewed source
+    // change may replace this PENDING decision; there is no runtime/user-supplied override.
+    private const val MODEL_RIGHTS_REVIEWED = false
+    val activationAllowed: Boolean
+        get() = com.example.iranplatereader.BuildConfig.DEBUG && MODEL_RIGHTS_REVIEWED
+
+    fun requireActivationAllowed() {
+        check(activationAllowed) { "Model activation blocked: rights review pending or release build" }
+    }
     private fun file(context: Context) = File(context.noBackupFilesDir, BUNDLED_FILE)
 
-    fun bundled(context: Context): Boolean =
-        com.example.iranplatereader.BuildConfig.DEBUG &&
-            runCatching { context.assets.list(BUNDLED_ROOT)?.contains(BUNDLED_FILE) == true }.getOrDefault(false)
+    private fun hasBundledFile(context: Context): Boolean =
+        runCatching { context.assets.list(BUNDLED_ROOT)?.contains(BUNDLED_FILE) == true }.getOrDefault(false)
 
-    /** Checks bytes only; does not open ORT, run inference, or materialize bundled assets. */
+    fun bundled(context: Context): Boolean = activationAllowed && hasBundledFile(context)
+
+    /** Presence-only while blocked; never opens ORT, runs inference, or materializes assets. */
     fun inspectLocalArtifact(context: Context): LocalModelStatus {
         if (!com.example.iranplatereader.BuildConfig.DEBUG) return LocalModelStatus.RELEASE_BLOCKED
         val artifact = file(context)
+        if (!activationAllowed) {
+            // File presence is not approval; do not read/hash/open any model bytes while PENDING.
+            return if (artifact.isFile || hasBundledFile(context)) LocalModelStatus.LICENSE_PENDING_FILE_PRESENT
+            else LocalModelStatus.LICENSE_PENDING_ABSENT
+        }
         if (artifact.isFile) {
             return if (runCatching { verifyModelDigest(artifact, DIGEST) }.getOrDefault(false))
                 LocalModelStatus.LOCAL_HASH_MATCH
@@ -38,15 +54,16 @@ internal object LocalModel {
         return if (bundled(context)) LocalModelStatus.BUNDLED_UNVERIFIED else LocalModelStatus.ABSENT
     }
 
-    fun installed(context: Context) = com.example.iranplatereader.BuildConfig.DEBUG &&
+    fun installed(context: Context) = activationAllowed &&
         (file(context).isFile || bundled(context))
 
     fun install(context: Context, uri: Uri) = synchronized(installLock) {
-        check(com.example.iranplatereader.BuildConfig.DEBUG)
+        requireActivationAllowed()
         materialize(context, probe = true) { requireNotNull(context.contentResolver.openInputStream(uri)) }
     }
 
     private fun materialize(context: Context, probe: Boolean, open: () -> InputStream) {
+        requireActivationAllowed()
         val target = file(context)
         val temp = File.createTempFile("onnx", ".tmp", context.noBackupFilesDir)
         try {
@@ -66,7 +83,7 @@ internal object LocalModel {
     }
 
     fun open(context: Context): Engine = synchronized(installLock) {
-        check(com.example.iranplatereader.BuildConfig.DEBUG)
+        requireActivationAllowed()
         val artifact = file(context)
         if (!verifyModelDigest(artifact, DIGEST)) {
             require(bundled(context)) { "Invalid or missing local model" }
@@ -125,7 +142,7 @@ internal fun modelToImage(modelX: Float, modelY: Float, lb: Letterbox): Pair<Flo
     Pair((modelX - lb.dx) / lb.scale, (modelY - lb.dy) / lb.scale)
 
 internal class Engine(file: File) : Closeable {
-    init { check(com.example.iranplatereader.BuildConfig.DEBUG) }
+    init { LocalModel.requireActivationAllowed() }
     private val env = OrtEnvironment.getEnvironment()
     private val session = OrtSession.SessionOptions().use {
         it.setIntraOpNumThreads(2)
