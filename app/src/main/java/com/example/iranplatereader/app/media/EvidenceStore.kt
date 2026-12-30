@@ -14,8 +14,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -37,60 +38,96 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
         private set
     private var saveCount = 0
 
+    // Test seam: pause after a successful publication but before the ID reaches the caller.
+    internal var afterPublicationForTest: (suspend () -> Unit)? = null
+
     internal fun failOnSave(number: Int) {
         failOnSaveNumber = number
         saveCount = 0
     }
 
     suspend fun save(bitmap: Bitmap): EvidenceImageId {
-        saveCount++
-        val failNumber = failOnSaveNumber
-        if (failNumber != null && saveCount >= failNumber) {
-            failOnSaveNumber = null
-            throw IOException("Injected evidence store failure")
-        }
         val id = EvidenceImageId(UUID.randomUUID())
         var published = false
         try {
             return withContext(Dispatchers.IO) {
-                require(!bitmap.isRecycled) { "Cannot save a recycled bitmap" }
-                currentCoroutineContext().ensureActive()
-                if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
-                    throw IOException("Cannot create private evidence directory")
-                }
-                val temporary = File.createTempFile("pending-", ".jpg.tmp", directory)
-                try {
-                    FileOutputStream(temporary).use { output ->
-                        val bounded = BoundedOutputStream(output, ZipExportLimits.MAX_IMAGE_BYTES)
-                        try {
-                            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, bounded)) {
+                writerLock.withLock {
+                    saveCount++
+                    val failNumber = failOnSaveNumber
+                    if (failNumber != null && saveCount >= failNumber) {
+                        failOnSaveNumber = null
+                        throw IOException("Injected evidence store failure")
+                    }
+                    require(!bitmap.isRecycled) { "Cannot save a recycled bitmap" }
+                    currentCoroutineContext().ensureActive()
+                    if ((!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) ||
+                        !Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                        throw IOException("Cannot create private evidence directory")
+                    }
+                    val key = directory.toPath().toAbsolutePath().normalize()
+                    if (key !in sweptDirectories) {
+                        EvidenceFileOperations.removeAbandonedTemps(key)
+                        sweptDirectories.add(key)
+                    }
+                    val temporary = File.createTempFile("pending-", ".jpg.tmp", directory)
+                    try {
+                        FileOutputStream(temporary).use { output ->
+                            val bounded = BoundedOutputStream(output, ZipExportLimits.MAX_IMAGE_BYTES)
+                            try {
+                                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, bounded)) {
+                                    currentCoroutineContext().ensureActive()
+                                    bounded.failure?.let { throw it }
+                                    throw IOException("Cannot encode evidence as JPEG")
+                                }
+                            } catch (error: IOException) {
                                 currentCoroutineContext().ensureActive()
                                 bounded.failure?.let { throw it }
-                                throw IOException("Cannot encode evidence as JPEG")
+                                throw error
                             }
-                        } catch (error: IOException) {
-                            currentCoroutineContext().ensureActive()
-                            bounded.failure?.let { throw it }
-                            throw error
+                            bounded.flush()
+                            output.fd.sync()
                         }
-                        bounded.flush()
-                        output.fd.sync()
+                        currentCoroutineContext().ensureActive()
+                        EvidenceFileOperations.publishAtomically(temporary.toPath(), imageFile(id).toPath())
+                        published = true
+                        afterPublicationForTest?.invoke()
+                        currentCoroutineContext().ensureActive()
+                        id
+                    } catch (failure: Throwable) {
+                        // Do not hide the original error behind a separate cleanup failure.
+                        try {
+                            Files.deleteIfExists(temporary.toPath())
+                        } catch (cleanup: Throwable) {
+                            sweptDirectories.remove(key)
+                            if (cleanup !== failure) failure.addSuppressed(cleanup)
+                        }
+                        throw failure
                     }
-                    currentCoroutineContext().ensureActive()
-                    Files.move(temporary.toPath(), imageFile(id).toPath())
-                    published = true
-                    id
-                } finally {
-                    Files.deleteIfExists(temporary.toPath())
                 }
             }
-        } catch (cancelled: CancellationException) {
+        } catch (failure: Throwable) {
             if (published) {
-                withContext(NonCancellable + Dispatchers.IO) {
-                    Files.deleteIfExists(imageFile(id).toPath())
+                // Publication succeeded but no caller received the ID; this file is not referenced.
+                // Keep the original error/cancellation if the cleanup itself fails.
+                try {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        writerLock.withLock { Files.deleteIfExists(imageFile(id).toPath()) }
+                    }
+                } catch (cleanup: Throwable) {
+                    if (cleanup !== failure) failure.addSuppressed(cleanup)
                 }
             }
-            throw cancelled
+            throw failure
+        }
+    }
+
+    /** Only incomplete temp filenames are eligible; published UUID JPEGs are never swept. */
+    internal suspend fun cleanupAbandonedTemporaryFiles(): Int = withContext(Dispatchers.IO) {
+        writerLock.withLock {
+            val key = directory.toPath().toAbsolutePath().normalize()
+            EvidenceFileOperations.removeAbandonedTemps(key).also {
+                if (Files.isDirectory(key, LinkOption.NOFOLLOW_LINKS)) sweptDirectories.add(key)
+            }
         }
     }
 
@@ -115,6 +152,9 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
 
     private companion object {
         val exportEvidenceLock = Mutex()
+        // The manifest has one application process. Keep a single writer lock across store instances.
+        val writerLock = Mutex()
+        val sweptDirectories = mutableSetOf<Path>()
     }
 
     private fun imageFile(imageId: EvidenceImageId): File = File(directory, "${imageId.value}.jpg")

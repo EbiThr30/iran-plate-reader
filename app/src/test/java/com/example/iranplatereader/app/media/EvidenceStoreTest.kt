@@ -17,10 +17,13 @@ import java.io.IOException
 import java.util.Random
 import java.util.UUID
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -122,6 +125,66 @@ class EvidenceStoreTest {
             val job = launch(start = CoroutineStart.UNDISPATCHED) { store.save(bitmap) }
             job.cancelAndJoin()
             assertEquals(before, directory.list()?.toSet().orEmpty())
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun cancellationAfterAtomicPublicationRemovesOnlyUnreturnedImage() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = EvidenceStore(context)
+        val directory = File(context.filesDir, "plate-evidence")
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        try {
+            val prior = store.save(bitmap)
+            val before = directory.list()?.toSet().orEmpty()
+            val published = CompletableDeferred<Unit>()
+            store.afterPublicationForTest = {
+                published.complete(Unit)
+                awaitCancellation()
+            }
+            val job = launch { store.save(bitmap) }
+            try {
+                withTimeout(5_000) { published.await() }
+                assertEquals(before.size + 1, requireNotNull(directory.list()).size)
+            } finally {
+                job.cancelAndJoin()
+                store.afterPublicationForTest = null
+            }
+            assertEquals(before, directory.list()?.toSet().orEmpty())
+            requireNotNull(store.openImage(prior)).inputStream.use { it.read() }
+            assertTrue(store.delete(prior))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun temporaryCleanupWaitsForWriterInAnotherStoreInstance() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val writer = EvidenceStore(context)
+        val sweeper = EvidenceStore(context)
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        writer.afterPublicationForTest = {
+            entered.complete(Unit)
+            resume.await()
+        }
+        try {
+            val saved = async { writer.save(bitmap) }
+            val cleanup = try {
+                withTimeout(5_000) { entered.await() }
+                async(start = CoroutineStart.UNDISPATCHED) { sweeper.cleanupAbandonedTemporaryFiles() }
+                    .also { assertNull(withTimeoutOrNull(200) { it.await() }) }
+            } finally {
+                resume.complete(Unit)
+            }
+            val id = saved.await()
+            assertEquals(0, cleanup.await())
+            requireNotNull(sweeper.openImage(id)).inputStream.use { it.read() }
+            assertTrue(sweeper.delete(id))
         } finally {
             bitmap.recycle()
         }
