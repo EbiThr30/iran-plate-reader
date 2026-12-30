@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.example.iranplatereader.core.model.NormalizedEvidenceBox
 
 @Entity(tableName = "projects")
 data class ProjectEntity(
@@ -108,7 +109,23 @@ data class VehicleResultEntity(
     val gps_lon: Double? = null,
     val frameImageId: String? = null,
     val cropImageId: String? = null,
+    // Coordinates of this exact stored full-frame/crop pair, not coordinates of a later observation.
+    @ColumnInfo(name = "bbox_x1") val bboxX1: Double? = null,
+    @ColumnInfo(name = "bbox_y1") val bboxY1: Double? = null,
+    @ColumnInfo(name = "bbox_x2") val bboxX2: Double? = null,
+    @ColumnInfo(name = "bbox_y2") val bboxY2: Double? = null,
 ) {
+    init { evidenceBox() }
+
+    /** All four values are supplied together, or all are null for unproven legacy bounds. */
+    fun evidenceBox(): NormalizedEvidenceBox? {
+        val coords = listOf(bboxX1, bboxY1, bboxX2, bboxY2)
+        if (coords.all { it == null }) return null
+        require(coords.none { it == null }) { "Incomplete evidence bounds" }
+        return NormalizedEvidenceBox(requireNotNull(bboxX1), requireNotNull(bboxY1),
+            requireNotNull(bboxX2), requireNotNull(bboxY2))
+    }
+
     override fun toString(): String =
         "VehicleResultEntity(id=$id, trackId=$trackId, confidence=$confidence, status=$status)"
 }

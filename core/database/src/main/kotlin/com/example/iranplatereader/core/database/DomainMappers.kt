@@ -124,6 +124,10 @@ fun VehicleResult.toEntity() = VehicleResultEntity(
     gps_lon = gpsLon,
     frameImageId = frameImageId,
     cropImageId = cropImageId,
+    bboxX1 = evidenceBox?.x1,
+    bboxY1 = evidenceBox?.y1,
+    bboxX2 = evidenceBox?.x2,
+    bboxY2 = evidenceBox?.y2,
 )
 
 fun VehicleResultEntity.toDomain() = VehicleResult(
@@ -142,6 +146,7 @@ fun VehicleResultEntity.toDomain() = VehicleResult(
     gpsLon = gps_lon,
     frameImageId = frameImageId,
     cropImageId = cropImageId,
+    evidenceBox = evidenceBox(),
 )
 
 private fun optionalInstant(seconds: Long?, nanos: Int?): Instant? {

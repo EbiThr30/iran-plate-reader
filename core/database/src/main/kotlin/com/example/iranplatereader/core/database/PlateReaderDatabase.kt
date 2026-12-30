@@ -19,7 +19,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BatchEntity::class,
         PlateEntryEntity::class,
     ],
-    version = 6,
+    // Schema 7 was an unshipped experiment, retained solely for its separate tests.
+    // The last shipped schema (6) migrates directly to the new schema 8.
+    version = 8,
     exportSchema = true,
 )
 abstract class PlateReaderDatabase : RoomDatabase() {
@@ -272,7 +274,17 @@ abstract class PlateReaderDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_8 = object : Migration(6, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Older image pairs have no reliable normalized bounds; never guess them.
+                db.execSQL("ALTER TABLE vehicle_results ADD COLUMN bbox_x1 REAL")
+                db.execSQL("ALTER TABLE vehicle_results ADD COLUMN bbox_y1 REAL")
+                db.execSQL("ALTER TABLE vehicle_results ADD COLUMN bbox_x2 REAL")
+                db.execSQL("ALTER TABLE vehicle_results ADD COLUMN bbox_y2 REAL")
+            }
+        }
+
         fun migrations(): Array<Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_8)
     }
 }

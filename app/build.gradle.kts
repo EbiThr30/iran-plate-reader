@@ -60,6 +60,7 @@ tasks.matching {
 android {
     namespace = "com.example.iranplatereader"
     sourceSets.getByName("debug").assets.srcDir(debugModelAssets.get().asFile)
+    sourceSets.getByName("androidTest").assets.srcDir(project(":core:database").file("schemas"))
     compileSdk {
         version = release(37) {
             minorApiLevel = 1

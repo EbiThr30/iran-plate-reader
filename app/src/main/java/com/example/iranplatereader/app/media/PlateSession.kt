@@ -8,6 +8,7 @@ import android.graphics.Paint
 import androidx.room.withTransaction
 import com.example.iranplatereader.core.database.*
 import com.example.iranplatereader.core.model.SourceKind
+import com.example.iranplatereader.core.model.NormalizedEvidenceBox
 import java.io.Closeable
 import java.time.Instant
 import java.util.UUID
@@ -62,6 +63,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
         }
         val source = if (kind == SourceKind.VIDEO_FILE) evidenceSource?.invoke() ?: bitmap else bitmap
         val bounds = scaledEvidenceBounds(b, bitmap.width, bitmap.height, source.width, source.height)
+        val normalized = bounds.normalized(source.width, source.height)
         val crop = Bitmap.createBitmap(source, bounds.left, bounds.top, bounds.width, bounds.height)
         try {
             val evidenceFrame = markedEvidenceFrame(source, bounds)
@@ -90,7 +92,9 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                                 append()
                                 db.vehicleResultDao().upsert(VehicleResultEntity(result,track,observation,
                                     text,text.takeIf { reading.valid },text.takeIf { reading.valid },score,status,null,null,
-                                    frameImageId=frameId.toString(),cropImageId=cropId.toString()))
+                                    frameImageId=frameId.toString(),cropImageId=cropId.toString(),
+                                    bboxX1=normalized.x1,bboxY1=normalized.y1,
+                                    bboxX2=normalized.x2,bboxY2=normalized.y2))
                                 if (previous == null) db.plateEntryDao().upsert(PlateEntryEntity(UUID.randomUUID().toString(),project,track,result))
                             }
                             if (frozen) {
@@ -188,6 +192,12 @@ internal fun Reading.hasBetterEvidenceThan(other: Reading): Boolean {
 internal data class EvidenceBounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width: Int get() = right - left
     val height: Int get() = bottom - top
+
+    fun normalized(frameWidth: Int, frameHeight: Int): NormalizedEvidenceBox {
+        require(frameWidth > 0 && frameHeight > 0)
+        return NormalizedEvidenceBox(left.toDouble() / frameWidth, top.toDouble() / frameHeight,
+            right.toDouble() / frameWidth, bottom.toDouble() / frameHeight)
+    }
 }
 
 internal fun scaledEvidenceBounds(
