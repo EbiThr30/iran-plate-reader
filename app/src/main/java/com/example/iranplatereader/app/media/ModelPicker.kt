@@ -13,10 +13,6 @@ internal fun ModelPicker(
     localArtifactInvalid: Boolean = false,
     onInstalled: () -> Unit = {},
 ) {
-    if (!com.example.iranplatereader.BuildConfig.DEBUG) {
-        Text("تشخیص تا تأیید مدل برای انتشار غیرفعال است.")
-        return
-    }
     if (!LocalModel.activationAllowed) {
         Text("تا تأیید مستند مجوز مدل، نصب و تشخیص متوقف است؛ فقط پیش‌نمایش فریم‌ها فعال است.")
         return
