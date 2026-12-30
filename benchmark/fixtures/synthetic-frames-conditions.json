@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "source": "invented_fixture",
+    "timing_source": "invented_fixture",
+    "preprocessing": "NOT MEASURED",
+    "inference": "NOT MEASURED",
+    "device": "none"
+  },
+  "samples": [
+    {
+      "id": "s1",
+      "condition": "clear",
+      "latency_ms": 10,
+      "ground_truth": [
+        {
+          "class": "plate",
+          "bbox": [
+            0,
+            0,
+            10,
+            5
+          ],
+          "text": "MARKER_A"
+        }
+      ],
+      "predictions": [
+        {
+          "class": "plate",
+          "bbox": [
+            0,
+            0,
+            10,
+            5
+          ],
+          "text": "MARKER_A",
+          "score": 0.9
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "condition": "motion_blur",
+      "latency_ms": 20,
+      "ground_truth": [
+        {
+          "class": "plate",
+          "bbox": [
+            0,
+            0,
+            10,
+            5
+          ],
+          "text": "MARKER_B"
+        }
+      ],
+      "predictions": [
+        {
+          "class": "plate",
+          "bbox": [
+            0,
+            0,
+            10,
+            5
+          ],
+          "text": "MARKER_C",
+          "score": 0.9
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "condition": "low_light",
+      "latency_ms": 30,
+      "ground_truth": [
+        {
+          "class": "plate",
+          "bbox": [
+            0,
+            0,
+            10,
+            5
+          ],
+          "text": "MARKER_D"
+        }
+      ],
+      "predictions": []
+    },
+    {
+      "id": "s4",
+      "condition": "steep_angle",
+      "latency_ms": 40,
+      "ground_truth": [
+        {
+          "class": "plate",
+          "bbox": [
+            0,
+            0,
+            10,
+            5
+          ],
+          "text": "MARKER_E"
+        }
+      ],
+      "predictions": [
+        {
+          "class": "plate",
+          "bbox": [
+            0,
+            0,
+            10,
+            5
+          ],
+          "text": "MARKER_E",
+          "score": 0.9
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "condition": "low_light",
+      "latency_ms": 50,
+      "ground_truth": [],
+      "predictions": [
+        {
+          "class": "plate",
+          "bbox": [
+            0,
+            0,
+            10,
+            5
+          ],
+          "text": "MARKER_F",
+          "score": 0.9
+        }
+      ]
+    }
+  ]
+}
