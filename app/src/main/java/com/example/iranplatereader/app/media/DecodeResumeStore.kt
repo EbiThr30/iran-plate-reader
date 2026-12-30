@@ -3,6 +3,7 @@ package com.example.iranplatereader.app.media
 import android.content.Context
 import android.net.Uri
 
+/** Decoder position and source identity only; not a recognition/model/session checkpoint. */
 internal data class SavedDecode(val uri: Uri, val fingerprint: String, val checkpoint: DecodeCheckpoint)
 
 internal class DecodeResumeStore(context: Context) {

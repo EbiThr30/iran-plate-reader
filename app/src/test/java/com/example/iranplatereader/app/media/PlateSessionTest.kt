@@ -17,9 +17,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlateSessionTest {
     @Test fun savesOnceAndExportsCorrectionsWithEvidence() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -38,7 +40,7 @@ class PlateSessionTest {
                 assertEquals(2,db.plateObservationDao().countByTrack(track.id))
                 val entry = db.plateEntryDao().getByBatch(batch.id).single()
                 assertEquals("needs_review",entry.reviewStatus)
-                val repository = RoomBatchRepository(db)
+                val repository = RoomBatchRepository(db, store)
                 repository.savePlate(entry.id,"12ب34568")
                 repository.addViolation("synthetic violation")
                 repository.addAddress("synthetic inherited address")
@@ -222,7 +224,7 @@ class PlateSessionTest {
     }
 
     @Test fun manualCorrectionSurvivesStrongerObservation() = withSession { session, db, store, bitmap ->
-        val repo = RoomBatchRepository(db)
+        val repo = RoomBatchRepository(db, store)
         repo.addViolation("تجاوز سرعت")
         repo.addAddress("تهران، آزادي")
         val violation = db.violationTypeDao().getAll().single()
@@ -254,7 +256,7 @@ class PlateSessionTest {
     }
 
     @Test fun staleReviewedPairCannotBeApprovedAndFreshPairCan() = withSession { session, db, store, bitmap ->
-        val repo = RoomBatchRepository(db)
+        val repo = RoomBatchRepository(db, store)
         val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
         session.record(db, store, bitmap, 0, Reading(box, "TEST", .6f, valid = false))
         val batch = db.batchDao().getAll().single()
@@ -276,7 +278,7 @@ class PlateSessionTest {
     }
 
     @Test fun staleBulkSelectionRollsBackAllRows() = withSession { session, db, store, bitmap ->
-        val repo = RoomBatchRepository(db)
+        val repo = RoomBatchRepository(db, store)
         val a = Hit(0, .9f, 80f, 100f, 60f, 36f)
         val b = a.copy(x = 240f)
         session.record(db, store, bitmap, 0, Reading(a, "TEST-A", .8f, valid = false))

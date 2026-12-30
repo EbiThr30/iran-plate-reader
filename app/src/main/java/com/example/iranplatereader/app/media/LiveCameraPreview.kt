@@ -53,42 +53,60 @@ fun LiveCameraPreview() {
     var permissionGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
-    var active by remember { mutableStateOf(false) }
+    var session by remember { mutableStateOf(CameraPreviewStatus()) }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var timestampNs by remember { mutableStateOf<Long?>(null) }
+    var permissionError by remember { mutableStateOf<String?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var zoomState by remember { mutableStateOf<ZoomState?>(null) }
     var requestedZoom by remember { mutableStateOf(1f) }
     var zoomError by remember { mutableStateOf<String?>(null) }
     var zoomRequestId by remember { mutableStateOf(0L) }
+    fun resetZoom() {
+        camera = null
+        zoomState = null
+        requestedZoom = 1f
+        zoomError = null
+        zoomRequestId++
+    }
+    fun stopPreview() {
+        session = session.stop()
+        resetZoom()
+    }
+    fun startPreview() {
+        resetZoom()
+        // Candidate presence is not proof of model validity. A successful
+        // processor result is needed before showing a recognition count.
+        session = session.start(LocalModel.installed(context))
+    }
     val requestPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permissionGranted = granted
-        active = granted
-        error = if (granted) null else "اجازهٔ دوربین داده نشد؛ در صورت نیاز آن را در تنظیمات برنامه فعال کنید."
+        permissionError = if (granted) null else "اجازهٔ دوربین داده نشد؛ در صورت نیاز آن را در تنظیمات برنامه فعال کنید."
+        if (granted && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            startPreview()
+        } else stopPreview()
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                if (!permissionGranted) active = false
+                if (!permissionGranted && session.active) stopPreview()
+            } else if (event == Lifecycle.Event.ON_STOP && session.active) {
+                // A backgrounded preview never silently resumes an old session.
+                stopPreview()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var records by remember { mutableStateOf<Int?>(null) }
-    Text("دوربین موبایل — مدل را پیش از شروع دوربین انتخاب کنید.")
-    records?.let { Text("پلاک‌های ثبت‌شده در این نوبت: $it") }
+    Text("دوربین موبایل — بدون مدل معتبر فقط پیش‌نمایش ممکن است؛ تشخیص و ثبت پلاک انجام نمی‌شود.")
     Text("با خروج از این صفحه دوربین متوقف می‌شود. زمان فریم، ساعت واقعی نیست.")
-    if (!active) {
+    if (!session.active) {
         Button(onClick = {
-            error = null
-            timestampNs = null
+            permissionError = null
             permissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
             if (permissionGranted) {
-                active = true
+                startPreview()
             } else {
                 permissionRequested = true
                 requestPermission.launch(Manifest.permission.CAMERA)
@@ -96,24 +114,42 @@ fun LiveCameraPreview() {
         }) { Text("شروع دوربین موبایل") }
         if (permissionRequested && !permissionGranted) Text("برای پیش‌نمایش، اجازهٔ دوربین لازم است.")
     } else {
-        OutlinedButton(onClick = { active = false; timestampNs = null }) { Text("توقف دوربین") }
+        val generation = session.generation
+        OutlinedButton(onClick = { stopPreview() }) { Text("توقف دوربین") }
+        when (session.recognition) {
+            CameraRecognitionStatus.PREVIEW_ONLY ->
+                Text("مدل محلی در دسترس نیست؛ فقط پیش‌نمایش، بدون تشخیص یا ثبت پلاک.")
+            CameraRecognitionStatus.CHECKING_MODEL ->
+                Text("در انتظار بررسی مدل و دریافت فریم؛ تشخیص هنوز تأیید نشده است.")
+            CameraRecognitionStatus.PROCESSING ->
+                Text("پردازش مدل محلی؛ موارد ثبت‌شده نیازمند بازبینی هستند.")
+            CameraRecognitionStatus.FAILED ->
+                Text("تشخیص متوقف است؛ برای تلاش دوباره دوربین را متوقف و از نو شروع کنید.")
+            CameraRecognitionStatus.IDLE -> Unit
+        }
+        session.records?.let {
+            Text("موارد ثبت‌شده برای بازبینی در این نوبت: $it")
+        }
         val view = remember(context) { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
         AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(240.dp))
         CameraBinding(
             view = view,
-            onCount = { records = it },
-            onTimestamp = { timestampNs = it },
-            onError = { error = it },
+            sessionGeneration = generation,
+            attemptModel = session.recognition != CameraRecognitionStatus.PREVIEW_ONLY,
+            onCount = { session = session.processed(generation, it) },
+            onTimestamp = { session = session.frame(generation, it) },
+            onCameraError = { session = session.camera(generation, it) },
+            onRecognitionError = { session = session.recognitionFailed(generation, it) },
             onCamera = {
-                camera = it
-                if (it == null) {
-                    zoomRequestId++
-                    zoomError = null
+                if (session.accepts(generation)) {
+                    if (it == null) resetZoom() else camera = it
                 }
             },
             onZoom = { state ->
-                zoomState = state
-                if (state != null) requestedZoom = state.zoomRatio
+                if (session.accepts(generation)) {
+                    zoomState = state
+                    if (state != null) requestedZoom = state.zoomRatio
+                }
             },
         )
         val currentZoom = zoomState
@@ -155,23 +191,28 @@ fun LiveCameraPreview() {
             Text("انتخاب لنز تله به پشتیبانی دستگاه بستگی دارد.")
         }
         zoomError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        timestampNs?.let { Text("زمان فریم دوربین: $it نانوثانیه") }
+        session.timestampNs?.let { Text("زمان فریم دوربین: $it نانوثانیه") }
     }
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    permissionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    session.cameraError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    session.recognitionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }
 
 @Composable
 private fun CameraBinding(
     view: PreviewView,
-    onCount: (Int?) -> Unit,
+    sessionGeneration: Long,
+    attemptModel: Boolean,
+    onCount: (Int) -> Unit,
     onTimestamp: (Long) -> Unit,
-    onError: (String?) -> Unit,
+    onCameraError: (String?) -> Unit,
+    onRecognitionError: (String) -> Unit,
     onCamera: (Camera?) -> Unit,
     onZoom: (ZoomState?) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(view, lifecycleOwner) {
+    DisposableEffect(view, lifecycleOwner, sessionGeneration) {
         val disposed = AtomicBoolean(false)
         val executor = Executors.newSingleThreadExecutor()
         val mainExecutor = ContextCompat.getMainExecutor(context)
@@ -202,7 +243,6 @@ private fun CameraBinding(
         var lastUpdate: Long? = null
         var processor: PlateProcessor? = null
         var attempted = false
-        onCount(null)
         analysis.setAnalyzer(executor) { frame ->
             try {
                 val now = SystemClock.elapsedRealtime()
@@ -211,8 +251,13 @@ private fun CameraBinding(
                     val timestamp = frame.imageInfo.timestamp
                     if (!attempted) {
                         attempted = true
-                        if (LocalModel.installed(context)) processor = PlateProcessor(context,
+                        if (attemptModel && LocalModel.installed(context)) processor = PlateProcessor(context,
                             PlateSession(com.example.iranplatereader.core.model.SourceKind.LIVE_CAMERA))
+                        else if (attemptModel) {
+                            mainExecutor.execute {
+                                if (!disposed.get()) onRecognitionError("مدل محلی دیگر در دسترس نیست.")
+                            }
+                        }
                     }
                     processor?.let { pipeline ->
                         withCameraBitmap(
@@ -232,9 +277,14 @@ private fun CameraBinding(
                     mainExecutor.execute { if (!disposed.get()) onTimestamp(timestamp) }
                 }
             } catch (_: Exception) {
-                processor?.close()
+                runCatching { processor?.close() }
                 processor = null
-                mainExecutor.execute { if (!disposed.get()) onError("تشخیص متوقف شد. مدل و فضای ذخیره‌سازی را بررسی کنید.") }
+                mainExecutor.execute {
+                    if (!disposed.get()) {
+                        if (attemptModel) onRecognitionError("خطای تشخیص؛ مدل و فضای ذخیره‌سازی را بررسی کنید.")
+                        else onCameraError("خطای پیش‌نمایش دوربین؛ دوربین را متوقف و دوباره شروع کنید.")
+                    }
+                }
             } finally {
                 frame.close()
             }
@@ -245,9 +295,9 @@ private fun CameraBinding(
         val cameraObserver = Observer<CameraState> { state ->
             if (!disposed.get()) {
                 if (state.error != null) {
-                    onError("خطای دوربین؛ دسترسی و وضعیت دستگاه را بررسی کنید.")
+                    onCameraError("خطای دوربین؛ دسترسی و وضعیت دستگاه را بررسی کنید.")
                 } else if (state.type == CameraState.Type.OPEN) {
-                    onError(null)
+                    onCameraError(null)
                 }
             }
         }
@@ -263,16 +313,18 @@ private fun CameraBinding(
                     camera?.cameraInfo?.zoomState?.observe(lifecycleOwner, zoomObserver)
                     onCamera(camera)
                 } catch (_: ExecutionException) {
-                    onError("آماده‌سازی دوربین ممکن نیست.")
+                    onCameraError("آماده‌سازی دوربین ممکن نیست.")
+                } catch (_: CancellationException) {
+                    onCameraError("آماده‌سازی دوربین لغو شد؛ دوباره شروع کنید.")
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
-                    onError("آماده‌سازی دوربین قطع شد.")
+                    onCameraError("آماده‌سازی دوربین قطع شد.")
                 } catch (_: IllegalArgumentException) {
-                    onError("دوربین پشت یا ترکیب پیش‌نمایش و فریم روی این دستگاه پشتیبانی نمی‌شود.")
+                    onCameraError("دوربین پشت یا ترکیب پیش‌نمایش و فریم روی این دستگاه پشتیبانی نمی‌شود.")
                 } catch (_: IllegalStateException) {
-                    onError("شروع دوربین در وضعیت فعلی دستگاه ممکن نیست.")
+                    onCameraError("شروع دوربین در وضعیت فعلی دستگاه ممکن نیست.")
                 } catch (_: SecurityException) {
-                    onError("دسترسی به دوربین در دسترس نیست.")
+                    onCameraError("دسترسی به دوربین در دسترس نیست.")
                 }
             }
         }, mainExecutor)

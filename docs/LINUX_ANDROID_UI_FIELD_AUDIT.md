@@ -39,3 +39,17 @@ inference is run. Existing UI tests are updated to operational routes.
 The CI script checks PNG signatures/dimensions and exact screenshot count;
 an incomplete archive is not a successful audit. Physical-phone/model/GPS
 acceptance remains separately required.
+
+## Android UX review — integrated candidate
+Reviewed the actual 320×640 synthetic emulator captures, then compared the
+Linux reference functional categories above. The previous Android UI used
+long undifferentiated text, repetitive outlined controls, small touch targets,
+and placed the primary input actions below model/options. The mobile redesign
+keeps the existing local workflow and truthfully unavailable states rather
+than transplanting desktop layout or network controls. It adds static card
+surfaces, active icon+label navigation, four dashboard count cards,
+prioritized video/phone actions, grouped report/filter/evidence/manual-review
+and export panels, and 48–56dp targets. No image bytes, approval or export
+contract changed. Palette contrast checks and eight vector XML parses passed;
+new actual emulator screenshots, large-font/device acceptance and real model
+accuracy remain pending until measured. No dummy Linux controls are added.

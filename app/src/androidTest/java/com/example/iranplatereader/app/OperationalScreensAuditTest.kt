@@ -1,6 +1,8 @@
 package com.example.iranplatereader.app
 
 import android.graphics.Bitmap
+import android.os.SystemClock
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -17,6 +19,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -61,6 +65,31 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("violation_title").assertIsEnabled()
     }
 
+    /** Set the real editable TextField in one semantics operation, then close IME
+     * before interacting with a separate control in the small emulator viewport. */
+    private fun enterViolationTitle(value: String) {
+        waitForViolationCatalog()
+        val field = compose.onNodeWithTag("violation_title").performScrollTo()
+            .assertIsDisplayed().assertIsEnabled()
+        field.performTextReplacement(value)
+        compose.waitForIdle()
+        assertEquals(value, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        hideIme()
+        assertEquals(value, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    private fun clickViolationAction(matcher: SemanticsMatcher) {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(matcher and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(matcher).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+    }
+
+    private fun finishViolationChange() {
+        waitForViolationCatalog()
+        compose.onNodeWithText("خواندن یا ذخیرهٔ فهرست انجام نشد.").assertDoesNotExist()
+    }
+
     private fun selectDarkTheme() {
         screen("SETTINGS", "تنظیمات")
         compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
@@ -84,20 +113,64 @@ class OperationalScreensAuditTest {
         compose.waitForIdle()
     }
 
+    private data class ForegroundState(val focused: Boolean, val activePackage: String?) {
+        fun matches(target: String) = focused && activePackage == target
+    }
+
+    /** A valid PNG is not proof of an unobstructed app screen. In particular a
+     * launcher ANR can sit over the app while its Compose semantics still pass. */
+    private fun foregroundState(): ForegroundState {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        var focused = false
+        instrumentation.runOnMainSync { focused = compose.activity.window.decorView.hasWindowFocus() }
+        val root = instrumentation.uiAutomation.rootInActiveWindow
+        val activePackage = root?.packageName?.toString()
+        @Suppress("DEPRECATION")
+        root?.recycle()
+        return ForegroundState(focused, activePackage)
+    }
+
     private fun snap(name: String, anchor: SemanticsNodeInteraction? = null) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val target = instrumentation.targetContext.packageName
+        val directory = File(instrumentation.targetContext.filesDir, "synthetic-screenshots")
+        check(directory.isDirectory || directory.mkdirs())
+        val outputFile = File(directory, "$name.png")
+        // A failed recapture must not leave the old PNG eligible for the manifest.
+        check(!outputFile.exists() || outputFile.delete())
         hideIme()
         anchor?.performScrollTo()?.assertIsDisplayed()
         compose.waitForIdle()
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.waitForIdleSync()
-        val directory = File(instrumentation.targetContext.filesDir, "synthetic-screenshots")
-        check(directory.isDirectory || directory.mkdirs())
-        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        try {
-            File(directory, "$name.png").outputStream().use { output ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+
+        // Accessibility root can be briefly absent during navigation even when
+        // the Activity has focus. Wait, but never accept a null/foreign root or
+        // missing focus. If a capture loses this guarantee, discard it and try
+        // a fresh capture within the same bounded deadline. No dialogs hidden.
+        val deadline = SystemClock.elapsedRealtime() + 8_000L
+        var last: ForegroundState
+        do {
+            last = foregroundState()
+            if (last.matches(target)) {
+                val bitmap = instrumentation.uiAutomation.takeScreenshot()
+                if (bitmap != null) {
+                    try {
+                        last = foregroundState()
+                        if (last.matches(target)) {
+                            outputFile.outputStream().use { output ->
+                                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                            }
+                            return
+                        }
+                    } catch (failure: Throwable) {
+                        outputFile.delete()
+                        throw failure
+                    } finally { bitmap.recycle() }
+                }
             }
-        } finally { bitmap.recycle() }
+            SystemClock.sleep(100L)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        error("Screenshot $name is not an unobstructed app window after waiting: focus=${last.focused}, activePackage=${last.activePackage}")
     }
 
     private fun requireEmptyDb() {
@@ -121,6 +194,10 @@ class OperationalScreensAuditTest {
         snap("01-dashboard", compose.onNodeWithTag("page-title"))
         screen("IMPORT", "انتخاب ورودی")
         compose.onNodeWithText("انتخاب فایل ویدئو").assertIsEnabled()
+        expect("مجوز مدل در انتظار بررسی است؛ تشخیص غیرفعال است و فقط پیش‌نمایش فریم‌های ویدئو ممکن است")
+        expect("تا تأیید مستند مجوز مدل، نصب و تشخیص متوقف است")
+        compose.onNodeWithText("انتخاب مدل آفلاین").assertDoesNotExist()
+        compose.onNodeWithText("جایگزینی فایل مدل نامعتبر").assertDoesNotExist()
         snap("02-import", compose.onNodeWithTag("page-title"))
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().performClick()
         compose.onNodeWithTag("sampling_ECONOMY").assertTextContains("✓", substring = true)
@@ -139,9 +216,13 @@ class OperationalScreensAuditTest {
         expect("تعداد گروه‌های نمایش‌داده‌شده")
         snap("06-history-empty", compose.onNodeWithTag("page-title"))
         screen("MODELS", "مدیریت مدل")
+        expect("مجوز مدل در انتظار بررسی است")
         expect("فایل مدل در دسترس نیست")
+        compose.onNodeWithText("انتخاب مدل آفلاین").assertDoesNotExist()
         compose.onNodeWithText("بررسی دوبارهٔ وضعیت فایل").performScrollTo().performClick()
+        expect("مجوز مدل در انتظار بررسی است")
         expect("فایل مدل در دسترس نیست")
+        compose.onNodeWithText("انتخاب مدل آفلاین").assertDoesNotExist()
         snap("07-models")
         screen("SETTINGS", "تنظیمات")
         expect("✓ تیره")
@@ -160,27 +241,41 @@ class OperationalScreensAuditTest {
         val prefix = "عنوان آزمایشی UI"
         val db = PlateReaderDatabase.create(compose.activity.applicationContext)
         try {
-            compose.onNodeWithTag("violation_title").performScrollTo().performTextInput(prefix)
-            compose.onNodeWithTag("violation_add").performScrollTo().performClick()
+            // The test starts from an empty disposable catalog, not operator data.
+            assertTrue(runBlocking { db.violationTypeDao().getAll().isEmpty() })
+            enterViolationTitle(prefix)
+            clickViolationAction(hasTestTag("violation_add"))
+            finishViolationChange()
+            val added = runBlocking { db.violationTypeDao().getAll().single() }
+            assertEquals(prefix, added.label)
+            assertTrue(added.isActive)
             expect("$prefix • فعال")
-            waitForViolationCatalog()
             compose.onNodeWithText("$prefix • فعال").performScrollTo()
             snap("11-settings-violation-added")
-            compose.onNodeWithTag("violation_title").performScrollTo().performTextClearance()
-            compose.onNodeWithTag("violation_title").performTextInput("$prefix جدید")
-            compose.onNodeWithText("جایگزینی با عنوان جدید").performScrollTo().performClick()
+
+            val replacementTitle = "$prefix جدید"
+            enterViolationTitle(replacementTitle)
+            clickViolationAction(hasText("جایگزینی با عنوان جدید"))
+            finishViolationChange()
+            val replaced = runBlocking { db.violationTypeDao().getAll() }
+            assertFalse(replaced.single { it.id == added.id }.isActive)
+            val replacement = replaced.single { it.label == replacementTitle }
+            assertTrue(replacement.isActive)
+            assertNotEquals(added.id, replacement.id)
             expect("$prefix جدید • فعال")
-            waitForViolationCatalog()
-            compose.onNodeWithText("غیرفعال کردن").performScrollTo().performClick()
+
+            clickViolationAction(hasText("غیرفعال کردن"))
+            finishViolationChange()
+            assertFalse(runBlocking { db.violationTypeDao().getAll().single { it.id == replacement.id }.isActive })
             expect("$prefix جدید • غیرفعال")
-            waitForViolationCatalog()
         } finally {
-            runBlocking {
-                db.violationTypeDao().getAll().filter { it.label.startsWith(prefix) }.forEach {
-                    db.violationTypeDao().deleteById(it.id)
+            try {
+                runBlocking {
+                    db.violationTypeDao().getAll().filter { it.label.startsWith(prefix) }.forEach {
+                        db.violationTypeDao().deleteById(it.id)
+                    }
                 }
-            }
-            db.close()
+            } finally { db.close() }
         }
         compose.onNodeWithTag("page-title").performScrollTo()
         compose.onNodeWithText("منابع ورودی").performScrollTo().performClick()
@@ -196,6 +291,71 @@ class OperationalScreensAuditTest {
         compose.onNodeWithText("مشاهده متن مجوز فونت").performScrollTo().performClick()
         compose.onNodeWithText("بستن متن مجوز فونت").assertExists()
         snap("15-about-license")
+
+        // The previous dark captures remain mandatory; capture a real light
+        // theme selected through the existing persisted settings UI as well.
+        screen("SETTINGS", "تنظیمات")
+        compose.onNodeWithText("عمومی").performScrollTo().performClick()
+        compose.onNodeWithTag("theme_LIGHT").performScrollTo().performClick()
+        expect("✓ روشن")
+        compose.onNodeWithTag("theme_LIGHT").assertTextContains("✓ روشن")
+        snap("21-light-settings", compose.onNodeWithTag("page-title"))
+        screen("DASHBOARD", "داشبورد")
+        expect("مرکز ثبت و بازبینی پلاک")
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("dashboard_count_0") and hasText("0")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("dashboard_count_0").assertTextEquals("0")
+        snap("22-light-dashboard", compose.onNodeWithTag("page-title"))
+        screen("IMPORT", "انتخاب ورودی")
+        compose.onNodeWithText("انتخاب فایل ویدئو").assertIsEnabled()
+        expect("مجوز مدل در انتظار بررسی است؛ تشخیص غیرفعال است و فقط پیش‌نمایش فریم‌های ویدئو ممکن است")
+        compose.onNodeWithText("انتخاب مدل آفلاین").assertDoesNotExist()
+        snap("23-light-import", compose.onNodeWithTag("page-title"))
+        screen("REPORTS", "گزارش و خروجی")
+        expect("فقط انتخاب‌های تأییدشده و دارای شواهد قابل خروجی‌اند.")
+        expect("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
+        snap("24-light-reports", compose.onNodeWithTag("page-title"))
+        screen("SETTINGS", "تنظیمات")
+        compose.onNodeWithText("عمومی").performScrollTo().performClick()
+        compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
+        expect("✓ تیره")
+    }
+
+    @Test fun dashboardRefreshReadsLocalChangesAndReloadsAfterNavigation() {
+        requireEmptyDb()
+        fun expectCounts(total: String, pending: String) {
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasTestTag("dashboard_count_0") and hasText(total)).fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodes(hasTestTag("dashboard_count_1") and hasText(pending)).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("dashboard_count_0").assertTextEquals(total)
+            compose.onNodeWithTag("dashboard_count_1").assertTextEquals(pending)
+        }
+        screen("DASHBOARD", "داشبورد")
+        expectCounts("0", "0")
+        val db = PlateReaderDatabase.create(compose.activity.applicationContext)
+        try {
+            runBlocking {
+                db.projectDao().insert(ProjectEntity("ui-dash-p","Synthetic dashboard fixture",1,0,"VIDEO_FILE",null,1,1))
+                db.vehicleTrackDao().upsert(VehicleTrackEntity("ui-dash-t","ui-dash-p",0,1,1,1,1))
+                db.vehicleResultDao().upsert(VehicleResultEntity("ui-dash-r","ui-dash-t",null,null,null,"SYNTHETIC",0.0,"needs_review",null,null))
+                db.batchDao().upsert(BatchEntity("ui-dash-b","Synthetic dashboard batch","ui-dash-p",1,0))
+                db.plateEntryDao().upsert(PlateEntryEntity("ui-dash-e","ui-dash-b","ui-dash-t","ui-dash-r"))
+            }
+            // A second Room handle writes; the visible snapshot must refresh on request.
+            compose.onNodeWithTag("dashboard_refresh").performScrollTo().assertIsEnabled().performClick()
+            expectCounts("1", "1")
+            screen("IMPORT", "انتخاب ورودی")
+            runBlocking { assertEquals(1, db.projectDao().deleteById("ui-dash-p")) }
+            // Re-entering Home refreshes without an explicit button press.
+            screen("DASHBOARD", "داشبورد")
+            expectCounts("0", "0")
+        } finally {
+            // A failed fixture cleanup must still release its independently opened handle.
+            try { runBlocking { db.projectDao().deleteById("ui-dash-p") } }
+            finally { db.close() }
+        }
     }
 
     @Test fun captureSyntheticRecordAndVerifyApprovalGates() {
@@ -240,8 +400,9 @@ class OperationalScreensAuditTest {
             compose.onNodeWithText("بازکردن دوباره برای بازبینی").performClick()
             expect("ذخیره پلاک و نیازمند بازبینی")
         } finally {
-            runBlocking { db.projectDao().deleteById("ui-audit-p") }
-            db.close()
+            // A failed fixture cleanup must still release its independently opened handle.
+            try { runBlocking { db.projectDao().deleteById("ui-audit-p") } }
+            finally { db.close() }
         }
     }
 }

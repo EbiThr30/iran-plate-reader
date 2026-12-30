@@ -5,6 +5,7 @@ import com.example.iranplatereader.core.model.ExportJob
 import com.example.iranplatereader.core.model.ExportJobId
 import com.example.iranplatereader.core.model.ExportJobStatus
 import com.example.iranplatereader.core.model.ObservationId
+import com.example.iranplatereader.core.model.NormalizedEvidenceBox
 import com.example.iranplatereader.core.model.PlateObservation
 import com.example.iranplatereader.core.model.Project
 import com.example.iranplatereader.core.model.ProjectId
@@ -37,6 +38,24 @@ class DomainMappersTest {
             row.copy(frameImageId = null, cropImageId = null))) {
             assertEquals(original, original.toDomain().toEntity())
         }
+    }
+
+    @Test
+    fun normalizedEvidenceBoundsRoundTripAndRejectIncompleteOrReversedValues() {
+        val row = VehicleResultEntity(
+            UUID.randomUUID().toString(), UUID.randomUUID().toString(), null,
+            null, null, null, null, "needs_review", null, null,
+            frameImageId = UUID.randomUUID().toString(), cropImageId = UUID.randomUUID().toString(),
+        )
+        assertEquals(null, row.toDomain().evidenceBox)
+        val box = NormalizedEvidenceBox(0.0, 0.1, 0.9, 1.0)
+        val withBox = row.copy(bboxX1 = box.x1, bboxY1 = box.y1, bboxX2 = box.x2, bboxY2 = box.y2)
+        assertEquals(box, withBox.toDomain().evidenceBox)
+        assertEquals(withBox, withBox.toDomain().toEntity())
+        assertThrows(IllegalArgumentException::class.java) { row.copy(bboxX1 = 0.2) }
+        assertThrows(IllegalArgumentException::class.java) { withBox.copy(bboxX1 = 0.95) }
+        assertThrows(IllegalArgumentException::class.java) { withBox.copy(bboxY2 = Double.NaN) }
+        assertThrows(IllegalArgumentException::class.java) { withBox.copy(bboxX1 = -0.1) }
     }
 
     @Test

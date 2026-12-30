@@ -3,17 +3,24 @@ package com.example.iranplatereader.app.ui.dashboard
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.example.iranplatereader.R
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.iranplatereader.app.media.DecodeStatus
@@ -51,15 +58,37 @@ internal fun SourceStatusPanel(decode: DecodeStatus, modifier: Modifier = Modifi
     val gpsEnabled = runCatching {
         context.getSystemService(LocationManager::class.java)?.isLocationEnabled
     }.getOrNull()
-    OutlinedCard(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface.copy(alpha = .97f),
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("وضعیت منابع ورودی", style = MaterialTheme.typography.titleMedium)
-            Text("دوربین گوشی: ${phoneSourceLabel(hasCamera, cameraGranted, decode)}")
-            Text("ویدئو: ${videoSourceLabel(decode)}")
-            Text("دوربین خارجی / شبکه‌ای: در این نسخه متصل نمی‌شود")
-            Text("GPS: ${gpsSystemLabel(gpsEnabled)}")
-            Text("GPS شواهد: غیرفعال؛ هیچ مختصاتی ذخیره یا ارسال نمی‌شود")
-            Text("سرور: غیرفعال • برنامه آفلاین")
+            SourceLine(R.drawable.lpi_ic_camera, "دوربین گوشی: ${phoneSourceLabel(hasCamera, cameraGranted, decode)}")
+            SourceLine(R.drawable.lpi_ic_video, "ویدئو: ${videoSourceLabel(decode)}")
+            Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceVariant,
+                contentColor = colors.onSurfaceVariant) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("دوربین خارجی / شبکه‌ای: در این نسخه متصل نمی‌شود", style = MaterialTheme.typography.bodyMedium)
+                    Text("GPS: ${gpsSystemLabel(gpsEnabled)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("GPS شواهد: غیرفعال؛ هیچ مختصاتی ذخیره یا ارسال نمی‌شود", style = MaterialTheme.typography.bodyMedium)
+                    Text("سرور: غیرفعال • برنامه آفلاین", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun SourceLine(icon: Int, label: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     }
 }

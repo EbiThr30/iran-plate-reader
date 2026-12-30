@@ -46,6 +46,9 @@ data class VideoImportState(
 class VideoImportViewModel(application: Application) : AndroidViewModel(application) {
     private val reader = VideoMetadataReader(application)
     private var plateSession: PlateSession? = null
+    // Never persisted: a decoder checkpoint is not a recognition-session checkpoint.
+    private var inProcessMode = VideoRecognitionMode.NOT_STARTED
+    private var inProcessOptions: VideoProcessingOptions? = null
     private val decoder = VideoFrameDecoder(application)
     private val resumeStore = DecodeResumeStore(application)
     private val mutableState = MutableStateFlow(VideoImportState())
@@ -60,6 +63,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
     private var selectedFingerprint: String? = null
     private var durableResume = false
     private var readJob: Job? = null
+    private var pendingReadUri: Uri? = null
     private var decodeJob: Job? = null
     private var requestId = 0L
     @Volatile private var discardOnStop = false
@@ -75,44 +79,42 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             return
         }
         val previousUri = selectedUri
-        requestId += 1
+        abandonPendingRead(keepUri = uri)
         val currentRequest = requestId
-        readJob?.cancel()
         if (previousUri != null && previousUri != uri) releasePersistableReadPermission(previousUri)
         selectedUri = null
         selectedFingerprint = null
         durableResume = false
+        clearInProcessRecognition()
         resumeStore.clear()
         mutableState.value = VideoImportState(reading = true)
         val persisted = persistReadPermission(uri)
+        pendingReadUri = uri
         readJob = viewModelScope.launch {
             try {
                 val (metadata, fingerprint) = withContext(Dispatchers.IO) {
                     reader.read(uri) to fingerprint(uri)
                 }
                 if (currentRequest == requestId) {
+                    pendingReadUri = null
                     selectedUri = uri
                     selectedFingerprint = fingerprint
                     durableResume = persisted
                     mutableState.value = VideoImportState(metadata = metadata, durableResume = persisted)
                 }
             } catch (error: CancellationException) {
+                if (currentRequest == requestId) abandonPendingRead()
                 throw error
             } catch (_: IOException) {
-                releasePersistableReadPermission(uri)
-                reportReadError(currentRequest, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
+                reportReadError(currentRequest, uri, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
             } catch (_: SecurityException) {
-                releasePersistableReadPermission(uri)
-                reportReadError(currentRequest, "اجازه دسترسی به ویدئو در دسترس نیست.")
+                reportReadError(currentRequest, uri, "اجازه دسترسی به ویدئو در دسترس نیست.")
             } catch (_: IllegalArgumentException) {
-                releasePersistableReadPermission(uri)
-                reportReadError(currentRequest, "اطلاعات ویدئو معتبر یا پشتیبانی‌شده نیست.")
+                reportReadError(currentRequest, uri, "اطلاعات ویدئو معتبر یا پشتیبانی‌شده نیست.")
             } catch (_: IllegalStateException) {
-                releasePersistableReadPermission(uri)
-                reportReadError(currentRequest, "خواندن ساختار ویدئو ممکن نیست.")
+                reportReadError(currentRequest, uri, "خواندن ساختار ویدئو ممکن نیست.")
             } catch (_: RuntimeException) {
-                releasePersistableReadPermission(uri)
-                reportReadError(currentRequest, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
+                reportReadError(currentRequest, uri, "خواندن ویدئو ممکن نیست؛ فایل دیگری انتخاب کنید.")
             }
         }
     }
@@ -130,15 +132,32 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             return
         }
         val processingOptions = mutableOptions.value
-        val checkpoint = if (current.decodeStatus == DecodeStatus.PAUSED) current.checkpoint else null
+        val paused = current.decodeStatus == DecodeStatus.PAUSED
+        val checkpoint = if (paused) current.checkpoint else null
+        val policy = videoStartPolicy(paused, checkpoint, inProcessMode, plateSession != null,
+            inProcessOptions == processingOptions)
+        if (policy == VideoStartPolicy.RESELECT_REQUIRED) {
+            mutableState.value = current.copy(error = "وضعیت تشخیص قبلی قابل ادامه نیست؛ برای شروع از ابتدا فایل ویدئو را دوباره انتخاب کنید.")
+            return
+        }
         discardOnStop = false
-        if (checkpoint == null || plateSession == null) {
-            plateSession = PlateSession(com.example.iranplatereader.core.model.SourceKind.VIDEO_FILE, uri.toString())
+        when (policy) {
+            VideoStartPolicy.FRESH -> {
+                clearInProcessRecognition()
+                inProcessOptions = processingOptions
+                plateSession = PlateSession(com.example.iranplatereader.core.model.SourceKind.VIDEO_FILE, uri.toString())
+            }
+            VideoStartPolicy.RESUME_DECODE_ONLY -> inProcessMode = VideoRecognitionMode.DECODE_ONLY
+            VideoStartPolicy.RESUME_IN_PROCESS_MODEL -> Unit // retain the same in-memory PlateSession
+            VideoStartPolicy.RESELECT_REQUIRED -> error("Already rejected")
         }
         mutableState.value = current.copy(
             recognized = plateSession?.count ?: 0,
             decodeStatus = DecodeStatus.RUNNING,
-            recognitionMode = VideoRecognitionMode.NOT_STARTED,
+            recognitionMode = if (policy == VideoStartPolicy.RESUME_DECODE_ONLY) VideoRecognitionMode.DECODE_ONLY
+                else VideoRecognitionMode.NOT_STARTED,
+            resumeWarning = if (policy == VideoStartPolicy.RESUME_DECODE_ONLY) DECODE_ONLY_RESUME_NOTICE
+                else current.resumeWarning,
             decodedFrames = if (checkpoint == null) 0 else current.decodedFrames,
             checkpoint = checkpoint,
             preview = if (checkpoint == null) null else current.preview,
@@ -154,7 +173,11 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     requireSameSource(fingerprint, fingerprint(uri))
                     val app = getApplication<Application>()
                     val processor = try {
-                        if (LocalModel.installed(app)) PlateProcessor(app, checkNotNull(plateSession), processingOptions.sampling.intervalUs) else null
+                        // A restored/decode-only checkpoint must never enable recognition
+                        // midway through the source, even if a model has since appeared.
+                        val openModel = shouldOpenVideoModel(policy,
+                            policy != VideoStartPolicy.RESUME_DECODE_ONLY && LocalModel.installed(app))
+                        if (openModel) PlateProcessor(app, checkNotNull(plateSession), processingOptions.sampling.intervalUs) else null
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -162,10 +185,9 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     }
                     processor.use {
                         withContext(Dispatchers.Main.immediate) {
-                            mutableState.value = mutableState.value.copy(
-                                recognitionMode = if (processor == null) VideoRecognitionMode.DECODE_ONLY
-                                    else VideoRecognitionMode.LOCAL_MODEL,
-                            )
+                            inProcessMode = if (processor == null) VideoRecognitionMode.DECODE_ONLY
+                                else VideoRecognitionMode.LOCAL_MODEL
+                            mutableState.value = mutableState.value.copy(recognitionMode = inProcessMode)
                         }
                         decoder.decode(uri, checkpoint) { image, frame ->
                             val time = frame.presentationTimeUs
@@ -197,7 +219,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                                     recognized = count ?: mutableState.value.recognized,
                                     decodedFrames = frame.frameIndex + 1,
                                     checkpoint = frame,
-                                    preview = preview ?: mutableState.value.preview,
+                                    preview = if (previewError != null) null else preview ?: mutableState.value.preview,
                                     previewError = previewError ?: mutableState.value.previewError,
                                 )
                             }
@@ -206,7 +228,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                                 lastSaveMs = now
                                 if (!saved) withContext(Dispatchers.Main.immediate) {
                                     mutableState.value = mutableState.value.copy(
-                                        resumeWarning = "ذخیرهٔ نقطهٔ ادامه ممکن نیست.",
+                                        resumeWarning = resumeSaveFailureWarning(),
                                     )
                                 }
                             }
@@ -219,9 +241,9 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 selectedFingerprint = null
                 durableResume = false
                 mutableState.value = if (summary.frameCount == 0L && checkpoint == null) {
-                    mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, error = "هیچ فریمی در ویدئو یافت نشد.")
+                    mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, durableResume = false, error = "هیچ فریمی در ویدئو یافت نشد.")
                 } else {
-                    mutableState.value.copy(decodeStatus = DecodeStatus.COMPLETE)
+                    mutableState.value.copy(decodeStatus = DecodeStatus.COMPLETE, durableResume = false)
                 }
             } catch (error: CancellationException) {
                 // Returning from IO to a cancelled context can skip the terminal state update.
@@ -240,13 +262,13 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                         durableResume = false
                     }
                     mutableState.value = if (discardOnStop) {
-                        plateSession = null
+                        clearInProcessRecognition()
                         VideoImportState()
                     } else {
                         mutableState.value.copy(
                             decodeStatus = DecodeStatus.PAUSED,
                             resumeWarning = if (saveSucceeded) mutableState.value.resumeWarning
-                                else "ذخیرهٔ نقطهٔ ادامه ممکن نیست.",
+                                else resumeSaveFailureWarning(),
                         )
                     }
                 }
@@ -254,7 +276,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             } catch (_: SourceChangedException) {
                 reportDecodeError("محتوای فایل تغییر کرده است؛ دوباره آن را انتخاب کنید.")
             } catch (_: VideoModelOpenException) {
-                reportDecodeError("مدل محلی باز نشد؛ فایل مدل تأییدشده را دوباره انتخاب کنید.")
+                reportDecodeError("مدل محلی باز نشد یا در دسترس نیست؛ پس از بررسی مدل، برای شروع از ابتدا فایل ویدئو را دوباره انتخاب کنید.")
             } catch (_: IOException) {
                 reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
             } catch (_: SecurityException) {
@@ -289,18 +311,49 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         } else if (mutableState.value.decodeStatus == DecodeStatus.STOPPING) {
             discardOnStop = true
         } else {
+            abandonPendingRead()
             resumeStore.clear()
             releasePersistableReadPermission(selectedUri)
             selectedUri = null
             selectedFingerprint = null
             durableResume = false
-            plateSession = null
+            clearInProcessRecognition()
             mutableState.value = VideoImportState()
         }
     }
 
-    private fun reportReadError(id: Long, message: String) {
-        if (id == requestId) mutableState.value = VideoImportState(error = message)
+    private fun resumeSaveFailureWarning(): String {
+        val failure = "ذخیرهٔ نقطهٔ ادامه ممکن نیست."
+        return if (mutableState.value.resumeWarning.orEmpty().contains(DECODE_ONLY_RESUME_NOTICE))
+            "$DECODE_ONLY_RESUME_NOTICE $failure" else failure
+    }
+
+    private fun clearInProcessRecognition() {
+        plateSession = null
+        inProcessMode = VideoRecognitionMode.NOT_STARTED
+        inProcessOptions = null
+    }
+
+    private fun abandonPendingRead(keepUri: Uri? = null) {
+        requestId += 1
+        val abandonedUri = pendingReadUri
+        pendingReadUri = null
+        readJob?.cancel()
+        readJob = null
+        if (abandonedUri != keepUri) releasePersistableReadPermission(abandonedUri)
+    }
+
+    private fun reportReadError(id: Long, uri: Uri, message: String) {
+        if (id != requestId) return
+        pendingReadUri = null
+        releasePersistableReadPermission(uri)
+        mutableState.value = VideoImportState(error = message)
+    }
+
+    private fun reportRestoreError(id: Long, uri: Uri, message: String) {
+        if (id != requestId) return
+        resumeStore.clear()
+        reportReadError(id, uri, message)
     }
 
     private fun reportDecodeError(message: String) {
@@ -309,7 +362,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         selectedUri = null
         selectedFingerprint = null
         durableResume = false
-        mutableState.value = mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, error = message)
+        mutableState.value = mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, durableResume = false, error = message)
     }
 
     private suspend fun fingerprint(uri: Uri): String =
@@ -339,6 +392,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun restore(saved: SavedDecode) {
         val id = ++requestId
+        pendingReadUri = saved.uri
         mutableState.value = VideoImportState(reading = true)
         readJob = viewModelScope.launch {
             try {
@@ -351,47 +405,39 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     reader.read(saved.uri)
                 }
                 if (id == requestId) {
+                    pendingReadUri = null
                     selectedUri = saved.uri
                     selectedFingerprint = saved.fingerprint
                     durableResume = true
+                    clearInProcessRecognition()
+                    inProcessMode = VideoRecognitionMode.DECODE_ONLY
                     mutableState.value = VideoImportState(
                         metadata = metadata, decodeStatus = DecodeStatus.PAUSED,
                         checkpoint = saved.checkpoint, decodedFrames = saved.checkpoint.frameIndex + 1,
                         durableResume = true,
+                        recognitionMode = VideoRecognitionMode.DECODE_ONLY,
+                        resumeWarning = DECODE_ONLY_RESUME_NOTICE,
                     )
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: IOException) {
-                if (id == requestId) {
-                    resumeStore.clear()
-                    reportReadError(id, "فایل ذخیره‌شده تغییر کرده یا قابل خواندن نیست؛ دوباره انتخاب کنید.")
-                }
+                reportRestoreError(id, saved.uri, "فایل ذخیره‌شده تغییر کرده یا قابل خواندن نیست؛ دوباره انتخاب کنید.")
             } catch (_: SecurityException) {
-                if (id == requestId) {
-                    resumeStore.clear()
-                    reportReadError(id, "دسترسی به فایل ذخیره‌شده از دست رفته است؛ دوباره انتخاب کنید.")
-                }
+                reportRestoreError(id, saved.uri, "دسترسی به فایل ذخیره‌شده از دست رفته است؛ دوباره انتخاب کنید.")
             } catch (_: IllegalArgumentException) {
-                if (id == requestId) {
-                    resumeStore.clear()
-                    reportReadError(id, "فایل ذخیره‌شده معتبر نیست؛ دوباره انتخاب کنید.")
-                }
+                reportRestoreError(id, saved.uri, "فایل ذخیره‌شده معتبر نیست؛ دوباره انتخاب کنید.")
             } catch (_: IllegalStateException) {
-                if (id == requestId) {
-                    resumeStore.clear()
-                    reportReadError(id, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
-                }
+                reportRestoreError(id, saved.uri, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
             } catch (_: RuntimeException) {
-                if (id == requestId) {
-                    resumeStore.clear()
-                    reportReadError(id, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
-                }
+                reportRestoreError(id, saved.uri, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
             }
         }
     }
 
     private companion object {
         const val SAVE_INTERVAL_MS = 2_000L
+        const val DECODE_ONLY_RESUME_NOTICE =
+            "ادامه فقط رمزگشایی فریم‌هاست؛ وضعیت تشخیص قبلی بازیابی نشده است. برای تشخیص از ابتدا فایل را دوباره انتخاب کنید."
     }
 }

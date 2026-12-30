@@ -201,9 +201,10 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(ocr["exact_plates"], 1)
         self.assertEqual(ocr["exact_plate_accuracy"], 0.5)
 
-    def test_normalization_and_edit_distance(self):
+    def test_normalization_preserves_internal_spacing_and_case(self):
         self.assertEqual(ev.normalize(" ١۲ي ك "), "12ی ک")
-        self.assertEqual(ev.distance("ABC", "AXCD"), 2)
+        self.assertEqual(ev.normalize(" MARKER  A "), "MARKER  A")
+        self.assertNotEqual(ev.normalize("markER"), ev.normalize("MARKER"))
 
     def test_invalid_inputs_fail_closed(self):
         for mutate in (
@@ -222,9 +223,12 @@ class EvaluationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ev.evaluate(self.data, iou_threshold=threshold)
 
-    def test_normalization_and_edit_distance(self):
-        self.assertEqual(ev.normalize(" ١۲ي ك "), "12ی ک")
+    def test_levenshtein_insert_delete_substitute_independent(self):
         self.assertEqual(ev.distance("ABC", "AXCD"), 2)
+        self.assertEqual(ev.distance("", "MARKER"), 6)
+        self.assertEqual(ev.distance("MARKER", ""), 6)
+        self.assertEqual(ev.distance("MARKER", "MARKER"), 0)
+        self.assertEqual(ev.distance("MARKER", "MORKER"), 1)
 
     def test_cli_is_deterministic_and_reports_input_hash(self):
         command = [sys.executable, str(SCRIPT), str(FIXTURE)]

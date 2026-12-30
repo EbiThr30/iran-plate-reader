@@ -1,6 +1,7 @@
 package com.example.iranplatereader.app.ui.batch
 
 import androidx.room.withTransaction
+import com.example.iranplatereader.app.media.EvidenceStore
 import com.example.iranplatereader.core.database.AddressPresetEntity
 import com.example.iranplatereader.core.database.BatchEntity
 import com.example.iranplatereader.core.database.PlateObservationEntity
@@ -48,7 +49,10 @@ internal fun filterRecords(
 
 internal class StaleReviewException : IllegalArgumentException("Review snapshot changed; reload before deciding")
 
-internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
+internal class RoomBatchRepository(
+    private val db: PlateReaderDatabase,
+    private val evidence: EvidenceStore? = null,
+) {
     // All screen-initiated writes bind to the exact snapshot the operator saw.
     // These wrappers and their writes run in one Room transaction.
     private suspend fun requireCurrent(expected: List<ReviewRecord>, batchId: String, ids: Set<String>) {
@@ -59,9 +63,13 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
         if (expected.any { byId[it.entry.id] != it }) throw StaleReviewException()
     }
 
-    suspend fun decideReviewed(expected: ReviewRecord, approved: Boolean) = db.withTransaction {
-        requireCurrent(listOf(expected), expected.entry.batchId, setOf(expected.entry.id))
-        decide(expected.entry.id, approved)
+    suspend fun decideReviewed(expected: ReviewRecord, approved: Boolean) =
+        decideInternal(expected.entry.id, approved, expected)
+
+    /** Inform the UI before the operator decides; the decision always checks again. */
+    suspend fun reviewEvidenceStatus(record: ReviewRecord): ReviewEvidenceStatus {
+        val store = evidence ?: return ReviewEvidenceStatus.INVALID
+        return store.keepImagesDuringExport { verifyReviewEvidence(store, record.result) }
     }
 
     suspend fun savePlateReviewed(expected: ReviewRecord, text: String) = db.withTransaction {
@@ -129,24 +137,53 @@ internal class RoomBatchRepository(private val db: PlateReaderDatabase) {
         ))
     }
 
-    suspend fun decide(entryId: String, approved: Boolean) = db.withTransaction {
-        val entry = requireNotNull(db.plateEntryDao().findById(entryId))
-        val result = entry.vehicleResultId?.let { db.vehicleResultDao().findById(it) }
-        val plate = entry.manualPlateText ?: result?.plateText
+    suspend fun decide(entryId: String, approved: Boolean) =
+        decideInternal(entryId, approved, null)
+
+    private suspend fun decideInternal(entryId: String, approved: Boolean, expected: ReviewRecord?) {
+        if (!approved) {
+            db.withTransaction { persistDecision(currentDecision(entryId, false, expected), false) }
+            return
+        }
+        val store = evidence ?: throw ReviewEvidenceException()
+        // The image deletion lock is acquired before any DB transaction, just like local export.
+        // Do not hold a database transaction during image decoding, or reacquire this mutex inside it.
+        store.keepImagesDuringExport {
+            val candidate = db.withTransaction { currentDecision(entryId, true, expected) }
+            if (!verifyReviewEvidence(store, candidate.result).usable) throw ReviewEvidenceException()
+            db.withTransaction {
+                // Capture may have changed the selected pair or metadata while we decoded.
+                // Recheck the exact selected record before persisting the explicit human decision.
+                persistDecision(currentDecision(entryId, true, candidate), true)
+            }
+        }
+    }
+
+    private suspend fun currentDecision(
+        entryId: String, approved: Boolean, expected: ReviewRecord?,
+    ): ReviewRecord {
+        val entry = db.plateEntryDao().findById(entryId)
+            ?: if (expected != null) throw StaleReviewException() else throw IllegalArgumentException("Record unavailable")
+        val record = load(entry.batchId).records.singleOrNull { it.entry.id == entryId }
+            ?: if (expected != null) throw StaleReviewException() else throw IllegalArgumentException("Record unavailable")
+        if (expected != null && record != expected) throw StaleReviewException()
         require(entry.reviewStatus != "rejected" || !approved)
-        require(!approved || !plate.isNullOrBlank())
+        require(!approved || !record.plate.isNullOrBlank())
         if (approved) {
-            val linked = requireNotNull(result)
+            val linked = requireNotNull(record.result)
             require(linked.trackId == entry.trackId)
             require(!linked.frameImageId.isNullOrBlank() && !linked.cropImageId.isNullOrBlank() && linked.frameImageId != linked.cropImageId)
             val observation = requireNotNull(linked.selectedObservationId?.let { db.plateObservationDao().findById(it) })
             require(observation.trackId == entry.trackId)
-            val record = load(entry.batchId).records.single { it.entry.id == entry.id }
             require(!record.violation.isNullOrBlank() && !record.address.isNullOrBlank())
         }
+        return record
+    }
+
+    private suspend fun persistDecision(record: ReviewRecord, approved: Boolean) {
         val now = Instant.now()
-        db.plateEntryDao().upsert(entry.copy(
-            manualPlateText = plate?.takeUnless { it.isBlank() },
+        db.plateEntryDao().upsert(record.entry.copy(
+            manualPlateText = record.plate?.takeUnless { it.isBlank() },
             reviewStatus = if (approved) "human_confirmed" else "rejected",
             reviewedAtSeconds = now.epochSecond, reviewedAtNanos = now.nano,
         ))

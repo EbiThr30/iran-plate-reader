@@ -138,6 +138,57 @@ class VideoImportViewModelTest {
     }
 
     @Test
+    fun restoredSyntheticPositionContinuesDecoderOnlyAndShowsRestartNotice() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        assertFalse("This synthetic test requires a weight-free disposable emulator", LocalModel.installed(context))
+        val contentUri = Uri.parse("content://com.example.iranplatereader.test.video/synthetic.mp4")
+        val resolver = context.contentResolver
+        val store = DecodeResumeStore(context)
+        context.grantUriPermission(
+            context.packageName, contentUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+        )
+        try {
+            resolver.takePersistableUriPermission(contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val (fingerprint, checkpoint) = runBlocking {
+                val sha = requireNotNull(resolver.openInputStream(contentUri)).use { sourceFingerprint(it) }
+                var saved: DecodeCheckpoint? = null
+                VideoFrameDecoder(context).decode(contentUri) { _, frame ->
+                    if (frame.frameIndex == 1L) saved = frame
+                }
+                sha to checkNotNull(saved)
+            }
+            assertTrue(store.save(SavedDecode(contentUri, fingerprint, checkpoint)))
+            // A fresh ViewModel has only the durable decoder position, not a PlateSession.
+            val model = VideoImportViewModel(context.applicationContext as Application)
+            val restored = awaitState(model) { !it.reading }
+            assertEquals(DecodeStatus.PAUSED, restored.decodeStatus)
+            assertEquals(checkpoint, restored.checkpoint)
+            assertEquals(VideoRecognitionMode.DECODE_ONLY, restored.recognitionMode)
+            assertTrue(restored.resumeWarning.orEmpty().contains("فایل را دوباره انتخاب کنید"))
+            instrumentation.runOnMainSync { model.startOrResume() }
+            val terminal = awaitState(model) {
+                it.decodeStatus == DecodeStatus.COMPLETE || it.decodeStatus == DecodeStatus.ERROR
+            }
+            assertEquals(DecodeStatus.COMPLETE, terminal.decodeStatus)
+            assertEquals(VideoRecognitionMode.DECODE_ONLY, terminal.recognitionMode)
+            assertEquals(5L, terminal.decodedFrames)
+            assertEquals(0, terminal.recognized)
+            assertNull(store.load())
+        } finally {
+            store.clear()
+            if (resolver.persistedUriPermissions.any { it.uri == contentUri && it.isReadPermission }) {
+                resolver.releasePersistableUriPermission(contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.revokeUriPermission(
+                contentUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        }
+    }
+
+    @Test
     fun terminalDecodeStatesReleasePersistableContentUriPermission() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val contentUri = Uri.parse("content://com.example.iranplatereader.test.video/synthetic.mp4")
@@ -174,6 +225,82 @@ class VideoImportViewModelTest {
                 contentUri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
             )
+        }
+    }
+
+    @Test
+    fun immediateCancelOfPendingReadClearsStateAndGrant() = withPersistableVideoGrant("cancel-pending.mp4") { uri ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val resolver = context.contentResolver
+        val model = VideoImportViewModel(context.applicationContext as Application)
+        instrumentation.runOnMainSync {
+            model.select(uri)
+            assertTrue(model.state.value.reading)
+            model.cancel()
+            assertEquals(VideoImportState(), model.state.value)
+            assertFalse(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+        }
+        instrumentation.waitForIdleSync()
+        assertEquals(VideoImportState(), model.state.value)
+    }
+
+    @Test
+    fun supersededPendingReadReleasesOnlyObsoleteGrant() = withPersistableVideoGrant("superseded.mp4") { old ->
+        withPersistableVideoGrant("current.mp4") { current ->
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            val resolver = context.contentResolver
+            val model = VideoImportViewModel(context.applicationContext as Application)
+            instrumentation.runOnMainSync {
+                model.select(old)
+                model.select(current)
+                model.select(current) // same URI must not revoke the current request
+            }
+            val loaded = awaitState(model) { !it.reading }
+            assertNotNull(loaded.metadata)
+            assertNull(loaded.error)
+            assertFalse(resolver.persistedUriPermissions.any { it.uri == old && it.isReadPermission })
+            assertTrue(resolver.persistedUriPermissions.any { it.uri == current && it.isReadPermission })
+            instrumentation.runOnMainSync { model.cancel() }
+            assertFalse(resolver.persistedUriPermissions.any { it.uri == current && it.isReadPermission })
+        }
+    }
+
+    @Test
+    fun failedRestoredSourceReleasesItsGrantAndClearsCheckpoint() = withPersistableVideoGrant("changed-restore.mp4") { uri ->
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val resolver = context.contentResolver
+        val store = DecodeResumeStore(context)
+        val sha = runBlocking {
+            requireNotNull(resolver.openInputStream(uri)).use { sourceFingerprint(it) }
+        }
+        val different = (if (sha[0] == '0') "1" else "0") + sha.drop(1)
+        assertTrue(store.save(SavedDecode(uri, different, DecodeCheckpoint(1, 42))))
+        try {
+            val model = VideoImportViewModel(context.applicationContext as Application)
+            val failed = awaitState(model) { !it.reading }
+            assertNotNull(failed.error)
+            assertNull(failed.checkpoint)
+            assertNull(store.load())
+            assertFalse(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+        } finally { store.clear() }
+    }
+
+    private fun withPersistableVideoGrant(name: String, action: (Uri) -> Unit) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val uri = Uri.parse("content://com.example.iranplatereader.test.video/$name")
+        val resolver = context.contentResolver
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        context.grantUriPermission(context.packageName, uri, flags)
+        try {
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            action(uri)
+        } finally {
+            if (resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
+                resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.revokeUriPermission(uri, flags)
         }
     }
 

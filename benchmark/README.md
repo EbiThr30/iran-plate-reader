@@ -92,3 +92,54 @@ readings and unmatched cards are visible in the report. Grouping by abstract
 conditions distinguishes the test cases. The fixture numbers are invented;
 none is an observed recognition result. No target is considered satisfied
 without independently permissioned device evaluation.
+
+## G4 condition buckets (synthetic metric smoke test only)
+
+```sh
+python benchmark/scripts/evaluate_synthetic_frames.py benchmark/fixtures/synthetic-frames-conditions.json
+python -m unittest discover -s benchmark/tests -v
+```
+
+This new fixture contains **invented opaque marker strings** (`MARKER_A` etc.),
+invented boxes and invented timing inputs. Condition buckets (`clear`,
+`motion_blur`, `low_light`, `steep_angle`) are labels in these fixtures, not
+images or visual simulations. The script reuses the established one-to-one
+box match and text edit-distance metrics. It reports recall, exact-marker
+rate, character error rate (edits / reference characters including misses),
+raw counts, and summary of supplied timing inputs for each condition. An
+empty condition has zero sample count and null metrics, not 0% accuracy.
+Timing figures are explicitly **invented input**, not measured latency.
+The strict input schema rejects extra fields, arbitrary IDs/text, nonfixture
+provenance and duplicate sample IDs; invalid input is not echoed in errors.
+No model weights, media, app preprocessing, device timings or real recognition
+results are loaded/produced by this smoke test.
+
+Physical-device accuracy, actual app preprocessing, latency and RAM remain
+**NOT MEASURED**. For device acceptance see [PHONE_TEST](../docs/PHONE_TEST.md).
+Do not place real plates, images, identifiers or evaluation reports in Git.
+Any authorized local-only material or results should be under ignored
+`data/eval/`; do not commit that directory. A real model/app-owned preprocessing
+evaluation remains blocked pending model license and independent controlled
+validation approval.
+
+### Strict synthetic arithmetic audit (R16)
+
+The fixture CLI also reports Wilson 95% intervals and the strict integer
+3% boundary for invented target-error counts, independently within each
+condition. Exactly 3% is at/above the threshold; a zero denominator is
+unmeasured, and insufficient fixture counts or interval breadth are flagged.
+These arithmetic diagnostics **cannot pass field acceptance**. The report
+always returns acceptance `BLOCKED`, even for zero synthetic errors, with
+no model, real-media or actual-phone result claimed. The supplied package's
+real-holdout attestation/hashing script was reviewed but not enabled here;
+attestations and hashes cannot prove lawful rights, dataset independence,
+or the correctness of independently reviewed outcomes.
+
+Run `python -B benchmark/scripts/synthetic_aggregate_diagnostics.py` (no
+arguments or input files). It uses only invented aggregate counts for four
+separate denominator equations, with fixed day/night and six preset stratum
+labels, no pooling or record attribution. Reports strict integer 3% threshold,
+Wilson95, min300 target/min150 output/negative/duplicate; empty/insufficient
+blocked, exactly 3% fail, always acceptance BLOCKED. Synthetic diagnostic
+cannot establish real app accuracy or model suitability. Existing field
+acceptance remains pending due licensing/device/independent data.

@@ -1,43 +1,41 @@
-name: Android runtime smoke
+name: Android runtime smoke (license gate)
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/runtime.yml']
-permissions:
-  contents: read
+    paths:
+      - '.github/workflows/runtime.yml'
+      - 'docs/LICENSE_DECISION.md'
+      - 'docs/MODEL_GATE_DECISION.md'
+      - 'app/build.gradle.kts'
+      - 'gradle/libs.versions.toml'
+      - 'app/src/main/java/com/example/iranplatereader/app/media/**'
+      - 'app/src/androidTest/java/com/example/iranplatereader/app/media/ModelRuntimeTest.kt'
+permissions: {}
 jobs:
-  runtime:
+  report-gate:
+    name: Report BLOCKED runtime license gate
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: ""
-          accept-android-sdk-licenses: false
-      - name: Prepare temporary test assets and emulator image
+      - name: Record SKIP (no model runtime test executed)
         run: |
-          sdkmanager "platforms;android-37.1" "build-tools;36.0.0" "platform-tools" "emulator" "system-images;android-34;default;x86_64"
-          mkdir -p app/src/androidTest/assets
-          curl -fsSL --retry 2 --max-filesize 16000000 'https://huggingface.co/shahriarhd/iranian-car-plate-recognition-yolov8/resolve/7f974565b3eee64b2b1ec21ee37c0a6c471237a6/iran_lpr_yolov8_640.onnx' -o app/src/androidTest/assets/contract.onnx
-          echo '548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd  app/src/androidTest/assets/contract.onnx' | sha256sum -c -
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Run local ONNX engine on a clean emulator
+          {
+            echo '## Android model runtime: SKIP / BLOCKED'
+            echo 'Model/data license decision is PENDING (docs/LICENSE_DECISION.md).'
+            echo 'Candidate revision: 7f974565b3eee64b2b1ec21ee37c0a6c471237a6 (UNAPPROVED).'
+            echo 'Candidate SHA-256: 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd (UNAPPROVED).'
+            echo 'No artifact was acquired, staged as an Android test asset, or executed.'
+            echo 'Synthetic model-free Android verification remains a separate CI check.'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+  runtime:
+    name: Android model execution (SKIPPED - license pending)
+    # No dispatch input, variable, secret or license-string check can enable this job.
+    # A separately authorized change must replace the blocked placeholder itself.
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail closed if placeholder is accidentally enabled
         run: |
-          echo no | avdmanager create avd --name test34 --package "system-images;android-34;default;x86_64"
-          if [ -e /dev/kvm ]; then sudo chown "$USER" /dev/kvm; fi
-          "$ANDROID_HOME/emulator/emulator" -avd test34 -no-audio -no-window -no-snapshot -gpu swiftshader_indirect -no-boot-anim > /tmp/avd.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" || true' EXIT
-          timeout 240 adb wait-for-device || { tail /tmp/avd.log; exit 1; }
-          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
-          adb install -t app/build/outputs/apk/debug/app-debug.apk
-          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell am instrument -w -e class com.example.iranplatereader.app.media.ModelRuntimeTest com.example.iranplatereader.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/result
-          grep -F 'OK (1 test)' /tmp/result
+          echo 'BLOCKED: no approved model runtime path' >&2
+          exit 1

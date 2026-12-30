@@ -1,0 +1,50 @@
+package com.example.iranplatereader.app.media
+
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class ModelTensorContractTest {
+    private val input = ModelTensorSpec(listOf(1, 3, 640, 640), true)
+    private val output = ModelTensorSpec(listOf(1, 45, 8400), true)
+
+    @Test fun acceptsExactStaticFloat32Contract() {
+        validateModelTensorContract(listOf(input), listOf(output))
+    }
+
+    @Test fun rejectsWrongTensorCountAndNonTensorValues() {
+        assertRejected(emptyList(), listOf(output))
+        assertRejected(listOf(input, input), listOf(output))
+        assertRejected(listOf(input), emptyList())
+        assertRejected(listOf(input), listOf(output, output))
+        assertRejected(listOf(null), listOf(output))
+        assertRejected(listOf(input), listOf(null))
+    }
+
+    @Test fun rejectsWrongInputTypeOrDimensions() {
+        assertRejected(listOf(input.copy(isFloat32 = false)), listOf(output))
+        for (badShape in listOf(
+            listOf(1L, 640L, 640L, 3L), // NHWC instead of NCHW
+            listOf(1L, 3L, 320L, 320L),
+            listOf(-1L, 3L, 640L, 640L), // unresolved dynamic shape
+            listOf(3L, 640L, 640L),
+        )) assertRejected(listOf(input.copy(shape = badShape)), listOf(output))
+    }
+
+    @Test fun rejectsWrongOutputTypeClassCountAndLayout() {
+        assertRejected(listOf(input), listOf(output.copy(isFloat32 = false)))
+        for (badShape in listOf(
+            listOf(1L, 44L, 8400L),
+            listOf(1L, 46L, 8400L),
+            listOf(1L, 8400L, 45L), // transposed output
+            listOf(1L, 45L, 2100L),
+            listOf(1L, -1L, 8400L), // unresolved dynamic classes
+            listOf(45L, 8400L),
+        )) assertRejected(listOf(input), listOf(output.copy(shape = badShape)))
+    }
+
+    private fun assertRejected(inputs: List<ModelTensorSpec?>, outputs: List<ModelTensorSpec?>) {
+        assertThrows(IllegalArgumentException::class.java) {
+            validateModelTensorContract(inputs, outputs)
+        }
+    }
+}

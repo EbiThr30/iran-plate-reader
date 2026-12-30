@@ -83,7 +83,7 @@ class DemoNavigationTest {
         compose.onNodeWithTag("page-title").assertTextEquals("گروه‌ها و بازبینی")
         navigate("REPORTS")
         compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")
-        compose.onNodeWithText("فقط رکوردهای انتخاب‌شده، تأییدشده و دارای شواهد قابل خروجی هستند.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("فقط انتخاب‌های تأییدشده و دارای شواهد قابل خروجی‌اند.", substring = true).performScrollTo().assertIsDisplayed()
         listOf("nav_PROCESSING", "nav_VEHICLE", "nav_SAVED").forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
     }
 
@@ -161,6 +161,9 @@ class DemoNavigationTest {
         val cameraPermission = ContextCompat.checkSelfPermission(compose.activity, Manifest.permission.CAMERA)
         navigate("IMPORT")
         compose.onNodeWithText("شروع دوربین موبایل").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("بدون مدل معتبر فقط پیش‌نمایش ممکن است", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("موارد ثبت‌شده برای بازبینی در این نوبت:", substring = true).assertDoesNotExist()
         compose.onNodeWithText("توقف دوربین").assertDoesNotExist()
         compose.onNodeWithText("زمان فریم دوربین:", substring = true).assertDoesNotExist()
         compose.onNodeWithText("برای پیش‌نمایش، اجازهٔ دوربین لازم است.").assertDoesNotExist()
@@ -182,6 +185,11 @@ class DemoNavigationTest {
         }
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
         navigate("IMPORT")
+        compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("resolution_STANDARD").performScrollTo().assertTextContains("✓", substring = true)
+        // Simulate Activity recreation without changing emulator orientation or
+        // claiming process-death persistence. The activity-scoped VM must survive.
+        compose.activityRule.scenario.recreate()
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
         compose.onNodeWithTag("resolution_STANDARD").performScrollTo().assertTextContains("✓", substring = true)
         compose.onNodeWithTag("project-name").assertDoesNotExist()

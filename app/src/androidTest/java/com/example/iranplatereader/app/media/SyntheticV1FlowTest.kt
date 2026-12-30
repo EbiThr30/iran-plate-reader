@@ -1,5 +1,7 @@
 package com.example.iranplatereader.app.media
 
+import android.os.Debug
+import android.os.SystemClock
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
@@ -11,7 +13,9 @@ import java.io.File
 import java.util.UUID
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,7 +52,7 @@ class SyntheticV1FlowTest {
                     assertEquals(80L, summary.frameCount)
                     assertEquals(1, session.count)
                     val batch = db.batchDao().getAll().single()
-                    val repository = RoomBatchRepository(db)
+                    val repository = RoomBatchRepository(db, store)
                     val pending = repository.load(batch.id).records.single()
                     assertEquals("needs_review", pending.entry.reviewStatus)
                     assertNull(pending.plate)
@@ -114,20 +118,82 @@ class SyntheticV1FlowTest {
             }
         }
 
-    /** Decoder stress only: blank 10-minute H.264, no inference or physical-phone budget claim. */
+    /**
+     * Decoder stress only: generated blank H.264, no inference or device budget claim.
+     * Interrupt the decoder after 300 delivered frames, persist its checkpoint,
+     * and recreate the decoder. This tests decoder resume, not Android process death
+     * or recognition/session-state recovery.
+     */
     @Test fun streamsTenMinuteBlankFixtureWithoutRetainingFrames() =
         withSyntheticVideo("synthetic-10min-blank.mp4") { context, uri ->
             runBlocking {
-                var count = 0L
-                var previous = Long.MIN_VALUE
-                val result = VideoFrameDecoder(context).decode(uri) { _, checkpoint ->
-                    assertTrue(checkpoint.presentationTimeUs > previous)
-                    previous = checkpoint.presentationTimeUs
-                    count++
+                val checkpointFile = File.createTempFile("lpi-decoder-checkpoint-", ".txt", context.cacheDir)
+                val report = File(context.filesDir, "synthetic-benchmarks/decoder-ten-minute.json")
+                try {
+                    // A stale successful report must not survive a failed rerun.
+                    if (report.exists()) assertTrue(report.delete())
+                    var count = 0L
+                    var previous = Long.MIN_VALUE
+                    var sampledPeakPssKiB = 0
+                    var pssSamples = 0
+                    fun samplePss() {
+                        val memory = Debug.MemoryInfo()
+                        Debug.getMemoryInfo(memory)
+                        sampledPeakPssKiB = maxOf(sampledPeakPssKiB, memory.totalPss)
+                        pssSamples++
+                    }
+                    fun accept(checkpoint: DecodeCheckpoint) {
+                        assertEquals(count, checkpoint.frameIndex)
+                        assertEquals(count * 100_000L, checkpoint.presentationTimeUs)
+                        assertTrue(checkpoint.presentationTimeUs > previous)
+                        previous = checkpoint.presentationTimeUs
+                        count++
+                        if (count % 100L == 0L) samplePss()
+                    }
+                    samplePss()
+                    val startedNs = SystemClock.elapsedRealtimeNanos()
+                    val interrupted = runCatching {
+                        VideoFrameDecoder(context).decode(uri) { _, checkpoint ->
+                            accept(checkpoint)
+                            if (count == 300L) {
+                                checkpointFile.writeText("${checkpoint.frameIndex}\n${checkpoint.presentationTimeUs}\n")
+                                throw CancellationException("Synthetic decoder interruption")
+                            }
+                        }
+                    }
+                    assertTrue(interrupted.exceptionOrNull() is CancellationException)
+                    assertEquals(300L, count)
+                    val persisted = checkpointFile.readLines().map(String::toLong)
+                    assertEquals(2, persisted.size)
+                    val checkpoint = DecodeCheckpoint(persisted[0], persisted[1])
+                    assertEquals(299L, checkpoint.frameIndex)
+                    val result = VideoFrameDecoder(context).decode(uri, checkpoint) { _, next ->
+                        accept(next)
+                    }
+                    val elapsedNs = SystemClock.elapsedRealtimeNanos() - startedNs
+                    samplePss()
+                    assertEquals(6000L, count)
+                    assertEquals(5700L, result.frameCount)
+                    assertEquals(5999L, result.lastCheckpoint?.frameIndex)
+                    assertTrue(elapsedNs > 0 && sampledPeakPssKiB > 0)
+                    assertTrue(report.parentFile!!.isDirectory || report.parentFile!!.mkdirs())
+                    report.writeText(JSONObject()
+                        .put("scope", "synthetic blank video, Android instrumentation; decoder only")
+                        .put("elapsed_ms", elapsedNs / 1_000_000.0)
+                        .put("delivered_media_frames", count)
+                        .put("elapsed_ms_per_delivered_media_frame", elapsedNs / 1_000_000.0 / count)
+                        .put("replayed_checkpoint_frames", 300)
+                        .put("resumed_delivered_frames", result.frameCount)
+                        .put("app_process_sampled_peak_pss_kib", sampledPeakPssKiB)
+                        .put("pss_samples", pssSamples)
+                        .put("pss_sample_every_delivered_frames", 100)
+                        .put("process_death_recovery", "NOT MEASURED")
+                        .put("inference_ms_per_frame", "NOT MEASURED")
+                        .put("physical_phone_peak_ram", "NOT MEASURED")
+                        .toString(2))
+                } finally {
+                    assertTrue(checkpointFile.delete())
                 }
-                assertEquals(6000L, count)
-                assertEquals(6000L, result.frameCount)
-                assertEquals(5999L, result.lastCheckpoint?.frameIndex)
             }
         }
 }

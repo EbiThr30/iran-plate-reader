@@ -89,6 +89,21 @@ data class PlateObservation(
         "PlateObservation(id=$id, trackId=$trackId, timestamp=$timestamp, confidence=$confidence, status=$status)"
 }
 
+/** Bounds of the selected evidence crop, relative to its full-frame image.
+ * Legacy or missing coordinate provenance is represented by a null box.
+ */
+data class NormalizedEvidenceBox(
+    val x1: Double,
+    val y1: Double,
+    val x2: Double,
+    val y2: Double,
+) {
+    init {
+        require(listOf(x1, y1, x2, y2).all { it.isFinite() && it in 0.0..1.0 })
+        require(x1 < x2 && y1 < y2)
+    }
+}
+
 data class VehicleResult(
     val id: VehicleResultId,
     val trackId: TrackId,
@@ -106,6 +121,7 @@ data class VehicleResult(
     // Opaque stored links. A missing role must survive a round trip as null.
     val frameImageId: String? = null,
     val cropImageId: String? = null,
+    val evidenceBox: NormalizedEvidenceBox? = null,
 ) {
     init {
         require(confidence == null || confidence.isFinite() && confidence in 0.0..1.0) {
