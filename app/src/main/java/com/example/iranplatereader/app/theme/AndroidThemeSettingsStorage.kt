@@ -6,9 +6,12 @@ class AndroidThemeSettingsStorage(context: Context) : ThemeSettingsStorage {
     private val preferences = context.applicationContext.getSharedPreferences("theme_settings", Context.MODE_PRIVATE)
 
     override fun read(): Map<String, String> = buildMap {
-        // buildMap's receiver also has a keys property, which starts empty.
+        // A legacy or damaged value may have the wrong SharedPreferences type.
+        // Take a single snapshot, inspect only this store's known keys, and
+        // leave all values intact until the user expressly saves a setting.
+        val snapshot = preferences.all
         for (key in Companion.keys) {
-            preferences.getString(key, null)?.let { put(key, it) }
+            (snapshot[key] as? String)?.let { put(key, it) }
         }
     }
 
