@@ -60,7 +60,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, pageTitle: String = "گروه‌ها و بازبینی", historyView: Boolean = false) {
+internal fun RoomBatchScreen(
+    databaseOverride: PlateReaderDatabase? = null,
+    pageTitle: String = "گروه‌ها و بازبینی",
+    historyView: Boolean = false,
+    showGroupDateFilter: Boolean = true,
+) {
     val context = LocalContext.current
     val database = remember(context.applicationContext, databaseOverride) {
         databaseOverride ?: LocalUiDatabase.get(context)
@@ -209,7 +214,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                     ReviewSupportingText(if (historyView) "تاریخچهٔ نوبت‌های ثبت‌شده، تازه‌ترین ابتدا"
                         else "یک گروه را برای بازبینی و خروجی انتخابی باز کنید.")
                 }
-                ReviewPanel("فیلتر تاریخ ثبت گروه", Modifier.testTag("review_date_panel")) {
+                if (showGroupDateFilter) ReviewPanel("فیلتر تاریخ ثبت گروه", Modifier.testTag("review_date_panel")) {
                     ReviewSupportingText("تقویم میلادی و زمان محلی دستگاه، نه تاریخ ضبط ویدئو")
                     OutlinedTextField(dateStart, { dateStart = it }, label = { Text("از YYYY-MM-DD") },
                         singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
