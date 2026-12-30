@@ -158,19 +158,22 @@ class RoomBatchScreenTest {
         val pending = compose.onNodeWithTag("review_status_needs_review")
         all.performScrollTo().assertIsDisplayed().assertIsSelected()
         pending.performScrollTo().assertIsDisplayed().assertIsNotSelected()
-        assertTrue(pending.getBoundsInRoot().height >= 48.dp)
+        val pendingBounds = pending.getBoundsInRoot()
+        assertTrue(pendingBounds.bottom - pendingBounds.top >= 48.dp)
         pending.performClick().assertIsSelected()
         all.assertIsNotSelected()
         val zip = compose.onNodeWithTag("export_zip")
         zip.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
-        assertTrue(zip.getBoundsInRoot().height >= 48.dp)
+        val zipBounds = zip.getBoundsInRoot()
+        assertTrue(zipBounds.bottom - zipBounds.top >= 48.dp)
         compose.onNodeWithTag("record_e").performScrollTo().assertIsDisplayed().performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("review_manual_panel").fetchSemanticsNodes().isNotEmpty()
         }
         val approve = compose.onNodeWithText("تأیید دستی")
         approve.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
-        assertTrue(approve.getBoundsInRoot().height >= 48.dp)
+        val approveBounds = approve.getBoundsInRoot()
+        assertTrue(approveBounds.bottom - approveBounds.top >= 48.dp)
         compose.onNodeWithText("رد").performScrollTo().assertIsDisplayed()
     }
 

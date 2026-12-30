@@ -61,7 +61,7 @@ class ReleaseScopeTest {
         for (route in listOf("DASHBOARD", "IMPORT", "RESULTS", "MORE")) {
             val node = compose.onNodeWithTag("nav_$route").assertIsDisplayed()
             val bounds = node.getBoundsInRoot()
-            assertTrue("$route touch target", bounds.width >= 48.dp && bounds.height >= 48.dp)
+            assertTrue("$route touch target", bounds.right - bounds.left >= 48.dp && bounds.bottom - bounds.top >= 48.dp)
         }
         compose.onNodeWithTag("nav_DASHBOARD").assertIsSelected()
         compose.onNodeWithTag("nav_MORE").assertIsNotSelected().performClick()

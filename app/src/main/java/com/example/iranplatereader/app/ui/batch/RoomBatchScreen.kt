@@ -223,7 +223,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                 shownBatches.forEach { batch ->
                     androidx.compose.runtime.key(batch.id) {
                         ReviewPanel(batch.name) {
-                            ReviewSupportingText("ثبت محلی: " + registrationLabel(batch, localZone))
+                            ReviewSupportingText("ثبت محلی: " + isolateReviewTimeForRtl(registrationLabel(batch, localZone)))
                             ReviewSupportingText("منبع: " + batchSourceLabel(data.sourceKindsByProject[batch.projectId]))
                             OutlinedButton(onClick = { snapshot = null; batchId = batch.id },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("batch_${batch.id}")) {
@@ -245,8 +245,8 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                     ReviewStateLabel(record.entry.reviewStatus, prefix = "وضعیت بازبینی این رکورد: ")
                     Text(record.plate ?: "پلاک خوانده نشده", style = MaterialTheme.typography.titleLarge)
                     record.track?.let { track ->
-                        ReviewSupportingText("بازهٔ عبور در ساعت منبع: " + sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator) +
-                            " تا " + sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator))
+                        ReviewSupportingText("بازهٔ عبور در ساعت منبع: " + isolateReviewTimeForRtl(sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator)) +
+                            " تا " + isolateReviewTimeForRtl(sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator)))
                     }
                     Text("تخلف: ${record.violation ?: "انتخاب نشده"}", style = MaterialTheme.typography.bodyMedium)
                     Text("نشانی: ${record.address ?: "انتخاب نشده"}", style = MaterialTheme.typography.bodyMedium)
@@ -320,7 +320,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                         observationsPage.records.forEach { observation ->
                             val winner = observation.id == record.result?.selectedObservationId
                             Text((if (winner) "مشاهدهٔ منتخب: " else "مشاهده: ") +
-                                sourceClockLabel(observation.timestampTicks, observation.timebaseNumerator, observation.timebaseDenominator) +
+                                isolateReviewTimeForRtl(sourceClockLabel(observation.timestampTicks, observation.timebaseNumerator, observation.timebaseDenominator)) +
                                 " | خوانش: " + observation.rawOcrText.ifBlank { "نامعلوم" })
                         }
                         if (observationsPage.count > 1) Row {
@@ -410,8 +410,8 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                                 }
                                 ReviewStateLabel(record.entry.reviewStatus)
                                 record.track?.let { track ->
-                                    ReviewSupportingText("زمان عبور در منبع: " + sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator) +
-                                        " تا " + sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator))
+                                    ReviewSupportingText("زمان عبور در منبع: " + isolateReviewTimeForRtl(sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator)) +
+                                        " تا " + isolateReviewTimeForRtl(sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator)))
                                 }
                                 ReviewSupportingText(if (record.sourceKind == "VIDEO_FILE") "منبع: ویدئو" else "منبع: ثبت دوربین/نامعلوم")
                                 ReviewSupportingText("تخلف: ${record.violation ?: "ثبت نشده"}")
