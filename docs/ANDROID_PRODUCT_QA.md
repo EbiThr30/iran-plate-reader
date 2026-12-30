@@ -63,3 +63,10 @@ accuracy, battery, hardware camera, Android system font and TalkBack,
 physical SAF, and actual process death remain NOT MEASURED. No unsupported
 model or data path is enabled. Reproduce any failure without weakening
 the assertions. Record exact tested revision and results after CI.
+
+Branch audit: see BRANCH_INTEGRATION_AUDIT.md for all ten exact branch
+tips and safe selected adaptations. Initial product CI 52742282650
+compiled APK but failed test compilation due to unsupported DpRect
+width/height in the new UI assertions. Edge subtraction preserves
+the measured bounds assertions. The new smoke run is required; do not
+report product-branch acceptance until seen.
