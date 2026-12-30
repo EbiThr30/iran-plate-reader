@@ -191,7 +191,7 @@ fun LiveCameraPreview() {
             Text("انتخاب لنز تله به پشتیبانی دستگاه بستگی دارد.")
         }
         zoomError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        session.timestampNs?.let { Text("زمان فریم دوربین: $it نانوثانیه") }
+        session.timestampNs?.let { Text("زمان فریم دوربین: مهر زمانی داخلی، نه ساعت واقعی.") }
     }
     permissionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     session.cameraError?.let { Text(it, color = MaterialTheme.colorScheme.error) }

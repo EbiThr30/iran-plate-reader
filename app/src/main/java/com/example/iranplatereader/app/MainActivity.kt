@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -224,7 +225,7 @@ internal fun OperationalNavigation(
                     Dashboard(navigate, state.decodeStatus)
                 }
                 composable(Screen.IMPORT.name) { ImportScreen(videoImport, navigate, featurePolicy) }
-                composable(Screen.RESULTS.name) { RoomBatchScreen() }
+                composable(Screen.RESULTS.name) { RoomBatchScreen(showGroupDateFilter = false) }
                 composable(Screen.REPORTS.name) { RoomBatchScreen(pageTitle = "گزارش و خروجی") }
                 composable(Screen.HISTORY.name) { RoomBatchScreen(pageTitle = "تاریخچه", historyView = true) }
                 if (featurePolicy.modelManagerEnabled) {
@@ -355,7 +356,7 @@ private fun Page(title: String, content: @Composable () -> Unit) {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(title, modifier = Modifier.testTag("page-title").padding(top = 2.dp, bottom = 2.dp),
+        Text(title, modifier = Modifier.testTag("page-title").semantics { heading() }.padding(top = 2.dp, bottom = 2.dp),
             style = MaterialTheme.typography.titleLarge)
         content()
         Spacer(Modifier.height(16.dp))
@@ -466,7 +467,10 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
             // An empty state is valid only after the local snapshot succeeds; unknown/error take precedence.
             counts?.firstOrNull() == 0 -> "هنوز رکوردی در حافظهٔ محلی ثبت نشده است."
             else -> "آخرین آمار خوانده‌شده از حافظهٔ محلی"
-        }, color = if (loadError) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }, color = if (loadError) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+            modifier = if (!loading && !decoding) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier)
+        Text("این آمار فقط رکوردهای ذخیره‌شده را می‌شمارد؛ تعداد فریم‌های پیش‌نمایش نیست.",
+            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Text("دقت اندازه‌گیری‌شده: نامعلوم", style = MaterialTheme.typography.labelLarge)
         Text("نرخ تأیید دستی با دقت مدل یکسان نیست.", color = colors.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall)
@@ -475,7 +479,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
         SectionLead(R.drawable.lpi_ic_review, "سوابق و گزارش‌ها")
         OutlinedButton(onClick = { navigate(Screen.RESULTS) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
-            Text("گزارش‌گیری و بازبینی کارت‌ها")
+            Text("سوابق ذخیره‌شده و بازبینی دستی")
         }
         OutlinedButton(onClick = { navigate(Screen.HISTORY) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
@@ -527,7 +531,7 @@ private fun ImportScreen(
             }
             state.resumeWarning?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
             Text("فریم‌های خوانده‌شده: ${state.decodedFrames}")
-            state.checkpoint?.let { checkpoint -> Text("زمان فریم منبع: ${checkpoint.presentationTimeUs} میکروثانیه") }
+            state.checkpoint?.let { checkpoint -> Text("زمان فریم منبع: ${checkpoint.presentationTimeUs / 1_000_000} ثانیه؛ مهر زمانی فایل، نه تاریخ و ساعت واقعی.") }
             state.preview?.let { preview ->
                 Text("پیش‌نمایش فریم ویدئو (رنگ تقریبی)")
                 Image(
@@ -557,7 +561,8 @@ private fun ImportScreen(
                 }
                 DecodeStatus.STOPPING -> Text("در حال توقف رمزگشا…")
                 DecodeStatus.PAUSED -> {
-                    Text("متوقف شده؛ ادامه از ابتدای فایل بازخوانی می‌کند.")
+                    Text(if (state.checkpoint == null) "متوقف شده؛ ادامه از ابتدای فایل آغاز می‌شود."
+                        else "متوقف شده؛ ادامه از ابتدا بازخوانی می‌کند و فریم‌های تا نقطهٔ قبلی را رد می‌کند. رسیدن به آن نقطه ممکن است زمان ببرد.")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = videoImport::startOrResume,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) { Text("ادامه") }
@@ -573,9 +578,14 @@ private fun ImportScreen(
                                 Text("نمایش پلاک‌های پیدا‌شده و خروجی ZIP")
                             }
                             else Text("در فریم‌های بررسی‌شده موردی برای بازبینی پیدا نشد.")
+                        } else if (state.recognitionMode == VideoRecognitionMode.DECODE_ONLY) {
+                            Text("فقط پیش‌نمایش انجام شد؛ هیچ آزمون تشخیص یا ثبت خودکار انجام نشد.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         }
                 }
-                DecodeStatus.ERROR -> Text("برای تلاش دوباره، فایل ویدئو را انتخاب کنید.")
+                DecodeStatus.ERROR -> Text("برای تلاش دوباره، فایل ویدئو را انتخاب کنید.",
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 DecodeStatus.IDLE -> Button(onClick = videoImport::startOrResume,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
                     Text("شروع رمزگشایی فریم‌ها")
@@ -586,12 +596,16 @@ private fun ImportScreen(
     if (featurePolicy.liveCameraEnabled) {
         GlassPanel {
             SectionLead(R.drawable.lpi_ic_camera, "دوربین گوشی")
+            if (!com.example.iranplatereader.app.media.LocalModel.activationAllowed) {
+                Text("حالت فعلی: فقط پیش‌نمایش؛ شمارندهٔ تشخیص فعال نیست.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (!busy && state.decodeStatus != DecodeStatus.PAUSED && !com.example.iranplatereader.app.security.LocalIsAppLocked.current) LiveCameraPreview()
             else Text("در زمان قفل یا پردازش و توقف موقت ویدئو، دوربین گوشی فعال نیست.")
         }
     }
     OutlinedButton(onClick = showResults, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        shape = RoundedCornerShape(12.dp)) { Text("بازبینی و خروجی گروه‌ها") }
+        shape = RoundedCornerShape(12.dp)) { Text("سوابق ذخیره‌شده و بازبینی دستی") }
     GlassPanel {
         SectionLead(R.drawable.lpi_ic_plate, "مدل آفلاین")
         com.example.iranplatereader.app.media.ModelPicker(busy)
@@ -742,7 +756,7 @@ private fun SectionLead(icon: Int, title: String) {
                 Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp))
             }
         }
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
     }
 }
 
