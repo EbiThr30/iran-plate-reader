@@ -42,24 +42,10 @@ jobs:
       - name: Compile debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Upload generated Room v8 schema for verification
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: generated-room-schema-v8
-          path: core/database/schemas/com.example.iranplatereader.core.database.PlateReaderDatabase/8.json
-          if-no-files-found: warn
-          retention-days: 2
-
-      - name: Check Room schema
-        run: git diff --exit-code -- core/database/schemas
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 14
+      - name: Check Room schema including untracked files
+        run: |
+          git diff --exit-code -- core/database/schemas
+          test -z "$(git status --porcelain --untracked-files=all -- core/database/schemas)"
 
       - name: Generate the uniform ten-minute AndroidTest fixture
         run: |
@@ -72,6 +58,39 @@ jobs:
       - name: Run unit tests, compile device tests and lint
         run: ./gradlew test :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug --continue
 
+      - name: Check executed unit tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          suites = [ET.parse(p).getroot() for p in Path(".").glob("**/build/test-results/*/TEST-*.xml")]
+          totals = {k:sum(int(s.get(k,0)) for s in suites) for k in ("tests","skipped","failures","errors")}
+          print(totals)
+          assert totals["tests"] > 0 and all(totals[k] == 0 for k in ("skipped","failures","errors")), totals
+          for name in ("IranianYoloTest","PlateSessionTest","ModelTensorContractTest",
+                       "FrameEvidenceQualityTest","FrameEvidenceSelectionTest","OpaquePassageRegressionTest",
+                       "CameraPreviewStatusTest","DomainMappersTest","ZipExporterTest"):
+              tests = [t for s in suites if s.get("name","").endswith(name) for t in s.findall("testcase")]
+              print(name, len(tests))
+              assert tests and all(t.find("skipped") is None for t in tests)
+          PY
+
+      - name: Record host-tested APK hash and Git revision
+        run: |
+          mkdir -p host-tested-apk
+          cp app/build/outputs/apk/debug/app-debug.apk host-tested-apk/
+          cd host-tested-apk
+          sha256sum app-debug.apk > SHA256SUMS.txt
+          printf 'revision=%s\nscope=host-verified debug candidate; emulator gate separate\n' "$GITHUB_SHA" > BUILD.txt
+      - name: Upload host-tested debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: host-tested-apk/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload emulator smoke APK pair
         if: (github.ref == 'refs/heads/claude/complete' && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
         uses: actions/upload-artifact@v4
@@ -82,20 +101,6 @@ jobs:
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
           retention-days: 2
-
-      - name: Check executed unit tests
-        if: always()
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          from xml.etree import ElementTree as ET
-          suites = [ET.parse(p).getroot() for p in Path(".").glob("**/build/test-results/*/TEST-*.xml")]
-          print({k:sum(int(s.get(k,0)) for s in suites) for k in ("tests","skipped","failures","errors")})
-          for name in ("IranianYoloTest","PlateSessionTest"):
-              tests = [t for s in suites if s.get("name","").endswith(name) for t in s.findall("testcase")]
-              print(name, len(tests))
-              assert tests and all(t.find("skipped") is None for t in tests)
-          PY
 
   dataset-tests:
     runs-on: ubuntu-latest
@@ -128,7 +133,7 @@ jobs:
 
   synthetic-emulator:
     if: (github.ref == 'refs/heads/claude/complete' && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
-    needs: build-test-lint
+    needs: [build-test-lint, dataset-tests, local-agent-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -170,3 +175,18 @@ jobs:
           path: operational-ui-screenshots/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Record emulator-verified APK hash and Git revision
+        run: |
+          cd smoke-pair
+          sha256sum app-debug.apk > SHA256SUMS.txt
+          printf 'revision=%s\nscope=synthetic emulator verified debug APK; real model/phone NOT MEASURED\n' "$GITHUB_SHA" > BUILD.txt
+      - name: Upload emulator-verified debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-verified-debug-apk
+          path: |
+            smoke-pair/app-debug.apk
+            smoke-pair/SHA256SUMS.txt
+            smoke-pair/BUILD.txt
+          if-no-files-found: error
+          retention-days: 14
