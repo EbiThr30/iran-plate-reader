@@ -531,6 +531,71 @@ class ZipExporterTest {
     }
 
     @Test
+    fun `cancellation during evidence read closes image and never opens destination`() {
+        val record = record(1).copy(status = RecognitionStatus.HUMAN_CONFIRMED)
+        val pair = association()
+        var cancelled = false
+        var closed = false
+        var opened = false
+        val output = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                opened = true
+                return ByteArrayOutputStream()
+            }
+        }
+        val evidence = EvidenceImageSource {
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int {
+                    cancelled = true
+                    return 1
+                }
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    if (cancelled) error("Read after cancellation")
+                    buffer[offset] = 1
+                    cancelled = true
+                    return 1
+                }
+                override fun close() { closed = true }
+            }
+            ExportEvidenceImage(EvidenceImageFormat.JPEG, stream)
+        }
+        val exporter = ZipExporter(output, evidence, mapOf(record.id to pair), checkCancelled = {
+            if (cancelled) throw java.util.concurrent.CancellationException()
+        })
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            exporter.exportStreaming(ExportSession(ProjectId.newId(), listOf(record)))
+        }
+        assertTrue(closed)
+        assertFalse(opened)
+    }
+
+    @Test
+    fun `standalone CSV retains aggregate preflight limit without opening destination`() {
+        val records = (1..3).map { record(it).copy(status = RecognitionStatus.HUMAN_CONFIRMED) }
+        val pairs = records.associate { it.id to association() }
+        val image = ByteArray(ZipExportLimits.MAX_IMAGE_BYTES).apply {
+            this[0] = 0xff.toByte()
+            this[1] = 0xd8.toByte()
+            this[size - 2] = 0xff.toByte()
+            this[size - 1] = 0xd9.toByte()
+        }
+        var opened = false
+        val output = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                opened = true
+                return ByteArrayOutputStream()
+            }
+        }
+        val exporter = ZipExporter(output, EvidenceImageSource {
+            ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(image))
+        }, pairs)
+        assertThrows(IllegalStateException::class.java) {
+            exporter.exportCsv(ExportSession(ProjectId.newId(), records))
+        }
+        assertFalse(opened)
+    }
+
+    @Test
     fun `streaming archive reports a failed destination write`() {
         val approved = record(1).copy(status = RecognitionStatus.HUMAN_CONFIRMED)
         val ids = association()

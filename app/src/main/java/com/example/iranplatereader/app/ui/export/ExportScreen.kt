@@ -1,8 +1,5 @@
 package com.example.iranplatereader.app.ui.export
 
-import android.content.ContentResolver
-import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
@@ -24,6 +21,7 @@ import com.example.iranplatereader.core.database.toDomain
 import com.example.iranplatereader.core.export.*
 import com.example.iranplatereader.core.model.*
 import java.io.OutputStream
+import java.io.File
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -47,6 +45,7 @@ internal fun ExportScreen(
         !canExport -> "برای خروجی، همهٔ موارد باید تأیید دستی، تخلف، نشانی دستی و شواهد داشته باشند."
         else -> "خروجی ${selected.size} رکورد تأییدشدهٔ انتخابی"
     })
+    Text("حد فایل خروجی ۶۴ مگابایت دودویی؛ CSV/XLSX حداکثر ۸ مگابایت دودویی مجموع تصاویر. در صورت نیاز گروه کوچک‌تری انتخاب کنید.")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
     for ((extension, mime) in listOf(
         "csv" to "text/csv", "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -65,26 +64,24 @@ internal fun ExportScreen(
                         val count = withContext(Dispatchers.IO) {
                             val store = EvidenceStore(context)
                             store.keepImagesDuringExport {
-                                writeBatch(database, owner, extension, store, selected, expected) {
+                                writeBatch(database, owner, extension, store, selected, expected,
+                                    stagingDirectory = context.cacheDir) {
                                     checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
                                 }
                             }
                         }
                         status = "ذخیره شد ($extension) — $count رکورد"
                     } catch (e: CancellationException) {
-                        removeIncompleteExport(context.contentResolver, uri)
+                        // Never delete a provider URI: whether it was an existing document is not guaranteed.
                         throw e
                     } catch (_: Exception) {
-                        val removed = removeIncompleteExport(context.contentResolver, uri)
-                        status = if (removed) "خروجی کامل نشد و فایل ناقص حذف شد."
-                            else "خروجی کامل نشد؛ ممکن است فایل ناقص در مقصد مانده باشد."
+                        status = "خروجی تأیید نشد؛ فایل مقصد ممکن است خالی یا ناقص باشد. آن را بررسی کنید."
                     } finally {
                         running = false
                     }
                 }
             } else if (uri != null) {
-                scope.launch { removeIncompleteExport(context.contentResolver, uri) }
-                status = "انتخاب قبلی معتبر نیست؛ دوباره خروجی بگیرید."
+                status = "انتخاب قبلی معتبر نیست؛ فایل مقصد نوشته نشد. دوباره خروجی بگیرید."
             }
         }
         OutlinedButton(enabled = canExport && !running && pending == null, modifier = Modifier.weight(1f).testTag("export_$extension"), onClick = {
@@ -97,15 +94,10 @@ internal fun ExportScreen(
     if (status.isNotEmpty()) Text(status)
 }
 
-private suspend fun removeIncompleteExport(resolver: ContentResolver, createdUri: Uri): Boolean =
-    withContext(NonCancellable + Dispatchers.IO) {
-        // Only used for a new URI returned by CreateDocument for the current export.
-        runCatching { DocumentsContract.deleteDocument(resolver, createdUri) }.getOrDefault(false)
-    }
-
 internal suspend fun writeBatch(
     db: PlateReaderDatabase, batchId: String, extension: String,
-    evidence: EvidenceImageSource, selected: Set<String>, expected: List<ReviewRecord>? = null, open: () -> OutputStream,
+    evidence: EvidenceImageSource, selected: Set<String>, expected: List<ReviewRecord>? = null,
+    stagingDirectory: File? = null, open: () -> OutputStream,
 ): Int {
     require(selected.isNotEmpty())
     val (batch, trackData, source) = db.withTransaction {
@@ -152,16 +144,26 @@ internal suspend fun writeBatch(
             record.violation, record.address,
             null, null) // Room v6 does not prove location consent/time/source; never export legacy coordinates.
     }
-    val target = object : ZipDestination { override fun openOutputStream() = open() }
-    val exporter = ZipExporter(target, evidence, images)
     val session = ExportSession(project, results)
-    when (extension) {
-        "zip" -> exporter.exportStreaming(session)
-        "xlsx" -> exporter.exportWorkbook(session)
-        "csv" -> exporter.exportCsv(session)
-        else -> error("Unsupported format")
+    val operationContext = currentCoroutineContext()
+    val checkCancelled: () -> Unit = { operationContext.ensureActive() }
+    fun build(openTarget: () -> OutputStream): Int {
+        checkCancelled()
+        val target = object : ZipDestination { override fun openOutputStream() = openTarget() }
+        val exporter = ZipExporter(target, evidence, images, checkCancelled)
+        when (extension) {
+            "zip" -> exporter.exportStreaming(session)
+            "xlsx" -> exporter.exportWorkbook(session)
+            "csv" -> exporter.exportCsv(session)
+            else -> error("Unsupported format")
+        }
+        checkCancelled()
+        return results.size
     }
-    return results.size
+    // The active UI always supplies the app cache. Direct stream use remains only for
+    // existing synthetic tests; no new destination transport is introduced.
+    return if (stagingDirectory == null) build(open)
+        else StagedFileExport.write(stagingDirectory, open, checkCancelled, build = ::build)
 }
 
 internal fun ReviewRecord.isEligibleForExport(): Boolean {
