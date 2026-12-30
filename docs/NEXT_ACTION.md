@@ -4,6 +4,9 @@ aa58858 CI 52718278438: 234 unit +31 emulator +41 Python,
 Lint/build, 20 verified PNGs; 6000-frame synthetic decode/recreate green.
 94385da CI 52721237227: 245 unit +31 emulator +46 Python, APK/Lint green.
 
+7d9eafb: 255 unit green; 37/38 emulator, catalog test fix in 16c73b3.
+UI/UX and SAF grant cleanup staged, verify actual new candidate.
+
 ## Remaining gates
 - G1: pinned tensor metadata checks tested; license/data rights PENDING;
   no model download, activation or release; actual recognition NOT MEASURED.

@@ -92,3 +92,17 @@ The older standalone experimental pipeline classes are not the operational path:
 they call each other; the processor predicts twice and uses empty QualitySignals.
 Do not wire or delete them without a dependency audit. Debug model gate and legacy
 optional lock unchanged.
+
+## UI redesign and independent regression review
+7d9eafb CI 52722629649: 255 unit tests with no errors/failures/skips, 46 Python
+and Lint/build passed; 37/38 instrumentation, one catalog action timed out and
+15/20 screenshot files (not acceptance). 16c73b3 strengthens the real editable
+text, IME handling, button, persisted catalog row and UI assertions; exact new
+CI 52725133313 had host success and emulator verification pending at staging.
+The parallel UX wave groups existing Persian menus, controls, status and
+review/export panels; no new model, data, schema, external/recognition behavior
+or copied Linux controls. See LINUX_ANDROID_UI_FIELD_AUDIT.md. Independent code
+review found pending SAF permission ownership bugs; cancellation/supersession
+and failed restored-source cleanup are fixed with 3 synthetic regression cases.
+The actual new Android screenshots, integrated tests and physical phone/model
+acceptance remain pending; do not treat static checks as execution.
