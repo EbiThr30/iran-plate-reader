@@ -6,8 +6,6 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
@@ -42,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -86,12 +83,15 @@ import com.example.iranplatereader.R
 import com.example.iranplatereader.app.media.DecodeStatus
 import com.example.iranplatereader.app.media.LiveCameraPreview
 import com.example.iranplatereader.app.media.VideoImportViewModel
+import com.example.iranplatereader.app.media.VideoDocumentPicker
+import com.example.iranplatereader.app.media.VideoReadStatusPanel
 import com.example.iranplatereader.app.media.VideoRecognitionMode
 import com.example.iranplatereader.app.theme.AndroidThemeSettingsStorage
 import com.example.iranplatereader.app.theme.ThemeMode
 import com.example.iranplatereader.app.theme.ThemeSettings
 import com.example.iranplatereader.app.theme.ThemeSettingsRepository
 import com.example.iranplatereader.app.ui.system.UiSystemTokens
+import com.example.iranplatereader.app.ui.system.lpiTypography
 import com.example.iranplatereader.app.ui.batch.RoomBatchScreen
 import com.example.iranplatereader.app.ui.dashboard.SourceStatusPanel
 import com.example.iranplatereader.app.ui.settings.ViolationSettingsPanel
@@ -151,20 +151,7 @@ private fun PlateReaderApp(repository: ThemeSettingsRepository, updateSystemBars
     }
     val dark = settings.isDark(isSystemInDarkTheme(), minute)
     SideEffect { updateSystemBars(dark) }
-    val typography = Typography().let { base ->
-        base.copy(
-            bodyLarge = base.bodyLarge.copy(fontFamily = vazirmatn),
-            bodyMedium = base.bodyMedium.copy(fontFamily = vazirmatn),
-            bodySmall = base.bodySmall.copy(fontFamily = vazirmatn),
-            labelLarge = base.labelLarge.copy(fontFamily = vazirmatn),
-            labelMedium = base.labelMedium.copy(fontFamily = vazirmatn),
-            labelSmall = base.labelSmall.copy(fontFamily = vazirmatn),
-            titleLarge = base.titleLarge.copy(fontFamily = vazirmatn, fontWeight = FontWeight.Bold),
-            titleMedium = base.titleMedium.copy(fontFamily = vazirmatn, fontWeight = FontWeight.Bold),
-            titleSmall = base.titleSmall.copy(fontFamily = vazirmatn, fontWeight = FontWeight.Medium),
-            headlineSmall = base.headlineSmall.copy(fontFamily = vazirmatn, fontWeight = FontWeight.Bold),
-        )
-    }
+    val typography = remember { lpiTypography(vazirmatn) }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
             colorScheme = if (dark) UiSystemTokens.darkColorScheme() else UiSystemTokens.lightColorScheme(),
@@ -495,26 +482,19 @@ private fun ImportScreen(
     featurePolicy: DemoFeaturePolicy,
 ) = Page("انتخاب ورودی") {
     val state by videoImport.state.collectAsState()
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) videoImport.select(uri)
-    }
     val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
     val showResults = { navigate(Screen.RESULTS) }
     GlassPanel {
         SectionLead(R.drawable.lpi_ic_video, "فایل ویدئو")
         Text("فیلم ضبط‌شده را از حافظهٔ گوشی انتخاب کنید.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = { launcher.launch(arrayOf("video/*")) }, enabled = !busy,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
-            Text("انتخاب فایل ویدئو", fontWeight = FontWeight.Bold)
-        }
+        VideoDocumentPicker(busy = busy, onSelected = videoImport::select)
         Text(
             if (com.example.iranplatereader.app.media.LocalModel.activationAllowed)
                 "برای تشخیص، مدل آفلاین معتبر لازم است؛ بدون مدل فقط پیش‌نمایش ممکن است."
             else "مجوز مدل در انتظار بررسی است؛ تشخیص غیرفعال است و فقط پیش‌نمایش فریم‌های ویدئو ممکن است.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (state.reading) Text("در حال خواندن مشخصات ویدئو…")
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        VideoReadStatusPanel(state.reading, state.error, videoImport::cancel)
     }
     state.metadata?.let {
         GlassPanel {

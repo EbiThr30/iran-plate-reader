@@ -1,5 +1,13 @@
 package com.example.iranplatereader.app.ui.batch
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.core.app.ActivityOptionsCompat
+import com.example.iranplatereader.app.ui.export.ExportScreen
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -61,6 +69,43 @@ class RoomBatchScreenTest {
     ).build()
 
     @After fun close() = db.close()
+
+    @Test
+    fun exportPickerFailureAndCancellationClearPendingWithoutClaimingSuccess() {
+        var requests = 0
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                requests++
+                if (requests == 1) throw ActivityNotFoundException("synthetic picker failure")
+                dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                MaterialTheme {
+                    // Only the presentation's destination error/cancel contract.
+                    // No actual record, external provider, URI or export write.
+                    ExportScreen("synthetic-batch", db, setOf("synthetic-test"), true, emptyList())
+                }
+            }
+        }
+        compose.onNodeWithTag("export_csv").performClick()
+        compose.onNodeWithText("باز کردن انتخاب مقصد ممکن نشد؛ خروجی جدیدی ذخیره نشد.").assertExists()
+        compose.onNodeWithTag("export_csv").performClick()
+        compose.onNodeWithText("انتخاب مقصد لغو شد؛ خروجی جدیدی ذخیره نشد.").assertExists()
+        compose.onNodeWithText("ذخیره شد", substring = true).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(2, requests) }
+        assertEquals(0, runBlocking { db.plateEntryDao().countAll() })
+    }
+
 
     @Test
     fun emptyDatabaseDoesNotShowSampleData() {

@@ -90,13 +90,23 @@ internal fun ExportScreen(
                 }
             } else if (uri != null) {
                 status = "انتخاب قبلی معتبر نیست؛ فایل مقصد نوشته نشد. دوباره خروجی بگیرید."
+            } else {
+                status = "انتخاب مقصد لغو شد؛ خروجی جدیدی ذخیره نشد."
             }
         }
         val enabled = canExport && !running && pending == null
         val launchPicker = {
             pending = batchId
             frozenPreview = previewRecords.toList()
-            picker.launch("plate_report_${System.currentTimeMillis()}.$extension")
+            // Never leave a previous success message visible for a new attempt.
+            status = "در انتظار انتخاب مقصد…"
+            try {
+                picker.launch("plate_report_${System.currentTimeMillis()}.$extension")
+            } catch (_: RuntimeException) {
+                pending = null
+                frozenPreview = null
+                status = "باز کردن انتخاب مقصد ممکن نشد؛ خروجی جدیدی ذخیره نشد."
+            }
         }
         val actionModifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_$extension")
         if (extension == "zip") Button(enabled = enabled, modifier = actionModifier, onClick = launchPicker,
@@ -109,7 +119,7 @@ internal fun ExportScreen(
         }
         }
         if (status.isNotEmpty()) ReviewNotice(status,
-            warning = !running && !status.startsWith("ذخیره شد"), announce = true)
+            warning = !running && pending == null && !status.startsWith("ذخیره شد") && !status.startsWith("انتخاب مقصد لغو شد"), announce = true)
         ReviewSupportingText("حد خروجی: ۶۴ مگابایت دودویی. CSV/XLSX حداکثر ۸ مگابایت دودویی مجموع تصاویر؛ در صورت نیاز گروه کوچک‌تر انتخاب کنید.")
     }
 }
