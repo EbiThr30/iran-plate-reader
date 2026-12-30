@@ -1,6 +1,7 @@
 package com.example.iranplatereader.app
 
 import android.graphics.Bitmap
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -17,6 +18,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -59,6 +62,31 @@ class OperationalScreensAuditTest {
             compose.onAllNodes(hasTestTag("violation_title") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("violation_title").assertIsEnabled()
+    }
+
+    /** Set the real editable TextField in one semantics operation, then close IME
+     * before interacting with a separate control in the small emulator viewport. */
+    private fun enterViolationTitle(value: String) {
+        waitForViolationCatalog()
+        val field = compose.onNodeWithTag("violation_title").performScrollTo()
+            .assertIsDisplayed().assertIsEnabled()
+        field.performTextReplacement(value)
+        compose.waitForIdle()
+        assertEquals(value, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        hideIme()
+        assertEquals(value, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    private fun clickViolationAction(matcher: SemanticsMatcher) {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(matcher and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(matcher).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+    }
+
+    private fun finishViolationChange() {
+        waitForViolationCatalog()
+        compose.onNodeWithText("خواندن یا ذخیرهٔ فهرست انجام نشد.").assertDoesNotExist()
     }
 
     private fun selectDarkTheme() {
@@ -160,20 +188,33 @@ class OperationalScreensAuditTest {
         val prefix = "عنوان آزمایشی UI"
         val db = PlateReaderDatabase.create(compose.activity.applicationContext)
         try {
-            compose.onNodeWithTag("violation_title").performScrollTo().performTextInput(prefix)
-            compose.onNodeWithTag("violation_add").performScrollTo().performClick()
+            // The test starts from an empty disposable catalog, not operator data.
+            assertTrue(runBlocking { db.violationTypeDao().getAll().isEmpty() })
+            enterViolationTitle(prefix)
+            clickViolationAction(hasTestTag("violation_add"))
+            finishViolationChange()
+            val added = runBlocking { db.violationTypeDao().getAll().single() }
+            assertEquals(prefix, added.label)
+            assertTrue(added.isActive)
             expect("$prefix • فعال")
-            waitForViolationCatalog()
             compose.onNodeWithText("$prefix • فعال").performScrollTo()
             snap("11-settings-violation-added")
-            compose.onNodeWithTag("violation_title").performScrollTo().performTextClearance()
-            compose.onNodeWithTag("violation_title").performTextInput("$prefix جدید")
-            compose.onNodeWithText("جایگزینی با عنوان جدید").performScrollTo().performClick()
+
+            val replacementTitle = "$prefix جدید"
+            enterViolationTitle(replacementTitle)
+            clickViolationAction(hasText("جایگزینی با عنوان جدید"))
+            finishViolationChange()
+            val replaced = runBlocking { db.violationTypeDao().getAll() }
+            assertFalse(replaced.single { it.id == added.id }.isActive)
+            val replacement = replaced.single { it.label == replacementTitle }
+            assertTrue(replacement.isActive)
+            assertNotEquals(added.id, replacement.id)
             expect("$prefix جدید • فعال")
-            waitForViolationCatalog()
-            compose.onNodeWithText("غیرفعال کردن").performScrollTo().performClick()
+
+            clickViolationAction(hasText("غیرفعال کردن"))
+            finishViolationChange()
+            assertFalse(runBlocking { db.violationTypeDao().getAll().single { it.id == replacement.id }.isActive })
             expect("$prefix جدید • غیرفعال")
-            waitForViolationCatalog()
         } finally {
             runBlocking {
                 db.violationTypeDao().getAll().filter { it.label.startsWith(prefix) }.forEach {
