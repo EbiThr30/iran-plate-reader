@@ -8,13 +8,18 @@ independently checksum/dimension verified.
 [main CI 52636154166](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52636154166)
 also passed. No actual model, public-street material, physical phone or accuracy claim.
 
+## Verified second engineering wave
+Commit aa58858928352b4c089652d2f733f805201078be, [CI 52718278438](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52718278438), retry after transient Kotlin dependency resolution: 234 unit tests, 0 failures/errors/skips; 31 executed synthetic Android instrumentation, 19 dataset +22 benchmark tests, Lint and debug APK. Twenty PNGs independently verified. Exact generated Room v8 schema artifact checksum verified; v6 differs only by four nullable REAL bbox columns.
+- Decoder-only emulator: generated 600-second gray clip, 6,000 delivered frames, interruption at 300, 5,700 resumed, 12,299.58 ms elapsed incl replay; 2.04993 ms per delivered frame; sampled app PSS peak 78,279 KiB (62 samples). These numbers are NOT inference or physical-phone measurements.
+- The next branch revision 94385da includes further independent reviewed changes. [CI 52721237227](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52721237227) passed the host APK/Lint, 245 unit tests (0 failures/errors/skips), 27 benchmark + 19 dataset and local-agent tests; 31 executed emulator tests and 20 screenshots. Decoder-only repeat 6000 frames: 16,409.61 ms total, 2.73493 ms/frame and sampled peak PSS 76,898 KiB; physical phone and inference NOT MEASURED. Model contract and runtime workflows explicitly blocked/skipped model acquisition and execution. The emulator-verified [debug candidate APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52721237227/artifacts/18229470074) contains a raw APK SHA256 manifest. Further staged review integrity / export safety / dashboard / decoder restoration work is pending exact candidate CI.
+
 | V1 gate | Evidence / status |
 |---|---|
-| G1 Model | PARTIAL/BLOCKED: pinned bounded SHA, private temp/atomic replace, debug-only picker/status and blank probe exist; explicit input/output metadata shape/class validation and synthetic contract tests pending. LICENSE_DECISION PENDING, actual model and accuracy NOT MEASURED. |
-| G2 Passage, best frame | PARTIAL: geometry + 1.5 s, valid/partial/blank rank then confidence, serial session and frozen human decisions; no sharpness/area weights, vote, configurable tolerance or robust fast/missed passage acceptance. Preserve distinct same-text passages. |
-| G3 Plate box/crop | PARTIAL: video/camera full-frame burned rectangle, independently unmodified crop, paired evidence/atomic review tests green; normalized bbox absent, DB v6 and proposed non-authoritative v7 JSON. Migration/reopen persistence pending. |
+| G1 Model | PARTIAL/BLOCKED: pinned bounded SHA, private temp/atomic replace, debug-only picker/status and blank probe exist; explicit pinned input/output metadata shape/class validation and synthetic unit tests passed; actual model execution blocked. LICENSE_DECISION PENDING, actual model and accuracy NOT MEASURED. |
+| G2 Passage, best frame | PARTIAL: geometry + 1.5 s, valid/partial/blank rank then confidence, serial session and frozen human decisions; bounded sharpness/area/confidence evidence score for equivalent already-associated outcomes passed host tests; no new cross-passage association or OCR voting. Preserve distinct same-text passages. Real fast-pass tolerance NOT MEASURED. |
+| G3 Plate box/crop | PARTIAL: video/camera full-frame burned rectangle, independently unmodified crop, paired evidence/atomic review tests green; normalized bbox persistence, v6→v8 migration and disk reopen/export passed synthetic instrumentation; legacy coordinates remain unknown and v7 proposal retained. Actual process death NOT MEASURED. |
 | G4 Evaluation | PARTIAL: precomputed synthetic frame metric and opaque passage evaluator green; no app preprocessing or real model eval, actual accuracy and condition metrics NOT MEASURED. |
-| G5 Stability and performance | PARTIAL: configurable 100/200/500ms video, hardcoded 500ms camera with KEEP_ONLY_LATEST, serial video, cancel checkpoint; actual emulator decoder-only 6000 frames over ten-minute blank clip green; process death boundary, queue/peak memory/inference performance on physical phone unmeasured. |
+| G5 Stability and performance | PARTIAL: configurable 100/200/500ms video, hardcoded 500ms camera with KEEP_ONLY_LATEST, serial video, cancel checkpoint; actual emulator decoder-only 6000 frames and decoder-recreation checkpoint green with elapsed and sampled PSS above; durable recognition session process-death and physical-phone inference/RAM unmeasured. |
 | Review and export | WORKS (synthetic): local explicit pending/confirmed/rejected, selection, paired evidence, stale snapshot rejected transactionally. No server compatibility claim. |
 | UI | WORKS (synthetic): compact navigation and IME/contrast, dashboard awaits counts, 20 verified PNGs; demo routes removed. |
 | Physical phone | NOT MEASURED: inference latency ≤80 ms, peak RAM ≤300 MB, model/permission/device acceptance. |
@@ -62,11 +67,11 @@ wholesale merge. Synthetic fake-outcome decode/review/export integration now pas
 ## Phase evidence ledger (verified baseline)
 - P1/P2 build, Lint, compact navigation, insets, count loading and IME screenshots green.
 - P3 full camera/video outline and atomic stale-review/selection guards green.
-  Sharpness/voting, normalized stored bbox and short-pass acceptance pending.
+  Bounded evidence quality and v6→v8 bbox migration green on synthetic tests. Real voting/short-pass inference acceptance remains pending.
 - P4 SyntheticV1FlowTest green: real Android decode with test-only opaque fake outcome,
   paired evidence, manual correction/approval, and CSV/XLSX/ZIP readback. Does not
   run actual inference or exercise SAF selection.
-- P5 29 actual emulator tests and 20 screenshots green.
+- P5 31 actual emulator tests and 20 screenshots green in CI 52718278438.
 - P6/P7 real accuracy, runtime inference, physical phone and RAM NOT MEASURED.
 
 UI references (not copied): [Android compact navigation](https://developer.android.com/develop/ui/compose/components/navigation-bar),
@@ -76,11 +81,10 @@ Primary destinations and secondary menus visible; export/settings controls compa
 No external app, cloud sharing or network controls added.
 
 The test-only ten-minute blank H.264 fixture (320×180, 10 FPS, 6,000 frames)
-was generated from solid gray and decoded on host and emulator; SHA-256
-`8f56f3565716306fcd6906b084dda9d9dfc22ba48e0f1bfc15d6360749f1a930`.
-This is not a measurement of mid-range phone RAM or inference. There are eleven
-pre-existing synthetic test videos; the new brief prohibits committing additional
-videos. No actual plate imagery, model weights, secrets or credentials.
+is generated from solid gray by the CI fixture script, counted/validated on host
+and decoded on emulator. Its former tracked binary was removed. Ten historical
+synthetic test videos remain; no new videos are committed. This is not a
+measurement of mid-range device RAM or inference. No actual plate imagery, model weights, secrets or credentials.
 
 The V1 cleanup removed unreachable demo route definitions, sample record
 repository and fake project/violation/detail screens from MainActivity entirely.
