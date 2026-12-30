@@ -413,6 +413,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
     GlassPanel {
         SectionLead(R.drawable.lpi_ic_plate, "پیش‌نمایش و رمزگشایی محلی")
         Text("پردازش محلی • بدون ارسال خودکار", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // This is the frozen V1 policy statement, not an inference result or a model-file probe.
         Text(
             "نسخهٔ مهندسی V1: مدل غیرفعال است؛ تشخیص خودکار انجام نمی‌شود.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -462,6 +463,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
         Text(when {
             loading -> if (counts == null) "در حال خواندن آمار محلی…" else "در حال به‌روزرسانی؛ آخرین آمار نمایش داده شده است."
             loadError -> "آمار ذخیره‌شده در دسترس نیست."
+            // An empty state is valid only after the local snapshot succeeds; unknown/error take precedence.
             counts?.firstOrNull() == 0 -> "هنوز رکوردی در حافظهٔ محلی ثبت نشده است."
             else -> "آخرین آمار خوانده‌شده از حافظهٔ محلی"
         }, color = if (loadError) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
