@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "evaluate_synthetic_frames.py"
 FIXTURE = ROOT / "fixtures" / "synthetic-frames-conditions.json"
 sys.path.insert(0, str(SCRIPT.parent))
-from evaluate_synthetic_frames import evaluate_synthetic_frames
+from evaluate_synthetic_frames import evaluate_synthetic_frames, strict_json, synthetic_error_diagnostic
 
 
 class SyntheticFramesTest(unittest.TestCase):
@@ -35,6 +35,9 @@ class SyntheticFramesTest(unittest.TestCase):
         self.assertEqual(report["by_condition"]["motion_blur"]["exact_marker_rate"], 0)
         self.assertEqual(report["by_condition"]["steep_angle"]["exact_marker_rate"], 1)
         self.assertEqual(report["provenance"]["timing_source"], "invented_fixture")
+        self.assertEqual(report["acceptance_decision"], "BLOCKED")
+        self.assertEqual(report["acceptance_reason"], "SYNTHETIC_NOT_REAL_EVIDENCE")
+        self.assertEqual(total["invented_target_error"]["error_rate"], .5)
         for field in ("actual_app_accuracy", "actual_app_preprocessing",
                       "actual_app_inference_latency", "actual_phone_peak_ram"):
             self.assertEqual(report[field], "NOT MEASURED")
@@ -64,6 +67,50 @@ class SyntheticFramesTest(unittest.TestCase):
             mutate(invalid)
             with self.assertRaises((ValueError, TypeError)):
                 evaluate_synthetic_frames(invalid)
+
+    def test_one_prediction_cannot_match_two_identical_annotated_boxes(self):
+        self.data["samples"] = self.data["samples"][:1]
+        sample = self.data["samples"][0]
+        sample["ground_truth"].append(copy.deepcopy(sample["ground_truth"][0]))
+        result = evaluate_synthetic_frames(self.data)["total"]
+        # Independent expected counts: one primary prediction, two annotated targets.
+        self.assertEqual(result["counts"], {"tp": 1, "fp": 0, "fn": 1,
+                                             "exact_markers": 1, "reference_characters": 16,
+                                             "edit_distance": 8})
+        self.assertEqual(result["marker_recall"], .5)
+        self.assertEqual(result["exact_marker_rate"], .5)
+
+    def test_duplicate_predictions_count_false_positive_not_more_exact(self):
+        self.data["samples"] = self.data["samples"][:1]
+        sample = self.data["samples"][0]
+        sample["predictions"].append(copy.deepcopy(sample["predictions"][0]))
+        result = evaluate_synthetic_frames(self.data)["total"]
+        self.assertEqual(result["counts"], {"tp": 1, "fp": 1, "fn": 0,
+                                             "exact_markers": 1, "reference_characters": 8,
+                                             "edit_distance": 0})
+        self.assertEqual(result["exact_marker_rate"], 1.)
+        self.assertEqual(evaluate_synthetic_frames(self.data)["acceptance_decision"], "BLOCKED")
+
+    def test_strict_error_boundary_and_interval_fixture_arithmetic(self):
+        self.assertEqual(synthetic_error_diagnostic(3, 100)["threshold_diagnostic"],
+                         "AT_OR_ABOVE_3_PERCENT")
+        self.assertEqual(synthetic_error_diagnostic(30, 1000)["threshold_diagnostic"],
+                         "AT_OR_ABOVE_3_PERCENT")
+        self.assertEqual(synthetic_error_diagnostic(2, 100)["threshold_diagnostic"],
+                         "INSUFFICIENT_FIXTURE_COUNT_OR_INTERVAL")
+        self.assertEqual(synthetic_error_diagnostic(0, 1000)["threshold_diagnostic"],
+                         "BELOW_3_PERCENT_INVENTED_COUNTS_ONLY")
+        self.assertAlmostEqual(synthetic_error_diagnostic(0, 100)["wilson95"][1], .0369935, places=6)
+        self.assertIsNone(synthetic_error_diagnostic(0, 0)["wilson95"])
+        for args in ((1, 0), (False, 1), (-1, 1), (0, 0, 0)):
+            with self.assertRaises(ValueError):
+                synthetic_error_diagnostic(*args)
+
+    def test_duplicate_json_keys_rejected_before_metrics(self):
+        with self.assertRaises(ValueError):
+            strict_json(b'{"schema_version": 1, "schema_version": 1}')
+        with self.assertRaises(ValueError):
+            strict_json(b'{"samples": [{"id":"s1", "id":"s2"}]}')
 
     def test_cli_has_deterministic_digest_and_no_invalid_content_echo(self):
         command = [sys.executable, str(SCRIPT), str(FIXTURE)]

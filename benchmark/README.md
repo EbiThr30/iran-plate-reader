@@ -121,3 +121,16 @@ Any authorized local-only material or results should be under ignored
 `data/eval/`; do not commit that directory. A real model/app-owned preprocessing
 evaluation remains blocked pending model license and independent controlled
 validation approval.
+
+### Strict synthetic arithmetic audit (R16)
+
+The fixture CLI also reports Wilson 95% intervals and the strict integer
+3% boundary for invented target-error counts, independently within each
+condition. Exactly 3% is at/above the threshold; a zero denominator is
+unmeasured, and insufficient fixture counts or interval breadth are flagged.
+These arithmetic diagnostics **cannot pass field acceptance**. The report
+always returns acceptance `BLOCKED`, even for zero synthetic errors, with
+no model, real-media or actual-phone result claimed. The supplied package's
+real-holdout attestation/hashing script was reviewed but not enabled here;
+attestations and hashes cannot prove lawful rights, dataset independence,
+or the correctness of independently reviewed outcomes.
