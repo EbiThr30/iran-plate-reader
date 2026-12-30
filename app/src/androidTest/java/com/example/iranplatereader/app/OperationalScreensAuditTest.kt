@@ -269,12 +269,13 @@ class OperationalScreensAuditTest {
             assertFalse(runBlocking { db.violationTypeDao().getAll().single { it.id == replacement.id }.isActive })
             expect("$prefix جدید • غیرفعال")
         } finally {
-            runBlocking {
-                db.violationTypeDao().getAll().filter { it.label.startsWith(prefix) }.forEach {
-                    db.violationTypeDao().deleteById(it.id)
+            try {
+                runBlocking {
+                    db.violationTypeDao().getAll().filter { it.label.startsWith(prefix) }.forEach {
+                        db.violationTypeDao().deleteById(it.id)
+                    }
                 }
-            }
-            db.close()
+            } finally { db.close() }
         }
         compose.onNodeWithTag("page-title").performScrollTo()
         compose.onNodeWithText("منابع ورودی").performScrollTo().performClick()
@@ -322,8 +323,9 @@ class OperationalScreensAuditTest {
             screen("DASHBOARD", "داشبورد")
             expectCounts("0", "0")
         } finally {
-            runBlocking { db.projectDao().deleteById("ui-dash-p") }
-            db.close()
+            // A failed fixture cleanup must still release its independently opened handle.
+            try { runBlocking { db.projectDao().deleteById("ui-dash-p") } }
+            finally { db.close() }
         }
     }
 
@@ -369,8 +371,9 @@ class OperationalScreensAuditTest {
             compose.onNodeWithText("بازکردن دوباره برای بازبینی").performClick()
             expect("ذخیره پلاک و نیازمند بازبینی")
         } finally {
-            runBlocking { db.projectDao().deleteById("ui-audit-p") }
-            db.close()
+            // A failed fixture cleanup must still release its independently opened handle.
+            try { runBlocking { db.projectDao().deleteById("ui-audit-p") } }
+            finally { db.close() }
         }
     }
 }
