@@ -1,51 +1,27 @@
-# NEXT_ACTION
+# Kilo: current engineering handoff
 
-**Branch:** `claude/finish` (from `origin/codex/plate-integration` @ `61caf0e`)
-**Last verified:** 2026-12-28
+**Status: archived source, current documented disposition.** This is the authoritative entry point for Kilo after the 2026-12-30 branch review. Old NEXT commands, task percentages and acceptance marks in the historical ledger are not current requirements. Do not resume them.
 
-## Done
-- ✅ Branch created from `origin/codex/plate-integration` (commit `61caf0e`)
-- ✅ YOLOv8 ONNX model integration exists (PlateProcessor, not RecognitionPipeline)
-- ✅ CameraX + video decode share PlateProcessor
-- ✅ Room persistence, evidence images, manual review, CSV/XLSX/ZIP export
-- ✅ SHA-256 pinned model import (user-provided, not in repo)
-- ✅ Sampling: 200ms video, 500ms camera, 0.45 threshold
-- ✅ **P1 Baseline verified** (2026-12-28): `:app:assembleDebug` BUILD SUCCESSFUL, `:app:testDebugUnitTest` + `:core:database:testDebugUnitTest` BUILD SUCCESSFUL
-- ✅ APK SHA-256: `d8a074264c9f1afd41724a20f733c0443b0aeebc0c2db68938dc34661f9a01fb` (131 MB)
+## Review results
 
-## Evidence
-- Commits `a70b9a5`, `59a3173`, `7b0f80e`, `9a4c888`, `61caf0e` on `codex/plate-integration`
-- README.md documents model card and limits
-- No vehicle detection (YOLOv8 plate+glyph only)
-- No measured accuracy (no labeled eval data)
+| Workstream | Status | Current evidence |
+|---|---|---|
+| Historical Kilo build, unit, schema and Lint | VERIFIED AT OLD SOURCE | [52619209407](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52619209407), 187 unit + 19 Python tests; emulator not executed. |
+| Product UI and manual review | VERIFIED SYNTHETIC | [52745623621](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52745623621), 266 unit + 43 emulator + 51 Python, 20 screenshots. No real recognition. |
+| Existing generic storage integrity and explicit local selected output | VERIFIED SYNTHETIC / LIMITS REMAIN | Current product has dedicated regression coverage; actual Android document-provider behavior and process-death recovery are not established. Do not backport old duplicate implementation. |
+| Current independent UI candidate | VERIFIED AT ITS SOURCE | [52750857059](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52750857059), 267 unit + 42 emulator + 51 Python, 24 screenshot files. Combined source not tested. |
+| Real accuracy, model execution, physical-device acceptance | BLOCKED / NOT MEASURED | [Model/data license decision PENDING](https://github.com/EbiThr30/iran-plate-reader/blob/874e5b2c8af43deab9a6271a8c8d779bf6f0fa42/docs/LICENSE_DECISION.md) and [phone checklist](https://github.com/EbiThr30/iran-plate-reader/blob/874e5b2c8af43deab9a6271a8c8d779bf6f0fa42/docs/PHONE_TEST.md). |
+| Old network cameras, GPS, automatic enforcement, server collection, expanded account/lock features | OUT OF FROZEN V1 | Historical requests are not silently converted into current acceptance requirements. |
 
-## Blockers
-- **P2 Measurement:** No labeled videos/images in `data/eval/` (git-ignored)
-- **P4 Tracking:** No vehicle detection model (license-compatible)
-- **P6 Product:** Demo/sample screens remain in MainActivity (RESULTS, VEHICLE, HISTORY, MODELS, REPORTS show sample data when demoMode=true; real mode only shows DASHBOARD/IMPORT/RESULTS/SETTINGS/ABOUT)
-- **P7 Release:** Commercial rights not cleared for YOLOv8 weights
-- **Device testing:** No physical Android device available
+See [branch evidence](BRANCH_STATUS_CURRENT.md) and [architecture](MAINTAINER_ARCHITECTURE.md). The current tested product SHA is `874e5b2c8af43deab9a6271a8c8d779bf6f0fa42`, and [PR #1](https://github.com/EbiThr30/iran-plate-reader/pull/1) targets `claude/complete`.
 
-## Next Exact Command
-```bash
-# Verify build and tests on claude/finish
-./gradlew :app:assembleDebug :app:testDebugUnitTest --offline --no-daemon
-```
+## Remaining steps, in order
 
-## Phase Status
-- **P1 Baseline:** ✅ COMPLETE — build verified, tests pass, APK SHA-256 recorded
-- **P2 Measurement:** ❌ BLOCKED — needs labeled eval data in `data/eval/`
-- **P3 Accuracy:** ❌ BLOCKED — depends on P2 measurement
-- **P4 Tracking:** ❌ BLOCKED — needs vehicle detection model (license-compatible)
-- **P5 Robustness:** ⚠️ PARTIAL — pause/resume/cancel implemented in VideoImportViewModel; camera zoom/backpressure untested on device
-- **P6 Product:** ⚠️ IN PROGRESS — demo screens exist behind DemoFeaturePolicy; need audit for release mode
-- **P7 Release:** ❌ BLOCKED — commercial rights unclear, no device testing
+1. Owner reviews the independently tested product PR and confirms the intended integration target.
+2. Review the separately tested UI changes using isolated branches. Reconcile conflicts without losing fail-closed behavior; do not overwrite the product with an old tree.
+3. Freshly validate the combined code, with the existing synthetic host and emulator suites. Record immutable commit, checks, APK digest, scope and failures separately.
+4. Carry out the documented authorized physical-device acceptance for the model-blocked debug candidate. Never represent a decoder timing or synthetic fixture as a real model result.
+5. Record any independent model/data decision and appropriate scope separately. Do not enable an unreviewed model or collect real footage from this archive.
+6. Owner controls final main integration. Preserve older branch history.
 
-## What Owner Must Provide
-1. **Labeled eval dataset** for P2: videos/images with ground-truth plate numbers in `data/eval/` (CSV format: filename,plate_number,timestamp)
-2. **Vehicle detection model** for P4: license-compatible ONNX model or decision to skip vehicle detection
-3. **Commercial license clarification** for YOLOv8 weights (currently debug-only)
-4. **Physical Android device** for P5/P7 device testing
-
-## Next Step
-Audit demo screens for P6: verify which screens show sample data vs real data in release mode (demoMode=false). The current navigation shows only DASHBOARD/IMPORT/RESULTS/SETTINGS/ABOUT in release mode — RESULTS maps to RoomBatchScreen (real data). Demo screens (PROCESSING, VEHICLE, HISTORY, MODELS, REPORTS) are gated behind demoMode=true.
+**Closeout criterion:** mark a task VERIFIED only for the exact evidence and scope tested; use BLOCKED, DEFERRED, SUPERSEDED or NOT MEASURED elsewhere. The archived Kilo branch is not the place to redo product fixes or elevate historical checks into release acceptance.
