@@ -82,7 +82,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.room.withTransaction
 import com.example.iranplatereader.R
 import com.example.iranplatereader.app.media.DecodeStatus
 import com.example.iranplatereader.app.media.LiveCameraPreview
@@ -406,10 +405,9 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
                 counts = withContext(Dispatchers.IO) {
                     val database = PlateReaderDatabase.create(context.applicationContext)
                     try {
-                        // Read the same existing local counters from one Room snapshot.
-                        database.withTransaction {
-                            val dao = database.plateEntryDao()
-                            listOf(dao.countAll(), dao.countStatus("needs_review"), dao.countStatus("human_confirmed"), dao.countStatus("rejected"))
+                        // One aggregate SELECT is an atomic read snapshot without a writer lock.
+                        database.plateEntryDao().localReviewCounts().let {
+                            listOf(it.total, it.pending, it.confirmed, it.rejected)
                         }
                     } finally { database.close() }
                 }
