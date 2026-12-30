@@ -77,7 +77,8 @@ class ClearGlassMediaPresentationTest {
         compose.onNodeWithTag("sampling_STANDARD").assertIsSelected()
         val economy = compose.onNodeWithTag("sampling_ECONOMY")
         economy.performScrollTo()
-        assertTrue(economy.getBoundsInRoot().height >= 48.dp)
+        val bounds = economy.getBoundsInRoot()
+        assertTrue(bounds.bottom - bounds.top >= 48.dp)
         economy.performClick().assertIsSelected()
         compose.onNodeWithTag("resolution_STANDARD").performScrollTo().performClick().assertIsSelected()
         compose.runOnIdle {
