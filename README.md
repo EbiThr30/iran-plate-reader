@@ -1,84 +1,21 @@
-# Iranian Plate Reader (Android)
+# Iranian Plate Reader (Android) — engineering candidate
 
-The current Debug candidate is an offline Android app for local video decoding,
-explicit camera preview, and manual review/export tests with synthetic fixtures.
-The model is deliberately inactive: [LICENSE_DECISION.md](docs/LICENSE_DECISION.md)
-is PENDING and enforced before artifact access or initialization.
-A successful build or synthetic workflow does not establish real recognition.
-See [FEATURE_AUDIT.md](docs/FEATURE_AUDIT.md) and
-[PHONE_TEST.md](docs/PHONE_TEST.md) for verified evidence and remaining gates.
+The current product is an offline, model-blocked Android V1 for explicit local input/preview and existing manual local review. **No verified recognition or production release claim.** Model/data rights are [PENDING](docs/LICENSE_DECISION.md), enforced before installation, artifact access or initialization.
+
+## Current maintainer entry points
+
+- [Current engineering status](docs/CURRENT_ENGINEERING_STATUS.md) — exact Git SHA, CI, artifact digests and open gates.
+- [Feature audit](docs/FEATURE_AUDIT.md), [next actions](docs/NEXT_ACTION.md), [combined UI integration](docs/COMBINED_UI_INTEGRATION.md).
+- [Verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558/artifacts/18243164303) — Android 10+, restricted offline test build; real model disabled.
+- [Controlled synthetic phone acceptance](docs/PHONE_TEST.md) — physical phone NOT MEASURED.
+- [Architecture and task disposition](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/MAINTAINER_ARCHITECTURE.md) — historical Kilo handoff and current maintenance boundaries.
 
 ## آزمایش روی گوشی
 
-۱. از گزارش تست‌ شده در [FEATURE_AUDIT](docs/FEATURE_AUDIT.md)، بستهٔ
-emulator-verified-debug-apk را دریافت و از حالت فشرده خارج کنید.
-نسخهٔ آزمایشی برای Android 10 به بالا است.
-هنگام نصب مجدد، تفاوت امضای نسخه‌های آزمایشی ممکن است مانع به‌روزرسانی شود.
-قبل از حذف هر نسخه، از اطلاعات مورد نیاز خروجی بگیرید.
+بستهٔ APK تست‌شده را از لینک بالا بگیر و مطابق راهنمای آزمون گوشی، فقط با ورودی مصنوعی بدون شناسه یا پیش‌نمایش صحنهٔ خالی کنترل‌شده آزمایش کن. تفاوت امضای نسخه‌های debug ممکن است مانع به‌روزرسانی شود؛ قبل از حذف هر نسخه، داده‌های مورد نیاز را با روش مجاز محلی حفظ کن. مدل غیرفعال است و دقت واقعی تأیید نشده.
 
-۲. مدل واقعی داخل APK نیست. بدون مدل، پیش‌نمایش و رمزگشایی فعال است.
-فعال‌سازی یا توزیع مدل تنها پس از مستند شدن مجوز دقیق وزن، دادهٔ آموزش و
-آزمون مستقل روی دادهٔ مجاز انجام می‌شود. در حال حاضر تشخیص واقعی تأیید نشده است.
-تا زمانی که وضعیت PENDING است، نصب و اجرای مدل مسدود است.
-وضعیت مجوز و مدل را در «مدیریت مدل» ببینید.
+## Engineering constraints
 
-۳. طبق [راهنمای آزمون گوشی](docs/PHONE_TEST.md)، تنها با فیلم ساختگی بدون
-شناسه یا پیش‌نمایش یک صحنهٔ خالی کنترل‌شده آزمایش کنید. مدل فعال نیست و
-هیچ خوانش واقعی تولید نمی‌شود.
+No remote inference, background/GPS collection, external sending, automatic enforcement or network/multi-camera integration. Existing user-mediated local review/output remains bounded; never fabricate results or insert sensitive information in logs. An unavailable capability must remain visibly unavailable. Synthetic tests are not real-world acceptance.
 
-## Data handling and limits
-
-- No remote inference, GPS collection, background collection or automatic
-  sharing. No model weights are in the default APK or Git. The current
-  decision blocks picker/staging/runtime access to model artifacts.
-- Existing local manual review has explicit pending/confirmed/rejected
-  statuses. It does not create results from blank decoder-only fixtures.
-  Synthetic instrumented tests verify the local evidence/review/export path.
-- Export requires explicitly selected, human-approved records with complete
-  evidence. CSV and XLSX are tables; ZIP includes paired images and a workbook.
-  The destination is explicitly selected through Android's file picker. Treat
-  exports as sensitive; the app does not send them automatically.
-- Automated checks do not substitute for physical-device acceptance.
-  Decoder latency is not model inference latency. Actual recognition,
-  phone RAM and full interrupted-session recovery are NOT MEASURED.
-
-## Synthetic validation
-Run `python tools/video_inspector/synthetic_clips.py <new-output-folder>` with
-FFmpeg/FFprobe installed. Six silent abstract clips check media decoding; they
-contain no real plate identifiers, street footage, OCR truths or model weights.
-The checked-in test-only fixtures are not part of the production APK.
-See [phase 3 validation](docs/PHASE3_VALIDATION.md). Android emulator tests are
-distinct from build/host tests; physical-device acceptance is still required.
-
-## Out of scope
-Automatic violation detection, fines or other legal decisions, blacklists, face
-recognition, mandatory cloud processing and network/multiple cameras are out
-of scope. Violation type and address are manual operator inputs.
-
-## Build
-Prerequisites: JDK 17 and Android SDK packages `platforms/android-37.1` and
-`build-tools/36.0.0`. From PowerShell on Windows:
-
-```powershell
-. .\scripts\env.ps1
-.\gradlew.bat :app:assembleDebug
-```
-
-Pass `-JavaHome` and `-AndroidHome` to the script for different local tool
-locations. Configured modules are `:app`, `:core:model`, `:core:common`,
-`:core:database`, `:core:media`, `:core:ocr`, `:core:fusion`, `:core:export`
-and `:feature:review`. OCR and fusion contain draft, independently tested
-foundations. Do not commit
-`local.properties`.
-No separate Kotlin CLI setup is needed: the Gradle wrapper resolves the pinned Kotlin Gradle and Compose compiler plugins. The optional GitHub Action `fwilhe2/setup-kotlin` installs standalone `kotlinc`, which this Gradle Android build does not use.
-For build guidance and the current integration protocol, see
-[docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md) and
-[docs/AGENT_PROTOCOL.md](docs/AGENT_PROTOCOL.md).
-
-## Rules in short
-No plate text, images or private URIs in logs. No secrets in the repo (use `.env.example`). Never fabricate a plate reading; low confidence goes to the review queue. Two Tracks are never merged just because OCR strings match.
-
-## Local coding-agent prompts
-Older Ollama-compatible prompt packs and phase runners remain available in
-[`tools/local-agent/`](tools/local-agent/README.md); the current protocol above
-takes precedence where they differ.
+For ordinary Android debug builds, use the repository's pinned Gradle wrapper with JDK 17 and Android SDK configured. Keep local configuration and secrets out of Git. Follow the current status and gate above rather than older prompt packs or historical instructions.
