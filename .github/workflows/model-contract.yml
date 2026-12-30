@@ -1,31 +1,41 @@
-name: Model contract
+name: Model contract (license gate)
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/model-contract.yml']
+    paths:
+      - '.github/workflows/model-contract.yml'
+      - 'docs/LICENSE_DECISION.md'
+      - 'docs/MODEL_GATE_DECISION.md'
+      - 'app/build.gradle.kts'
+      - 'app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt'
+      - 'app/src/main/java/com/example/iranplatereader/app/media/ModelSnapshot.kt'
+      - 'app/src/main/java/com/example/iranplatereader/app/media/ModelTensorContract.kt'
+      - 'app/src/main/java/com/example/iranplatereader/app/media/IranianYolo.kt'
 permissions: {}
 jobs:
-  smoke:
+  report-gate:
+    name: Report BLOCKED model license gate
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 2
     steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Check pinned upstream artifact on synthetic input
+      - name: Record SKIP (no model validation executed)
         run: |
-          curl -fsSL --retry 2 --max-filesize 16000000 'https://huggingface.co/shahriarhd/iranian-car-plate-recognition-yolov8/resolve/7f974565b3eee64b2b1ec21ee37c0a6c471237a6/iran_lpr_yolov8_640.onnx' -o model.onnx
-          echo '548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd  model.onnx' | sha256sum -c -
-          python3 -m pip install -q onnxruntime==1.22.0
-          python3 - <<'PY'
-          import numpy as np
-          import onnxruntime as ort
-          s = ort.InferenceSession('model.onnx', providers=['CPUExecutionProvider'])
-          print(s.get_modelmeta().custom_metadata_map.get('names'))
-          x, = s.get_inputs()
-          print(x.name, x.shape, x.type)
-          assert x.shape == [1,3,640,640]
-          y, = s.run(None, {x.name: np.zeros(x.shape, dtype=np.float32)})
-          print(y.shape)
-          assert y.shape == (1,45,8400) and np.isfinite(y).all()
-          PY
+          {
+            echo '## Model artifact contract: SKIP / BLOCKED'
+            echo 'Model/data license decision is PENDING (docs/LICENSE_DECISION.md).'
+            echo 'Candidate revision: 7f974565b3eee64b2b1ec21ee37c0a6c471237a6 (UNAPPROVED).'
+            echo 'Candidate SHA-256: 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd (UNAPPROVED).'
+            echo 'No artifact was acquired and no model inference or compatibility test was executed.'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+  smoke:
+    name: Model artifact validation (SKIPPED - license pending)
+    # No dispatch input, variable, secret or license-string check can enable this job.
+    # A separately authorized change must replace the blocked placeholder itself.
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail closed if placeholder is accidentally enabled
+        run: |
+          echo 'BLOCKED: no approved model validation path' >&2
+          exit 1
