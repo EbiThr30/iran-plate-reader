@@ -3,6 +3,8 @@ import csv
 import hashlib
 import io
 import json
+import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -168,6 +170,21 @@ class DatasetToolTest(unittest.TestCase):
             ])
         self.assertEqual(1, code)
         self.assertEqual("keep", output.read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(os.name == "posix", "requires POSIX file mode semantics")
+    def test_split_output_is_private_at_creation_under_permissive_umask(self):
+        output = Path(self.temporary.name) / "private.csv"
+        previous_umask = os.umask(0o022)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = dataset_tool.main([
+                    "split", "--manifest", str(self.manifest), "--root", str(self.root),
+                    "--output", str(output),
+                ])
+        finally:
+            os.umask(previous_umask)
+        self.assertEqual(0, code)
+        self.assertEqual(0o600, stat.S_IMODE(output.stat().st_mode))
 
     def test_split_cli_writes_valid_manifest_with_each_partition(self):
         output = Path(self.temporary.name) / "split.csv"
