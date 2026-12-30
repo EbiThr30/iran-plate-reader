@@ -96,7 +96,7 @@ import com.example.iranplatereader.app.ui.batch.RoomBatchScreen
 import com.example.iranplatereader.app.ui.dashboard.SourceStatusPanel
 import com.example.iranplatereader.app.ui.settings.ViolationSettingsPanel
 import com.example.iranplatereader.core.model.DemoFeaturePolicy
-import com.example.iranplatereader.core.database.PlateReaderDatabase
+import com.example.iranplatereader.app.ui.LocalUiDatabase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -403,13 +403,11 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
             loadError = false
             try {
                 counts = withContext(Dispatchers.IO) {
-                    val database = PlateReaderDatabase.create(context.applicationContext)
-                    try {
-                        // One aggregate SELECT is an atomic read snapshot without a writer lock.
-                        database.plateEntryDao().localReviewCounts().let {
-                            listOf(it.total, it.pending, it.confirmed, it.rejected)
-                        }
-                    } finally { database.close() }
+                    val database = LocalUiDatabase.get(context)
+                    // One aggregate SELECT is an atomic read snapshot without a writer lock.
+                    database.plateEntryDao().localReviewCounts().let {
+                        listOf(it.total, it.pending, it.confirmed, it.rejected)
+                    }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled

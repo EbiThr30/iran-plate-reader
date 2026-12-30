@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
-import com.example.iranplatereader.core.database.PlateReaderDatabase
+import com.example.iranplatereader.app.ui.LocalUiDatabase
 import com.example.iranplatereader.core.database.ViolationTypeEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,11 +34,9 @@ internal fun ViolationSettingsPanel() {
         error = false
         try {
             entries = withContext(Dispatchers.IO) {
-                val database = PlateReaderDatabase.create(context)
-                try {
-                    action(RoomBatchRepository(database))
-                    database.violationTypeDao().getAll()
-                } finally { database.close() }
+                val database = LocalUiDatabase.get(context)
+                action(RoomBatchRepository(database))
+                database.violationTypeDao().getAll()
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { error = true }

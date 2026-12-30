@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +50,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.iranplatereader.app.ui.export.ExportScreen
 import com.example.iranplatereader.app.ui.export.isEligibleForExport
+import com.example.iranplatereader.app.ui.LocalUiDatabase
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import java.io.IOException
 import java.time.ZoneId
@@ -63,12 +63,13 @@ import kotlinx.coroutines.withContext
 internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, pageTitle: String = "گروه‌ها و بازبینی", historyView: Boolean = false) {
     val context = LocalContext.current
     val database = remember(context.applicationContext, databaseOverride) {
-        databaseOverride ?: PlateReaderDatabase.create(context.applicationContext)
+        databaseOverride ?: LocalUiDatabase.get(context)
     }
     val repository = remember(database, context.applicationContext) {
         RoomBatchRepository(database, com.example.iranplatereader.app.media.EvidenceStore(context))
     }
-    DisposableEffect(database, databaseOverride) { onDispose { if (databaseOverride == null) database.close() } }
+    // The production UI handle lives for the application process. A supplied
+    // test/database override remains caller-owned; neither closes on navigation.
     val scope = rememberCoroutineScope()
     var batchId by remember { mutableStateOf<String?>(null) }
     var recordId by remember { mutableStateOf<String?>(null) }

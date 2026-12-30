@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import com.example.iranplatereader.app.media.EvidenceStore
+import com.example.iranplatereader.app.ui.LocalUiDatabase
 import com.example.iranplatereader.core.export.EvidenceImageId
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -46,6 +48,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,6 +81,40 @@ class RoomBatchScreenTest {
         assertEquals(LiveRegionMode.Polite,
             compose.onNodeWithText(warning).fetchSemanticsNode().config[SemanticsProperties.LiveRegion])
         compose.onNodeWithTag("date_start").performTextClearance()
+    }
+
+    /** Default UI handle remains usable after real composition removal. Run
+     * only on the synthetic, empty disposable emulator, never an operator DB. */
+    @Test
+    fun defaultUiDatabaseSurvivesReviewScreenRemovalAndRemount() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shared = LocalUiDatabase.get(context)
+        runBlocking { assertEquals(0, shared.plateEntryDao().countAll()) }
+        val visible = mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme { if (visible.value) RoomBatchScreen() }
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.runOnIdle { visible.value = false }
+        compose.waitForIdle()
+        compose.onNodeWithTag("review_groups_panel").assertDoesNotExist()
+        assertSame(shared, LocalUiDatabase.get(context))
+        assertTrue(shared.isOpen)
+        // A separate caller-owned handle remains usable, too.
+        val independent = PlateReaderDatabase.create(context)
+        try {
+            runBlocking { assertEquals(0, independent.plateEntryDao().countAll()) }
+        } finally { independent.close() }
+        compose.runOnIdle { visible.value = true }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertSame(shared, LocalUiDatabase.get(context))
+        assertTrue(shared.isOpen)
     }
 
     @Test
