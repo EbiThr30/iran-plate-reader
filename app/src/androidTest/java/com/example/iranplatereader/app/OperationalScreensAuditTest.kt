@@ -386,9 +386,17 @@ class OperationalScreensAuditTest {
             expect("بازبینی رکورد")
             compose.onNodeWithText("بازبینی رکورد").performScrollTo()
             snap("18-review-detail")
-            compose.onNodeWithTag("manual_plate").performScrollTo().performTextClearance()
-            compose.onNodeWithTag("manual_plate").performTextInput("TEST-CORRECTED")
-            compose.onNodeWithText("ذخیره پلاک و نیازمند بازبینی").performScrollTo().performClick()
+            // Replace the synthetic fixture in one semantics operation and verify it
+            // before closing the IME and interacting with the separate save control.
+            val field = compose.onNodeWithTag("manual_plate").performScrollTo()
+                .assertIsDisplayed().assertIsEnabled()
+            field.performTextReplacement("TEST-CORRECTED")
+            compose.waitForIdle()
+            assertEquals("TEST-CORRECTED", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            hideIme()
+            assertEquals("TEST-CORRECTED", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            compose.onNodeWithText("ذخیره پلاک و نیازمند بازبینی").performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performClick()
             compose.waitUntil(10_000) { runBlocking { db.plateEntryDao().findById("ui-audit-e")?.manualPlateText == "TEST-CORRECTED" } }
             expect("پلاک دستی و تصمیم")
             compose.onNodeWithText("تأیید دستی").performScrollTo().assertIsNotEnabled()
