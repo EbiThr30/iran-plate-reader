@@ -109,7 +109,7 @@ internal fun ExportScreen(
         }
         }
         if (status.isNotEmpty()) ReviewNotice(status,
-            warning = !running && !status.startsWith("ذخیره شد"))
+            warning = !running && !status.startsWith("ذخیره شد"), announce = true)
         ReviewSupportingText("حد خروجی: ۶۴ مگابایت دودویی. CSV/XLSX حداکثر ۸ مگابایت دودویی مجموع تصاویر؛ در صورت نیاز گروه کوچک‌تر انتخاب کنید.")
     }
 }

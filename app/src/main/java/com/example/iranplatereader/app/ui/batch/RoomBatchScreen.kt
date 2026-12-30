@@ -41,6 +41,10 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -177,11 +181,12 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(pageTitle, modifier = Modifier.testTag("page-title"), style = MaterialTheme.typography.headlineSmall)
+        Text(pageTitle, modifier = Modifier.testTag("page-title").semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall)
         ReviewSupportingText(if (pageTitle == "گزارش و خروجی" || batchId != null)
             "فقط انتخاب‌های تأییدشده و دارای شواهد قابل خروجی‌اند."
             else "گروه‌های محلی و بازبینی دستی")
-        if (busy) ReviewNotice("در حال خواندن یا ذخیره…")
+        if (busy) ReviewNotice("در حال خواندن یا ذخیره…", announce = true)
         error?.let { message ->
             ReviewPanel("ذخیره یا بارگذاری ناموفق", modifier = Modifier.testTag("review_error_panel")) {
                 ReviewNotice(message, warning = true)
@@ -352,13 +357,16 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                     listOf(null, "needs_review", "human_confirmed", "rejected").chunked(2).forEach { choices ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             choices.forEach { value ->
-                                val label = "${if (status == value) "✓ " else ""}${if (value == null) "همه وضعیت‌ها" else statusLabel(value)}"
-                                if (status == value) Button(onClick = { status = value },
+                                val active = status == value
+                                val label = "${if (active) "✓ " else ""}${if (value == null) "همه وضعیت‌ها" else statusLabel(value)}"
+                                val target = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .testTag("review_status_${value ?: "all"}").semantics { this.selected = active }
+                                if (active) Button(onClick = { status = value },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label) }
+                                    modifier = target) { Text(label) }
                                 else OutlinedButton(onClick = { status = value },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label) }
+                                    modifier = target) { Text(label) }
                             }
                         }
                     }
@@ -480,7 +488,7 @@ internal fun ReviewPanel(title: String, modifier: Modifier = Modifier, content: 
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             content()
         }
     }
@@ -492,7 +500,7 @@ internal fun ReviewSupportingText(text: String) {
 }
 
 @Composable
-internal fun ReviewNotice(text: String, warning: Boolean = false) {
+internal fun ReviewNotice(text: String, warning: Boolean = false, announce: Boolean = warning) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -500,7 +508,9 @@ internal fun ReviewNotice(text: String, warning: Boolean = false) {
         color = if (warning) colors.errorContainer else colors.surfaceVariant,
         contentColor = if (warning) colors.onErrorContainer else colors.onSurfaceVariant,
     ) {
-        Text(text, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(text, Modifier.padding(12.dp).then(
+            if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+        ), style = MaterialTheme.typography.bodyMedium)
     }
 }
 

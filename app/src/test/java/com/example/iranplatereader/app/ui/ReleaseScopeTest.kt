@@ -2,6 +2,17 @@ package com.example.iranplatereader.app.ui
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -13,6 +24,7 @@ import com.example.iranplatereader.app.media.VideoImportViewModel
 import com.example.iranplatereader.app.theme.ThemeSettings
 import com.example.iranplatereader.core.model.DemoFeaturePolicy
 import org.junit.Rule
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -22,6 +34,44 @@ import org.robolectric.annotation.Config
 class ReleaseScopeTest {
     @get:Rule
     val compose = createComposeRule()
+
+    /** Host stress test of the actual navigation entry point, not a physical-device claim. */
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun narrowLargeTextRtlKeepsOperationalNavigationReachable() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val videoImport = VideoImportViewModel(application)
+        compose.setContent {
+            val current = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(current.density, fontScale = 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                MaterialTheme {
+                    OperationalNavigation(
+                        settings = ThemeSettings(),
+                        saving = false,
+                        videoImport = videoImport,
+                        featurePolicy = DemoFeaturePolicy(liveCameraEnabled = true),
+                        saveSettings = {},
+                    )
+                }
+            }
+        }
+        for (route in listOf("DASHBOARD", "IMPORT", "RESULTS", "MORE")) {
+            val node = compose.onNodeWithTag("nav_$route").assertIsDisplayed()
+            val bounds = node.getBoundsInRoot()
+            assertTrue("$route touch target", bounds.width >= 48.dp && bounds.height >= 48.dp)
+        }
+        compose.onNodeWithTag("nav_DASHBOARD").assertIsSelected()
+        compose.onNodeWithTag("nav_MORE").assertIsNotSelected().performClick()
+        compose.onNodeWithTag("nav_REPORTS").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")
+        compose.onNodeWithTag("nav_MORE").assertIsSelected()
+        compose.onNodeWithTag("nav_RESULTS").performClick().assertIsSelected()
+        compose.onNodeWithTag("page-title").assertTextEquals("گروه‌ها و بازبینی")
+        compose.onNodeWithTag("nav_PROCESSING").assertDoesNotExist()
+    }
 
     @Test
     fun nonDemoNavigationHidesSamplesAndOffersOptInCamera() {

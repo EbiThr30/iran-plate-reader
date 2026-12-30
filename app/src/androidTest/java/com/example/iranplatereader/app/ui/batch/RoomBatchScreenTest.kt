@@ -4,6 +4,23 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -28,6 +45,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +70,14 @@ class RoomBatchScreenTest {
         compose.onNodeWithTag("review_groups_panel").assertExists()
         compose.onNodeWithTag("review_date_panel").assertExists()
         compose.onNodeWithText("تعداد گروه‌های نمایش‌داده‌شده: 0").assertExists()
+        compose.onNodeWithTag("date_start").performScrollTo().performTextInput("invalid-date")
+        val warning = "بازهٔ تاریخ نامعتبر است؛ تاریخ ابتدا نباید پس از انتها باشد."
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(warning).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(LiveRegionMode.Polite,
+            compose.onNodeWithText(warning).fetchSemanticsNode().config[SemanticsProperties.LiveRegion])
+        compose.onNodeWithTag("date_start").performTextClearance()
     }
 
     @Test
@@ -95,6 +121,57 @@ class RoomBatchScreenTest {
         } finally {
             runBlocking { ids.forEach { store.delete(it) } }
         }
+    }
+
+    /** Narrow, 200%-text RTL Compose layout test, on opaque in-memory fixture only.
+     *  Overrides local font density; it does not change device settings or measure TalkBack.
+     */
+    @Test
+    fun largeTextRtlReviewControlsAreReachableAndStateIsAccessible() {
+        runBlocking {
+            db.projectDao().insert(ProjectEntity("p", "Synthetic", 1, 0, "VIDEO_FILE", null, 1, 1))
+            db.vehicleTrackDao().upsert(VehicleTrackEntity("t", "p", 0, 1, 1, 1, 1))
+            db.vehicleResultDao().upsert(VehicleResultEntity("r", "t", null, null, null, "OPAQUE", 0.4,
+                "needs_review", null, null))
+            db.batchDao().upsert(BatchEntity("b", "Synthetic group", "p", 1, 0))
+            db.plateEntryDao().upsert(PlateEntryEntity("e", "b", "t", "r"))
+        }
+        compose.setContent {
+            val current = LocalDensity.current
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalDensity provides Density(current.density, fontScale = 2f),
+            ) {
+                MaterialTheme {
+                    Box(Modifier.widthIn(max = 300.dp).fillMaxHeight()) { RoomBatchScreen(db) }
+                }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("batch_b").fetchSemanticsNodes().isNotEmpty() }
+        val heading = compose.onNodeWithTag("page-title").fetchSemanticsNode()
+        assertTrue(heading.config.contains(SemanticsProperties.Heading))
+        compose.onNodeWithTag("batch_b").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("review_status_all").fetchSemanticsNodes().isNotEmpty()
+        }
+        val all = compose.onNodeWithTag("review_status_all")
+        val pending = compose.onNodeWithTag("review_status_needs_review")
+        all.performScrollTo().assertIsDisplayed().assertIsSelected()
+        pending.performScrollTo().assertIsDisplayed().assertIsNotSelected()
+        assertTrue(pending.getBoundsInRoot().height >= 48.dp)
+        pending.performClick().assertIsSelected()
+        all.assertIsNotSelected()
+        val zip = compose.onNodeWithTag("export_zip")
+        zip.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        assertTrue(zip.getBoundsInRoot().height >= 48.dp)
+        compose.onNodeWithTag("record_e").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("review_manual_panel").fetchSemanticsNodes().isNotEmpty()
+        }
+        val approve = compose.onNodeWithText("تأیید دستی")
+        approve.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        assertTrue(approve.getBoundsInRoot().height >= 48.dp)
+        compose.onNodeWithText("رد").performScrollTo().assertIsDisplayed()
     }
 
     @Test
