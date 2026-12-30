@@ -1,29 +1,23 @@
 # V1 feature and evidence audit
 
-Latest known successful phase-3 [CI](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52626774611):
-commit 91d7c7f81853c7b85d16bb7b353355d1e1a91291, 214 host tests,
-0 failures/errors/skips, Lint, debug APK and 25 actual synthetic emulator tests.
-Commit 03e45bddf03d28d32337e6050b5de9471af9a4f7 changed only docs/Python;
-[CI](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52628235966)
-214 unit, 19 data and 18 benchmark tests, Lint/build passed.
-Phase-4 UI commit bcd030fad08fdc40c9a2d6f6860cbceb0e262b29:
-[CI 52629425702](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52629425702)
-passed 214 host tests, 27 executed emulator tests, Lint and APK; 20 actual PNGs
-were downloaded and independently checksum-verified against MANIFEST.
-Visual review (320×640) identified clipped horizontal tabs, light-system-bar
-contrast, report/edit screenshots obscured by IME and dashboard captured while
-counts were still loading. UX corrections are in progress on claude/complete.
+Baseline ea18ef079f33995ed594468f61a9e6971357deb1.
+[CI 52633841677](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52633841677)
+passed 218 unit, 29 executed synthetic Android instrumentation, 19 dataset + 18
+benchmark tests, Lint and debug APK. Twenty actual disposable emulator PNGs were
+independently checksum/dimension verified.
+[main CI 52636154166](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52636154166)
+also passed. No actual model, public-street material, physical phone or accuracy claim.
 
 | V1 gate | Evidence / status |
 |---|---|
-| Input and decode | 6 abstract clips, 1,000 frames decoded on host and emulator; synthetic metadata/rotation/VFR/resume tests. Physical phone and 10-minute test NOT MEASURED. |
-| Plate box/crop | Existing whole-frame video rectangle and paired crop verified synthetically; camera whole-frame derivative correction is in the new candidate; must pass tests. Normalized persistent coordinates not present in Room observation v6: BLOCKED_SCHEMA. |
-| One passage, best frame | Existing bounded geometry-based synthetic session tests and no same-text merge; complete/partial and confidence-ranked winner. True sharpness/size scoring, short pass, misses, configurable window and real inference accuracy NOT MEASURED/UNVERIFIED. |
-| Review and export | Local pending/confirmed/rejected, explicit selection and paired evidence; strict snapshot validation must reject changed reviewed data. Never claim transport/server compatibility. |
-| UI | Operational menus only by default; phase4 20 screenshots verified; visual issues above, no fake data. |
-| Model, accuracy | NO-GO pending LICENSE_DECISION and controlled evaluation. Pinned file not present in default APK. |
-| Inference latency budget ≤80 ms, peak RAM ≤300 MB | NOT MEASURED on physical mid-range phone. |
-| 10-minute resilience, process death recovery | NOT MEASURED; existing one-minute synthetic decode not enough. |
+| G1 Model | PARTIAL/BLOCKED: pinned bounded SHA, private temp/atomic replace, debug-only picker/status and blank probe exist; explicit input/output metadata shape/class validation and synthetic contract tests pending. LICENSE_DECISION PENDING, actual model and accuracy NOT MEASURED. |
+| G2 Passage, best frame | PARTIAL: geometry + 1.5 s, valid/partial/blank rank then confidence, serial session and frozen human decisions; no sharpness/area weights, vote, configurable tolerance or robust fast/missed passage acceptance. Preserve distinct same-text passages. |
+| G3 Plate box/crop | PARTIAL: video/camera full-frame burned rectangle, independently unmodified crop, paired evidence/atomic review tests green; normalized bbox absent, DB v6 and proposed non-authoritative v7 JSON. Migration/reopen persistence pending. |
+| G4 Evaluation | PARTIAL: precomputed synthetic frame metric and opaque passage evaluator green; no app preprocessing or real model eval, actual accuracy and condition metrics NOT MEASURED. |
+| G5 Stability and performance | PARTIAL: configurable 100/200/500ms video, hardcoded 500ms camera with KEEP_ONLY_LATEST, serial video, cancel checkpoint; actual emulator decoder-only 6000 frames over ten-minute blank clip green; process death boundary, queue/peak memory/inference performance on physical phone unmeasured. |
+| Review and export | WORKS (synthetic): local explicit pending/confirmed/rejected, selection, paired evidence, stale snapshot rejected transactionally. No server compatibility claim. |
+| UI | WORKS (synthetic): compact navigation and IME/contrast, dashboard awaits counts, 20 verified PNGs; demo routes removed. |
+| Physical phone | NOT MEASURED: inference latency ≤80 ms, peak RAM ≤300 MB, model/permission/device acceptance. |
 
 ## Deferred / out of V1 scope
 - RTSP/network cameras: not implemented, no endpoints reused.
@@ -39,7 +33,7 @@ counts were still loading. UX corrections are in progress on claude/complete.
 
 | Menu/control | Evidence and status |
 |---|---|
-| Dashboard route and four counts | Room reads; navigation verified, screenshot loading state needs better waiting. |
+| Dashboard route and four counts | Room reads; navigation and loaded-zero screenshot state verified. |
 | Dashboard start/review/history shortcuts | Navigation tested; no implicit capture. |
 | Input file picker | File metadata, synthetic decode, pause/resume/cancel, bad/changed input tested on emulator; SAF selection UI and physical permissions separately unverified. |
 | Camera start/stop/zoom | Existing CameraX controls; explicit start button verified, actual camera/moving-source test NOT MEASURED. |
@@ -47,9 +41,9 @@ counts were still loading. UX corrections are in progress on claude/complete.
 | Report/history date start/end | Invalid range emulator verified and inclusive date/time host tests; source registration date, not capture date. |
 | Plate/category/address/status filters | Host filter tests; plate negative search tested on emulator; no real records. |
 | Card checkboxes/select/clear | Explicit-selected-only host tests; no empty=all. |
-| Detail correction/reject/reopen | Actual synthetic UI operations passed. Approval requires paired selected observation and metadata; stale snapshot regression added, candidate tests pending. |
+| Detail correction/reject/reopen | Actual synthetic UI operations passed. Approval requires paired selected observation and metadata; stale snapshot regression and transaction guards passed. |
 | CSV/XLSX/ZIP | Host synthetic workbook/image/ZIP checks; no complete live SAF destination test on physical device. UI disabled for incomplete records verified. |
-| General theme light/dark/system/schedule | Actual persistence tests on emulator; status bar contrast fix proposed. |
+| General theme light/dark/system/schedule | Actual persistence tests on emulator; status bar contrast/insets updated and actual screenshots verified. |
 | Violation catalog | Actual synthetic add/replace/deactivate on emulator; manual labels only, no automatic decision. |
 | Input source status | Real permission and hardware display; network/GPS explicit unavailable. |
 | Model refresh/picker | Absent state and refresh verified, pinned-file checks existing. No weight or real inference. |
@@ -63,36 +57,34 @@ Main already has paired-image mapping, streaming ZIP and ownership checks;
 root keeps its newer implementations. Kilo's unused pipeline change is
 not the operational path. External-camera work is outside V1. Retain the
 invalid-reading regression idea and only verified compatible changes, no
-wholesale merge. New end-to-end fake-recognizer UI path and phone performance
-remain pending, not completed by existing synthetic Room/decoder tests.
+wholesale merge. Synthetic fake-outcome decode/review/export integration now passed; full UI SAF flow and phone performance remain pending.
 
-## Phase evidence ledger (branch candidate)
-- P1/P2 phase4 baseline bcd030f: 214 host +27 emulator, 20 verified PNGs; build/Lint green. New compact-navigation/IME/contrast checks require fresh candidate CI.
-- P3 current candidate: full camera outline and atomic stale-review/selection guards implemented with synthetic regressions; tests pending. Sharpness/voting, normalized stored bbox, short-pass and long-device budgets not validated.
-- P4 existing synthetic decoder/Room and export tests cover component workflow; a single test-only fake-recognizer full SAF flow still pending.
-- P5 phase4 actual emulator navigation and screenshots green; new branch audit pending. P6 real accuracy and P7 physical device test NOT MEASURED.
+## Phase evidence ledger (verified baseline)
+- P1/P2 build, Lint, compact navigation, insets, count loading and IME screenshots green.
+- P3 full camera/video outline and atomic stale-review/selection guards green.
+  Sharpness/voting, normalized stored bbox and short-pass acceptance pending.
+- P4 SyntheticV1FlowTest green: real Android decode with test-only opaque fake outcome,
+  paired evidence, manual correction/approval, and CSV/XLSX/ZIP readback. Does not
+  run actual inference or exercise SAF selection.
+- P5 29 actual emulator tests and 20 screenshots green.
+- P6/P7 real accuracy, runtime inference, physical phone and RAM NOT MEASURED.
 
 UI references (not copied): [Android compact navigation](https://developer.android.com/develop/ui/compose/components/navigation-bar),
 [Material 3](https://developer.android.com/develop/ui/compose/designsystems/material3),
-[Window insets](https://developer.android.com/develop/ui/compose/system/insets-ui),
-[Google Drive scanning workflow](https://support.google.com/drive/answer/3145835).
-The new candidate makes primary input/review/home immediately visible and
-secondary menus explicit; puts start action above stats; groups export and settings
-controls in compact rows; handles insets, keyboard and light-system-bar contrast.
-No external app, cloud sharing or network controls are added.
+[Window insets](https://developer.android.com/develop/ui/compose/system/insets-ui).
+Primary destinations and secondary menus visible; export/settings controls compact.
+No external app, cloud sharing or network controls added.
 
-P4 candidate: `SyntheticV1FlowTest` uses actual Android decode and test-only
-opaque synthetic readings, then real evidence persistence, explicit human
-correction/approval, and readback of CSV/XLSX/ZIP. It never runs the model.
 The test-only ten-minute blank H.264 fixture (320×180, 10 FPS, 6,000 frames)
-was generated from a solid gray source and independently decoded on host;
-SHA-256 `8f56f3565716306fcd6906b084dda9d9dfc22ba48e0f1bfc15d6360749f1a930`.
-Android emulator decode and new end-to-end instrumentation are pending.
-This is not a measurement of mid-range physical device RAM or inference.
+was generated from solid gray and decoded on host and emulator; SHA-256
+`8f56f3565716306fcd6906b084dda9d9dfc22ba48e0f1bfc15d6360749f1a930`.
+This is not a measurement of mid-range phone RAM or inference. There are eleven
+pre-existing synthetic test videos; the new brief prohibits committing additional
+videos. No actual plate imagery, model weights, secrets or credentials.
 
-V1 cleanup candidate removes unreachable demo route definitions, sample record
+The V1 cleanup removed unreachable demo route definitions, sample record
 repository and fake project/violation/detail screens from MainActivity entirely.
-No operational destination removed. The older standalone experimental pipeline
-classes are not the actual user entrypoint; they require separate dependency
-audit before any deletion. Debug model gate and legacy optional lock remain
-unchanged; no new out-of-scope function.
+The older standalone experimental pipeline classes are not the operational path:
+they call each other; the processor predicts twice and uses empty QualitySignals.
+Do not wire or delete them without a dependency audit. Debug model gate and legacy
+optional lock unchanged.

@@ -1,27 +1,20 @@
 # NEXT_ACTION — frozen V1
-Use [V1_MASTER_PROMPT](V1_MASTER_PROMPT.md); develop on claude/complete.
-Owner authorizes final tested merge/fast-forward to main, not direct pre-test edits.
+Branch claude/complete; commit each tested step; never push main or force.
+Baseline ea18ef0, CI 52633841677: 218 unit +29 emulator +37 Python,
+Lint/build and 20 verified screenshots green.
 
-## Verified baseline
-- 91d7c7f: 214 host + 25 emulator, Lint and APK green.
-- 03e45bd: 214 host + 37 Python, Lint green.
-- bcd030f: 214 host + 27 emulator, 20 verified PNGs, Lint and APK green.
-- Kilo f44da25 reviewed against common base e200205; no blanket merge. Existing
-  mappers/streaming supersede older patches; use compatible synthetic regressions only.
+## Remaining gates
+- G1: installer hash/private storage/status already works; add metadata sanity
+  test safely; LICENSE_DECISION PENDING; no weights or release activation.
+- G2: geometry tracking exists; quality score/voting/tolerance synthetic tests pending.
+- G3: full-frame paired overlay works; normalized bbox/Room migration/reopen pending.
+- G4: precomputed metric tools green; shared preprocessing/eval contract pending;
+  real accuracy and condition metrics NOT MEASURED.
+- G5: 10-minute 6000-frame blank decode and fake-outcome E2E green on emulator;
+  crash recovery, camera configuration and timing/RAM measurements pending.
+- No new videos, plate images, credentials, weights, secrets in Git.
 
-## V1 queue
-- P1 branch build/test and APK; stage each verified step.
-- P2 actual UI audit: compact navigation, insets, count loading and IME screenshots.
-- P3 paired full-frame outline for both inputs; atomic stale-review/selection checks;
-  proof of quality ranking and true passage tolerance still pending.
-- P4 synthetic review/export flow; P5 emulator, permission, schema checks.
-- P6 controlled evaluation only after license/data clearance; actual metrics NOT MEASURED.
-- P7 [PHONE_TEST](PHONE_TEST.md), final report and tested integration.
-
-## Deferred / out of V1 scope
-RTSP/network cameras, GPS, accounts/app lock expansion, vehicle detection/classification,
-automatic violation/enforcement, watchlists, server/police sync, auto-send.
-Existing lock code is parked, not a V1 claim.
-
-Owner: exact model/data rights clearance, authorized staged nonidentifying test material
-and physical phone tests. Real accuracy/latency/RAM/long-video acceptance NOT MEASURED.
+## Deferred / out of scope
+Network cameras, GPS, accounts/lock expansion, vehicle detection/classification,
+automated violation/enforcement/watchlists, server/police synchronization, auto-send.
+Owner: exact model/data rights, controlled authorized test plan, physical phone results.
