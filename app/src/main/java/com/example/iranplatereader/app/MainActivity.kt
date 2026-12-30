@@ -6,8 +6,6 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
@@ -86,6 +84,7 @@ import com.example.iranplatereader.R
 import com.example.iranplatereader.app.media.DecodeStatus
 import com.example.iranplatereader.app.media.LiveCameraPreview
 import com.example.iranplatereader.app.media.VideoImportViewModel
+import com.example.iranplatereader.app.media.VideoDocumentPicker
 import com.example.iranplatereader.app.media.VideoRecognitionMode
 import com.example.iranplatereader.app.theme.AndroidThemeSettingsStorage
 import com.example.iranplatereader.app.theme.ThemeMode
@@ -486,18 +485,12 @@ private fun ImportScreen(
     featurePolicy: DemoFeaturePolicy,
 ) = Page("انتخاب ورودی") {
     val state by videoImport.state.collectAsState()
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) videoImport.select(uri)
-    }
     val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
     val showResults = { navigate(Screen.RESULTS) }
     GlassPanel {
         SectionLead(R.drawable.lpi_ic_video, "فایل ویدئو")
         Text("فیلم ضبط‌شده را از حافظهٔ گوشی انتخاب کنید.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = { launcher.launch(arrayOf("video/*")) }, enabled = !busy,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
-            Text("انتخاب فایل ویدئو", fontWeight = FontWeight.Bold)
-        }
+        VideoDocumentPicker(busy = busy, onSelected = videoImport::select)
         Text(
             if (com.example.iranplatereader.app.media.LocalModel.activationAllowed)
                 "برای تشخیص، مدل آفلاین معتبر لازم است؛ بدون مدل فقط پیش‌نمایش ممکن است."

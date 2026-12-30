@@ -15,7 +15,7 @@ internal fun CameraStatusContent(session: CameraPreviewStatus) {
     when (session.recognition) {
         CameraRecognitionStatus.PREVIEW_ONLY -> OperationalStatusPanel(
             "فقط پیش‌نمایش",
-            "مدل محلی در دسترس نیست؛ فقط پیش‌نمایش، بدون تشخیص یا ثبت پلاک.",
+            "تشخیص مدل غیرفعال است؛ فقط پیش‌نمایش، بدون تشخیص یا ثبت پلاک.",
             modifier = Modifier.testTag("camera_recognition_status"),
             tone = OperationalStatusTone.ATTENTION, announceChanges = true,
         )

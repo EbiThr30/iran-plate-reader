@@ -1,5 +1,14 @@
 package com.example.iranplatereader.app.media
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
@@ -34,6 +44,55 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class ClearGlassMediaPresentationTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun videoPickerFailureCancellationAndSuccessHaveDistinctFeedback() {
+        var attempts = 0
+        val selected = mutableListOf<Uri>()
+        val syntheticUri = Uri.parse("content://synthetic.invalid/selection")
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                assertTrue(input is Array<*> && input.contentEquals(arrayOf("video/*")))
+                attempts++
+                when (attempts) {
+                    1 -> throw ActivityNotFoundException("synthetic picker failure")
+                    2 -> dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+                    3 -> dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(syntheticUri))
+                    else -> error("Unexpected synthetic picker launch")
+                }
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                MaterialTheme { Column { VideoDocumentPicker(busy = false) { selected.add(it) } } }
+            }
+        }
+        val picker = compose.onNodeWithTag("video_document_picker")
+        picker.assertIsEnabled().performClick()
+        compose.onNodeWithText("باز کردن انتخاب فایل ویدئو ممکن نشد؛ فایل جدیدی انتخاب نشد. دوباره تلاش کنید.").assertExists()
+        picker.assertIsEnabled().performClick()
+        compose.onNodeWithTag("video_document_picker_error").assertDoesNotExist()
+        compose.onNodeWithText("انتخاب فایل لغو شد").assertExists()
+        compose.onNodeWithTag("video_document_picker_cancelled").assertExists()
+        compose.runOnIdle {
+            assertEquals(2, attempts)
+            assertTrue(selected.isEmpty())
+        }
+        picker.assertIsEnabled().performClick()
+        compose.onNodeWithTag("video_document_picker_error").assertDoesNotExist()
+        compose.onNodeWithTag("video_document_picker_cancelled").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(3, attempts)
+            assertEquals(listOf(syntheticUri), selected)
+        }
+    }
 
     @Test fun pendingReadOffersCancelAndInputErrorRemainsVisible() {
         val reading = mutableStateOf(true)
@@ -69,6 +128,8 @@ class ClearGlassMediaPresentationTest {
         compose.onNodeWithTag("camera_recognition_status").assertDoesNotExist()
         compose.runOnIdle { session.value = session.value.start(modelCandidatePresent = false) }
         compose.onNodeWithText("فقط پیش‌نمایش").assertExists()
+        compose.onNodeWithText("تشخیص مدل غیرفعال است؛ فقط پیش‌نمایش، بدون تشخیص یا ثبت پلاک.").assertExists()
+        compose.onNodeWithText("مدل محلی در دسترس نیست", substring = true).assertDoesNotExist()
         compose.onNodeWithTag("camera_review_count").assertDoesNotExist()
         compose.runOnIdle { session.value = session.value.start(modelCandidatePresent = true) }
         compose.onNodeWithText("بررسی مدل").assertExists()
