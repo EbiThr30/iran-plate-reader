@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -194,6 +195,9 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("dashboard_count_0").assertTextEquals("0")
         expect("هنوز رکوردی در حافظهٔ محلی ثبت نشده است.")
         expect("این آمار فقط رکوردهای ذخیره‌شده را می‌شمارد؛ تعداد فریم‌های پیش‌نمایش نیست.")
+        compose.onNode(hasTestTag("page-title") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
+        compose.onNode(hasText("هنوز رکوردی در حافظهٔ محلی ثبت نشده است.") and SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)).assertExists()
+        expect("سوابق ذخیره‌شده و بازبینی دستی")
         snap("01-dashboard", compose.onNodeWithTag("page-title"))
         screen("IMPORT", "انتخاب ورودی")
         compose.onNodeWithText("انتخاب فایل ویدئو").assertIsEnabled()
