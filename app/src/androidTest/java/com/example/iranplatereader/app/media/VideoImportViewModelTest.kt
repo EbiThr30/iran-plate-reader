@@ -138,6 +138,57 @@ class VideoImportViewModelTest {
     }
 
     @Test
+    fun restoredSyntheticPositionContinuesDecoderOnlyAndShowsRestartNotice() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        assertFalse("This synthetic test requires a weight-free disposable emulator", LocalModel.installed(context))
+        val contentUri = Uri.parse("content://com.example.iranplatereader.test.video/synthetic.mp4")
+        val resolver = context.contentResolver
+        val store = DecodeResumeStore(context)
+        context.grantUriPermission(
+            context.packageName, contentUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+        )
+        try {
+            resolver.takePersistableUriPermission(contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val (fingerprint, checkpoint) = runBlocking {
+                val sha = requireNotNull(resolver.openInputStream(contentUri)).use { sourceFingerprint(it) }
+                var saved: DecodeCheckpoint? = null
+                VideoFrameDecoder(context).decode(contentUri) { _, frame ->
+                    if (frame.frameIndex == 1L) saved = frame
+                }
+                sha to checkNotNull(saved)
+            }
+            assertTrue(store.save(SavedDecode(contentUri, fingerprint, checkpoint)))
+            // A fresh ViewModel has only the durable decoder position, not a PlateSession.
+            val model = VideoImportViewModel(context.applicationContext as Application)
+            val restored = awaitState(model) { !it.reading }
+            assertEquals(DecodeStatus.PAUSED, restored.decodeStatus)
+            assertEquals(checkpoint, restored.checkpoint)
+            assertEquals(VideoRecognitionMode.DECODE_ONLY, restored.recognitionMode)
+            assertTrue(restored.resumeWarning.orEmpty().contains("فایل را دوباره انتخاب کنید"))
+            instrumentation.runOnMainSync { model.startOrResume() }
+            val terminal = awaitState(model) {
+                it.decodeStatus == DecodeStatus.COMPLETE || it.decodeStatus == DecodeStatus.ERROR
+            }
+            assertEquals(DecodeStatus.COMPLETE, terminal.decodeStatus)
+            assertEquals(VideoRecognitionMode.DECODE_ONLY, terminal.recognitionMode)
+            assertEquals(5L, terminal.decodedFrames)
+            assertEquals(0, terminal.recognized)
+            assertNull(store.load())
+        } finally {
+            store.clear()
+            if (resolver.persistedUriPermissions.any { it.uri == contentUri && it.isReadPermission }) {
+                resolver.releasePersistableUriPermission(contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.revokeUriPermission(
+                contentUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        }
+    }
+
+    @Test
     fun terminalDecodeStatesReleasePersistableContentUriPermission() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val contentUri = Uri.parse("content://com.example.iranplatereader.test.video/synthetic.mp4")
