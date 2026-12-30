@@ -134,3 +134,12 @@ no model, real-media or actual-phone result claimed. The supplied package's
 real-holdout attestation/hashing script was reviewed but not enabled here;
 attestations and hashes cannot prove lawful rights, dataset independence,
 or the correctness of independently reviewed outcomes.
+
+Run `python -B benchmark/scripts/synthetic_aggregate_diagnostics.py` (no
+arguments or input files). It uses only invented aggregate counts for four
+separate denominator equations, with fixed day/night and six preset stratum
+labels, no pooling or record attribution. Reports strict integer 3% threshold,
+Wilson95, min300 target/min150 output/negative/duplicate; empty/insufficient
+blocked, exactly 3% fail, always acceptance BLOCKED. Synthetic diagnostic
+cannot establish real app accuracy or model suitability. Existing field
+acceptance remains pending due licensing/device/independent data.
