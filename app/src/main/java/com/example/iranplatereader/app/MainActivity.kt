@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -626,6 +628,7 @@ private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (Them
 @Composable
 private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (ThemeSettings) -> Unit) {
     val context = LocalContext.current
+    var scheduleError by rememberSaveable { mutableStateOf<String?>(null) }
     if (saving) Text("در حال ذخیره تنظیمات…")
     val modes = listOf(
         ThemeMode.SYSTEM to "پیروی از سیستم",
@@ -643,8 +646,9 @@ private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (The
                         if (mode == ThemeMode.SCHEDULED &&
                             (settings.darkStart == null || settings.lightStart == null || settings.darkStart == settings.lightStart)
                         ) {
-                            Toast.makeText(context, "ابتدا دو زمان متفاوت انتخاب کنید.", Toast.LENGTH_LONG).show()
+                            scheduleError = "ابتدا دو زمان متفاوت انتخاب کنید."
                         } else {
+                            scheduleError = null
                             save(settings.copy(mode = mode))
                         }
                     },
@@ -661,6 +665,16 @@ private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (The
             }
         }
     }
+    scheduleError?.let { message ->
+        Text(
+            text = message,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.fillMaxWidth()
+                .testTag("theme_schedule_error")
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
     Text("زمان‌بندی روشنایی", style = MaterialTheme.typography.titleSmall)
     fun chooseTime(dark: Boolean) {
         val now = Calendar.getInstance()
@@ -671,8 +685,9 @@ private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (The
                 val value = hour * 60 + minute
                 val other = if (dark) settings.lightStart else settings.darkStart
                 if (settings.mode == ThemeMode.SCHEDULED && value == other) {
-                    Toast.makeText(context, "زمان روشن و تیره باید متفاوت باشد.", Toast.LENGTH_LONG).show()
+                    scheduleError = "زمان روشن و تیره باید متفاوت باشد."
                 } else {
+                    scheduleError = null
                     save(if (dark) settings.copy(darkStart = value) else settings.copy(lightStart = value))
                 }
             },
