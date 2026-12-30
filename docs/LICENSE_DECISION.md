@@ -42,3 +42,25 @@ metadata, dtype, device behavior or accuracy. The publisher MIT tag does not
 establish upstream rights; consult the applicable [Ultralytics terms](https://www.ultralytics.com/license)
 and actual checkpoint/data permissions. Real-device accuracy, latency and RAM:
 NOT MEASURED.
+
+## Review record (unfilled; PENDING)
+
+| Required field | Evidence / decision |
+|---|---|
+| Exact candidate identifier, immutable revision and artifact source URL | PENDING |
+| Artifact byte SHA-256 (independently verified under authorized scope) | NOT MEASURED |
+| Code license and separate weight license; notices and restrictions | PENDING |
+| Commercial use, modification, redistribution permitted? (yes/no/unknown; evidence for each) | UNKNOWN |
+| Training and evaluation data origin, documented permission and privacy/consent provenance | PENDING |
+| Authorized controlled validation scope, independent reviewer and acceptance criteria | PENDING |
+| Decision date, responsible reviewer name/signature and supporting evidence links | PENDING |
+
+### How to fill
+
+Record the applicable license notices and source evidence for each field. Leave
+unknowns explicitly PENDING; do not infer weight or dataset rights from a code
+or model-card license. The separate [metadata scan](LICENSE_SCAN.md) is a source
+of publisher declarations, not a rights clearance. A signature is a record of
+the review, not a substitute for documented evidence, independent validation or
+an approved scope. This form does not authorize acquisition, inference or a
+release; the existing technical gate remains unchanged.
