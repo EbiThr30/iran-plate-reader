@@ -1,6 +1,7 @@
 package com.example.iranplatereader.app
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -112,10 +113,13 @@ class OperationalScreensAuditTest {
         compose.waitForIdle()
     }
 
+    private data class ForegroundState(val focused: Boolean, val activePackage: String?) {
+        fun matches(target: String) = focused && activePackage == target
+    }
+
     /** A valid PNG is not proof of an unobstructed app screen. In particular a
-     * launcher ANR can sit over the app while its Compose semantics still pass.
-     * Fail the screenshot audit rather than capture, dismiss or hide the dialog. */
-    private fun requireForeground(name: String) {
+     * launcher ANR can sit over the app while its Compose semantics still pass. */
+    private fun foregroundState(): ForegroundState {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         var focused = false
         instrumentation.runOnMainSync { focused = compose.activity.window.decorView.hasWindowFocus() }
@@ -123,13 +127,12 @@ class OperationalScreensAuditTest {
         val activePackage = root?.packageName?.toString()
         @Suppress("DEPRECATION")
         root?.recycle()
-        check(focused && activePackage == instrumentation.targetContext.packageName) {
-            "Screenshot $name is not an unobstructed app window: focus=$focused, activePackage=$activePackage"
-        }
+        return ForegroundState(focused, activePackage)
     }
 
     private fun snap(name: String, anchor: SemanticsNodeInteraction? = null) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val target = instrumentation.targetContext.packageName
         val directory = File(instrumentation.targetContext.filesDir, "synthetic-screenshots")
         check(directory.isDirectory || directory.mkdirs())
         val outputFile = File(directory, "$name.png")
@@ -139,17 +142,35 @@ class OperationalScreensAuditTest {
         anchor?.performScrollTo()?.assertIsDisplayed()
         compose.waitForIdle()
         instrumentation.waitForIdleSync()
-        requireForeground(name)
-        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        try {
-            requireForeground(name)
-            outputFile.outputStream().use { output ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+
+        // Accessibility root can be briefly absent during navigation even when
+        // the Activity has focus. Wait, but never accept a null/foreign root or
+        // missing focus. If a capture loses this guarantee, discard it and try
+        // a fresh capture within the same bounded deadline. No dialogs hidden.
+        val deadline = SystemClock.elapsedRealtime() + 8_000L
+        var last: ForegroundState
+        do {
+            last = foregroundState()
+            if (last.matches(target)) {
+                val bitmap = instrumentation.uiAutomation.takeScreenshot()
+                if (bitmap != null) {
+                    try {
+                        last = foregroundState()
+                        if (last.matches(target)) {
+                            outputFile.outputStream().use { output ->
+                                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                            }
+                            return
+                        }
+                    } catch (failure: Throwable) {
+                        outputFile.delete()
+                        throw failure
+                    } finally { bitmap.recycle() }
+                }
             }
-        } catch (failure: Throwable) {
-            outputFile.delete()
-            throw failure
-        } finally { bitmap.recycle() }
+            SystemClock.sleep(100L)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        error("Screenshot $name is not an unobstructed app window after waiting: focus=${last.focused}, activePackage=${last.activePackage}")
     }
 
     private fun requireEmptyDb() {
