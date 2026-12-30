@@ -2,6 +2,7 @@ package com.example.iranplatereader.app.theme
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, SCHEDULED }
 
+/** UI-only theme preference; schedule values are local minutes after midnight (0–1439). */
 data class ThemeSettings(
     val mode: ThemeMode = ThemeMode.SYSTEM,
     val darkStart: Int? = null,
@@ -22,6 +23,7 @@ data class ThemeSettings(
             ThemeMode.SCHEDULED -> {
                 val start = requireNotNull(darkStart)
                 val end = requireNotNull(lightStart)
+                // The end minute is exclusive, including schedules that cross midnight.
                 if (start < end) minuteOfDay in start until end
                 else minuteOfDay >= start || minuteOfDay < end
             }
@@ -29,6 +31,7 @@ data class ThemeSettings(
     }
 }
 
+/** Persistence boundary for theme values; read does not write and write reports success. */
 interface ThemeSettingsStorage {
     fun read(): Map<String, String>
     fun write(values: Map<String, String>): Boolean
