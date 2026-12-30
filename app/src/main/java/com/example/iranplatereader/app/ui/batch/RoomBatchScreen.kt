@@ -178,8 +178,9 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(pageTitle, modifier = Modifier.testTag("page-title"), style = MaterialTheme.typography.headlineSmall)
-        ReviewSupportingText(if (batchId == null) "گروه‌های محلی و بازبینی دستی"
-            else "فقط انتخاب‌های تأییدشده و دارای شواهد قابل خروجی‌اند.")
+        ReviewSupportingText(if (pageTitle == "گزارش و خروجی" || batchId != null)
+            "فقط انتخاب‌های تأییدشده و دارای شواهد قابل خروجی‌اند."
+            else "گروه‌های محلی و بازبینی دستی")
         if (busy) ReviewNotice("در حال خواندن یا ذخیره…")
         error?.let { message ->
             ReviewPanel("ذخیره یا بارگذاری ناموفق", modifier = Modifier.testTag("review_error_panel")) {

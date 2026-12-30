@@ -83,7 +83,7 @@ class DemoNavigationTest {
         compose.onNodeWithTag("page-title").assertTextEquals("گروه‌ها و بازبینی")
         navigate("REPORTS")
         compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")
-        compose.onNodeWithText("فقط رکوردهای انتخاب‌شده، تأییدشده و دارای شواهد قابل خروجی هستند.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("فقط انتخاب‌های تأییدشده و دارای شواهد قابل خروجی‌اند.", substring = true).performScrollTo().assertIsDisplayed()
         listOf("nav_PROCESSING", "nav_VEHICLE", "nav_SAVED").forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
     }
 
