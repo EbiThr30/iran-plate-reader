@@ -49,6 +49,9 @@ class RoomBatchScreenTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("خودرو نمونه ۱").assertDoesNotExist()
+        compose.onNodeWithTag("review_groups_panel").assertExists()
+        compose.onNodeWithTag("review_date_panel").assertExists()
+        compose.onNodeWithText("تعداد گروه‌های نمایش‌داده‌شده: 0").assertExists()
     }
 
     @Test
@@ -107,7 +110,15 @@ class RoomBatchScreenTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("batch_b").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("batch_b").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("record_e").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("review_summary_panel").assertExists()
+        compose.onNodeWithTag("review_filters_panel").assertExists()
+        compose.onNodeWithTag("review_selection_panel").assertExists()
+        compose.onNodeWithTag("review_export_panel").assertExists()
         compose.onNodeWithTag("record_e").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("review_manual_panel").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("review_detail_panel").assertExists()
+        compose.onNodeWithTag("review_evidence_panel").assertExists()
+        compose.onNodeWithTag("review_observations_panel").assertExists()
         compose.onNodeWithTag("manual_plate").performScrollTo().performTextClearance()
         compose.onNodeWithTag("manual_plate").performTextInput("corrected")
         compose.onNodeWithText("ذخیره پلاک و نیازمند بازبینی").performScrollTo().performClick()

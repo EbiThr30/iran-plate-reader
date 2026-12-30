@@ -10,11 +10,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import androidx.room.withTransaction
 import com.example.iranplatereader.app.media.EvidenceStore
 import com.example.iranplatereader.app.ui.batch.ReviewRecord
+import com.example.iranplatereader.app.ui.batch.ReviewPanel
+import com.example.iranplatereader.app.ui.batch.ReviewNotice
+import com.example.iranplatereader.app.ui.batch.ReviewSupportingText
 import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.database.toDomain
@@ -40,13 +45,14 @@ internal fun ExportScreen(
     var running by remember { mutableStateOf(false) }
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var frozenPreview by remember { mutableStateOf<List<ReviewRecord>?>(null) }
-    Text(when {
-        selected.isEmpty() -> "برای خروجی، رکوردها را انتخاب کنید."
-        !canExport -> "برای خروجی، همهٔ موارد باید تأیید دستی، تخلف، نشانی دستی و شواهد داشته باشند."
-        else -> "خروجی ${selected.size} رکورد تأییدشدهٔ انتخابی"
-    })
-    Text("حد فایل خروجی ۶۴ مگابایت دودویی؛ CSV/XLSX حداکثر ۸ مگابایت دودویی مجموع تصاویر. در صورت نیاز گروه کوچک‌تری انتخاب کنید.")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    ReviewPanel("گرفتن خروجی", Modifier.testTag("review_export_panel")) {
+        ReviewNotice(when {
+            selected.isEmpty() -> "برای خروجی، رکوردها را انتخاب کنید."
+            !canExport -> "همهٔ موارد انتخابی باید تأیید دستی، تخلف، نشانی و شواهد داشته باشند."
+            else -> "خروجی ${selected.size} رکورد تأییدشدهٔ انتخابی"
+        }, warning = selected.isNotEmpty() && !canExport)
+        ReviewSupportingText("ZIP: جدول و فایل‌های تصاویر؛ XLSX: جدول و تصاویر؛ CSV: جدول")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     for ((extension, mime) in listOf(
         "csv" to "text/csv", "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "zip" to "application/zip",
@@ -84,14 +90,26 @@ internal fun ExportScreen(
                 status = "انتخاب قبلی معتبر نیست؛ فایل مقصد نوشته نشد. دوباره خروجی بگیرید."
             }
         }
-        OutlinedButton(enabled = canExport && !running && pending == null, modifier = Modifier.weight(1f).testTag("export_$extension"), onClick = {
+        val enabled = canExport && !running && pending == null
+        val launchPicker = {
             pending = batchId
             frozenPreview = previewRecords.toList()
             picker.launch("plate_report_${System.currentTimeMillis()}.$extension")
-        }) { Text(extension.uppercase()) }
+        }
+        val actionModifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_$extension")
+        if (extension == "zip") Button(enabled = enabled, modifier = actionModifier, onClick = launchPicker,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)) {
+            Text(extension.uppercase())
+        } else OutlinedButton(enabled = enabled, modifier = actionModifier, onClick = launchPicker,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)) {
+            Text(extension.uppercase())
+        }
+        }
+        }
+        if (status.isNotEmpty()) ReviewNotice(status,
+            warning = !running && !status.startsWith("ذخیره شد"))
+        ReviewSupportingText("حد خروجی: ۶۴ مگابایت دودویی. CSV/XLSX حداکثر ۸ مگابایت دودویی مجموع تصاویر؛ در صورت نیاز گروه کوچک‌تر انتخاب کنید.")
     }
-    }
-    if (status.isNotEmpty()) Text(status)
 }
 
 internal suspend fun writeBatch(
