@@ -23,6 +23,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
     private val now = Instant.now()
     private class Active(
         val id: String, val result: String, var last: Long, var best: Reading, var box: Hit,
+        var bestQuality: Double,
     )
     private val active = mutableListOf<Active>()
     var count = 0
@@ -54,7 +55,8 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
             db.plateObservationDao().upsert(PlateObservationEntity(observation,track,ticks,
                 1,1_000_000,text,text.takeIf { reading.valid },score,status))
         }
-        if (previous != null && (!reading.hasBetterEvidenceThan(previous.best) ||
+        val quality = reading.qualityOnInput(bitmap)
+        if (previous != null && (!reading.isPreferredEvidence(previous.best, quality, previous.bestQuality) ||
             db.plateEntryDao().getByVehicleResult(result).any { it.reviewStatus != "needs_review" })) {
             db.withTransaction { append() }
             previous.last = ticks
@@ -114,7 +116,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                         throw e
                     }
                     if (previous == null) {
-                        active += Active(track,result,ticks,reading,b)
+                        active += Active(track,result,ticks,reading,b,quality)
                         count++
                     } else {
                         for (id in listOfNotNull(superseded?.frameImageId, superseded?.cropImageId)) {
@@ -123,6 +125,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                             } catch (_: java.io.IOException) { /* committed replacement remains valid */ }
                         }
                         previous.best = reading
+                        previous.bestQuality = quality
                         previous.last = ticks
                         previous.box = b
                     }
