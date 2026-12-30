@@ -71,7 +71,7 @@ Publisher file metadata, config and class metadata show:
 | Required field | Evidence / decision |
 |---|---|
 | Exact candidate identifier, immutable revision and artifact source URL | iran_lpr_yolov8_640; SHA-256 above; source URL above |
-| Artifact byte SHA-256 | Publisher-pinned digest recorded; independent re-hash on owner device = NOT MEASURED |
+| Artifact byte SHA-256 (independently verified under authorized scope) | Publisher-pinned digest recorded; independent re-hash on owner device = NOT MEASURED |
 | Code license and separate weight license | Code: Ultralytics terms NOT VERIFIED for this use; Weight: publisher MIT tag recorded, upstream NOT VERIFIED |
 | Commercial use / modification / redistribution | Commercial: NO; Modification: NO; Redistribution: NO |
 | Training and evaluation data origin, permissions, privacy/consent | NOT VERIFIED |
