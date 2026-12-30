@@ -15,3 +15,11 @@ No successful emulator execution is shown in these exact-source runs; do not cla
 - [Current all-branch audit](https://github.com/EbiThr30/iran-plate-reader/blob/537590e0e2a77e2137e9dcc846a47d1187d0230f/docs/BRANCH_STATUS_CURRENT.md) records all eleven source tips and comparisons.
 - Product CI at the exact candidate has 266 unit, 43 emulator and 51 Python tests passing, plus build, schema and Lint. The debug APK is model-blocked. Real inference/accuracy and physical-phone acceptance remain NOT MEASURED.
 - This isolated documentation-only status update does not modify application sources or claim a new build; the historical source SHA remains the test evidence anchor. No force-push, code merge, main change or model/data access.
+
+## Senior maintenance handoff
+
+- [Final all-branch audit and exact CI](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/BRANCH_STATUS_CURRENT.md).
+- [Task register, scope and blockers](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/KILO_TASK_DISPOSITION.md).
+- [Shared maintainability architecture, code comments, test and branch responsibilities](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/MAINTAINER_ARCHITECTURE.md).
+
+Continue from the current product candidate, not this superseded source tree. Evidence remains tied to the original source SHA; this maintenance note is documentation-only, and does not claim another build or real-device/model acceptance.
