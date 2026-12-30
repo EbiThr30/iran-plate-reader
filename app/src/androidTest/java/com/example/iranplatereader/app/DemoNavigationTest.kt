@@ -79,7 +79,7 @@ class DemoNavigationTest {
     fun inputLinksToActualReviewAndReports() {
         compose.onNodeWithText("شروع نوبت • دوربین یا ویدئو").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("انتخاب ورودی")
-        compose.onNodeWithText("بازبینی و خروجی گروه‌ها").performScrollTo().performClick()
+        compose.onNodeWithText("سوابق ذخیره‌شده و بازبینی دستی").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("گروه‌ها و بازبینی")
         navigate("REPORTS")
         compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")

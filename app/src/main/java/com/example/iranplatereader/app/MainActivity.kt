@@ -224,7 +224,7 @@ internal fun OperationalNavigation(
                     Dashboard(navigate, state.decodeStatus)
                 }
                 composable(Screen.IMPORT.name) { ImportScreen(videoImport, navigate, featurePolicy) }
-                composable(Screen.RESULTS.name) { RoomBatchScreen() }
+                composable(Screen.RESULTS.name) { RoomBatchScreen(showGroupDateFilter = false) }
                 composable(Screen.REPORTS.name) { RoomBatchScreen(pageTitle = "گزارش و خروجی") }
                 composable(Screen.HISTORY.name) { RoomBatchScreen(pageTitle = "تاریخچه", historyView = true) }
                 if (featurePolicy.modelManagerEnabled) {
@@ -467,6 +467,8 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
             counts?.firstOrNull() == 0 -> "هنوز رکوردی در حافظهٔ محلی ثبت نشده است."
             else -> "آخرین آمار خوانده‌شده از حافظهٔ محلی"
         }, color = if (loadError) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("این آمار فقط رکوردهای ذخیره‌شده را می‌شمارد؛ تعداد فریم‌های پیش‌نمایش نیست.",
+            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Text("دقت اندازه‌گیری‌شده: نامعلوم", style = MaterialTheme.typography.labelLarge)
         Text("نرخ تأیید دستی با دقت مدل یکسان نیست.", color = colors.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall)
@@ -573,6 +575,9 @@ private fun ImportScreen(
                                 Text("نمایش پلاک‌های پیدا‌شده و خروجی ZIP")
                             }
                             else Text("در فریم‌های بررسی‌شده موردی برای بازبینی پیدا نشد.")
+                        } else if (state.recognitionMode == VideoRecognitionMode.DECODE_ONLY) {
+                            Text("فقط پیش‌نمایش انجام شد؛ هیچ آزمون تشخیص یا ثبت خودکار انجام نشد.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                 }
                 DecodeStatus.ERROR -> Text("برای تلاش دوباره، فایل ویدئو را انتخاب کنید.")
@@ -586,12 +591,16 @@ private fun ImportScreen(
     if (featurePolicy.liveCameraEnabled) {
         GlassPanel {
             SectionLead(R.drawable.lpi_ic_camera, "دوربین گوشی")
+            if (!com.example.iranplatereader.app.media.LocalModel.activationAllowed) {
+                Text("حالت فعلی: فقط پیش‌نمایش؛ شمارندهٔ تشخیص فعال نیست.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (!busy && state.decodeStatus != DecodeStatus.PAUSED && !com.example.iranplatereader.app.security.LocalIsAppLocked.current) LiveCameraPreview()
             else Text("در زمان قفل یا پردازش و توقف موقت ویدئو، دوربین گوشی فعال نیست.")
         }
     }
     OutlinedButton(onClick = showResults, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        shape = RoundedCornerShape(12.dp)) { Text("بازبینی و خروجی گروه‌ها") }
+        shape = RoundedCornerShape(12.dp)) { Text("سوابق ذخیره‌شده و بازبینی دستی") }
     GlassPanel {
         SectionLead(R.drawable.lpi_ic_plate, "مدل آفلاین")
         com.example.iranplatereader.app.media.ModelPicker(busy)
