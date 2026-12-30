@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 from collections import Counter
@@ -228,7 +229,13 @@ def main(argv=None):
             if args.output is None:
                 raise DatasetError("split requires --output")
             rows = split_by_video(rows, args.seed)
-            with args.output.open("x", encoding="utf-8", newline="") as stream:
+            # Manifests can contain private local paths and consent metadata.
+            # Preserve exclusive creation while restricting POSIX access from
+            # the first write; platform-native ACLs still apply on Windows.
+            with open(
+                args.output, "x", encoding="utf-8", newline="",
+                opener=lambda path, flags: os.open(path, flags, 0o600),
+            ) as stream:
                 writer = csv.DictWriter(stream, fieldnames=COLUMNS, lineterminator="\n")
                 writer.writeheader()
                 writer.writerows(rows)
