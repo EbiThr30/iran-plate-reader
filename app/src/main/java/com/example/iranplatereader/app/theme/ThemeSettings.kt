@@ -37,9 +37,15 @@ interface ThemeSettingsStorage {
 class ThemeSettingsRepository(private val storage: ThemeSettingsStorage) {
     fun load(): ThemeSettings {
         val values = storage.read()
-        val mode = values["mode"]?.let(ThemeMode::valueOf) ?: ThemeMode.SYSTEM
-        val darkStart = values["darkStart"]?.toInt()
-        val lightStart = values["lightStart"]?.toInt()
+        // Stored values can outlive a version or be partially written by older
+        // builds. Treat malformed preferences as unavailable rather than crash
+        // the first composition. Keep valid values; never rewrite on read.
+        val requestedMode = ThemeMode.entries.firstOrNull { it.name == values["mode"] } ?: ThemeMode.SYSTEM
+        val darkStart = values["darkStart"]?.toIntOrNull()?.takeIf { it in 0 until 1440 }
+        val lightStart = values["lightStart"]?.toIntOrNull()?.takeIf { it in 0 until 1440 }
+        val mode = if (requestedMode == ThemeMode.SCHEDULED &&
+            (darkStart == null || lightStart == null || darkStart == lightStart)) ThemeMode.SYSTEM
+            else requestedMode
         return ThemeSettings(mode, darkStart, lightStart)
     }
 

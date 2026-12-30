@@ -1,6 +1,7 @@
 package com.example.iranplatereader.app
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -112,20 +113,64 @@ class OperationalScreensAuditTest {
         compose.waitForIdle()
     }
 
+    private data class ForegroundState(val focused: Boolean, val activePackage: String?) {
+        fun matches(target: String) = focused && activePackage == target
+    }
+
+    /** A valid PNG is not proof of an unobstructed app screen. In particular a
+     * launcher ANR can sit over the app while its Compose semantics still pass. */
+    private fun foregroundState(): ForegroundState {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        var focused = false
+        instrumentation.runOnMainSync { focused = compose.activity.window.decorView.hasWindowFocus() }
+        val root = instrumentation.uiAutomation.rootInActiveWindow
+        val activePackage = root?.packageName?.toString()
+        @Suppress("DEPRECATION")
+        root?.recycle()
+        return ForegroundState(focused, activePackage)
+    }
+
     private fun snap(name: String, anchor: SemanticsNodeInteraction? = null) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val target = instrumentation.targetContext.packageName
+        val directory = File(instrumentation.targetContext.filesDir, "synthetic-screenshots")
+        check(directory.isDirectory || directory.mkdirs())
+        val outputFile = File(directory, "$name.png")
+        // A failed recapture must not leave the old PNG eligible for the manifest.
+        check(!outputFile.exists() || outputFile.delete())
         hideIme()
         anchor?.performScrollTo()?.assertIsDisplayed()
         compose.waitForIdle()
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.waitForIdleSync()
-        val directory = File(instrumentation.targetContext.filesDir, "synthetic-screenshots")
-        check(directory.isDirectory || directory.mkdirs())
-        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        try {
-            File(directory, "$name.png").outputStream().use { output ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+
+        // Accessibility root can be briefly absent during navigation even when
+        // the Activity has focus. Wait, but never accept a null/foreign root or
+        // missing focus. If a capture loses this guarantee, discard it and try
+        // a fresh capture within the same bounded deadline. No dialogs hidden.
+        val deadline = SystemClock.elapsedRealtime() + 8_000L
+        var last: ForegroundState
+        do {
+            last = foregroundState()
+            if (last.matches(target)) {
+                val bitmap = instrumentation.uiAutomation.takeScreenshot()
+                if (bitmap != null) {
+                    try {
+                        last = foregroundState()
+                        if (last.matches(target)) {
+                            outputFile.outputStream().use { output ->
+                                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                            }
+                            return
+                        }
+                    } catch (failure: Throwable) {
+                        outputFile.delete()
+                        throw failure
+                    } finally { bitmap.recycle() }
+                }
             }
-        } finally { bitmap.recycle() }
+            SystemClock.sleep(100L)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        error("Screenshot $name is not an unobstructed app window after waiting: focus=${last.focused}, activePackage=${last.activePackage}")
     }
 
     private fun requireEmptyDb() {
@@ -149,8 +194,10 @@ class OperationalScreensAuditTest {
         snap("01-dashboard", compose.onNodeWithTag("page-title"))
         screen("IMPORT", "انتخاب ورودی")
         compose.onNodeWithText("انتخاب فایل ویدئو").assertIsEnabled()
+        expect("مجوز مدل در انتظار بررسی است؛ تشخیص غیرفعال است و فقط پیش‌نمایش فریم‌های ویدئو ممکن است")
         expect("تا تأیید مستند مجوز مدل، نصب و تشخیص متوقف است")
         compose.onNodeWithText("انتخاب مدل آفلاین").assertDoesNotExist()
+        compose.onNodeWithText("جایگزینی فایل مدل نامعتبر").assertDoesNotExist()
         snap("02-import", compose.onNodeWithTag("page-title"))
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().performClick()
         compose.onNodeWithTag("sampling_ECONOMY").assertTextContains("✓", substring = true)
@@ -222,12 +269,13 @@ class OperationalScreensAuditTest {
             assertFalse(runBlocking { db.violationTypeDao().getAll().single { it.id == replacement.id }.isActive })
             expect("$prefix جدید • غیرفعال")
         } finally {
-            runBlocking {
-                db.violationTypeDao().getAll().filter { it.label.startsWith(prefix) }.forEach {
-                    db.violationTypeDao().deleteById(it.id)
+            try {
+                runBlocking {
+                    db.violationTypeDao().getAll().filter { it.label.startsWith(prefix) }.forEach {
+                        db.violationTypeDao().deleteById(it.id)
+                    }
                 }
-            }
-            db.close()
+            } finally { db.close() }
         }
         compose.onNodeWithTag("page-title").performScrollTo()
         compose.onNodeWithText("منابع ورودی").performScrollTo().performClick()
@@ -275,8 +323,9 @@ class OperationalScreensAuditTest {
             screen("DASHBOARD", "داشبورد")
             expectCounts("0", "0")
         } finally {
-            runBlocking { db.projectDao().deleteById("ui-dash-p") }
-            db.close()
+            // A failed fixture cleanup must still release its independently opened handle.
+            try { runBlocking { db.projectDao().deleteById("ui-dash-p") } }
+            finally { db.close() }
         }
     }
 
@@ -322,8 +371,9 @@ class OperationalScreensAuditTest {
             compose.onNodeWithText("بازکردن دوباره برای بازبینی").performClick()
             expect("ذخیره پلاک و نیازمند بازبینی")
         } finally {
-            runBlocking { db.projectDao().deleteById("ui-audit-p") }
-            db.close()
+            // A failed fixture cleanup must still release its independently opened handle.
+            try { runBlocking { db.projectDao().deleteById("ui-audit-p") } }
+            finally { db.close() }
         }
     }
 }

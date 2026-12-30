@@ -8,8 +8,6 @@ import com.example.iranplatereader.core.export.EvidenceImageSource
 import com.example.iranplatereader.core.export.ExportEvidenceImage
 import com.example.iranplatereader.core.export.ZipExportLimits
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -131,16 +129,8 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
         }
     }
 
-    override fun openImage(imageId: EvidenceImageId): ExportEvidenceImage? {
-        val file = imageFile(imageId)
-        val input = try {
-            FileInputStream(file)
-        } catch (error: FileNotFoundException) {
-            if (!file.exists()) return null
-            throw error
-        }
-        return ExportEvidenceImage(EvidenceImageFormat.JPEG, input)
-    }
+    override fun openImage(imageId: EvidenceImageId): ExportEvidenceImage? =
+        openPrivateReviewImage(imageId)?.let { ExportEvidenceImage(EvidenceImageFormat.JPEG, it) }
 
     /** Review reads only regular, private UUID files; do not follow a replaced symlink. */
     internal fun openPrivateReviewImage(imageId: EvidenceImageId): java.io.InputStream? {

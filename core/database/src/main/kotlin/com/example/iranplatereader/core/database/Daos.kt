@@ -213,6 +213,13 @@ interface BatchDao {
     suspend fun deleteById(id: String): Int
 }
 
+data class LocalReviewCounts(
+    val total: Int,
+    val pending: Int,
+    val confirmed: Int,
+    val rejected: Int,
+)
+
 @Dao
 interface PlateEntryDao {
     @Upsert
@@ -226,6 +233,17 @@ interface PlateEntryDao {
 
     @Query("SELECT COUNT(*) FROM plate_entries WHERE review_status = :status")
     suspend fun countStatus(status: String): Int
+
+    /** One read-only SQLite statement provides a consistent snapshot of local counts. */
+    @Query("""
+        SELECT COUNT(*) AS total,
+            COUNT(CASE WHEN review_status = 'needs_review' THEN 1 END) AS pending,
+            COUNT(CASE WHEN review_status = 'human_confirmed' THEN 1 END) AS confirmed,
+            COUNT(CASE WHEN review_status = 'rejected' THEN 1 END) AS rejected
+        FROM plate_entries
+    """)
+    suspend fun localReviewCounts(): LocalReviewCounts
+
 
     @Query("SELECT * FROM plate_entries WHERE batch_id = :batchId")
     suspend fun getByBatch(batchId: String): List<PlateEntryEntity>

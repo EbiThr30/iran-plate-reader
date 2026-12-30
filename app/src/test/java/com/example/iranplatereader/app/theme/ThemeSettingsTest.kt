@@ -38,6 +38,42 @@ class ThemeSettingsTest {
     }
 
     @Test
+    fun unknownThemeAndMalformedTimeFallBackWithoutOverwritingStoredValues() {
+        val original = mapOf("mode" to "removed-mode", "darkStart" to "bad", "lightStart" to "420")
+        val storage = MemoryStorage()
+        storage.write(original)
+        assertEquals(ThemeSettings(ThemeMode.SYSTEM, lightStart = 420), ThemeSettingsRepository(storage).load())
+        assertEquals(original, storage.read())
+    }
+
+    @Test
+    fun incompleteOutOfRangeOrEqualScheduleUsesSystemButRetainsValidTimes() {
+        val storage = MemoryStorage()
+        val repository = ThemeSettingsRepository(storage)
+        val invalid = listOf(
+            mapOf("mode" to "SCHEDULED", "darkStart" to "-1", "lightStart" to "420") to
+                ThemeSettings(ThemeMode.SYSTEM, lightStart = 420),
+            mapOf("mode" to "SCHEDULED", "darkStart" to "1200", "lightStart" to "1440") to
+                ThemeSettings(ThemeMode.SYSTEM, darkStart = 1200),
+            mapOf("mode" to "SCHEDULED", "darkStart" to "600", "lightStart" to "600") to
+                ThemeSettings(ThemeMode.SYSTEM, darkStart = 600, lightStart = 600),
+            mapOf("mode" to "SCHEDULED") to ThemeSettings(),
+        )
+        invalid.forEach { (original, safe) ->
+            storage.write(original)
+            assertEquals(safe, repository.load())
+            assertEquals(original, storage.read())
+        }
+    }
+
+    @Test
+    fun validExplicitModeSurvivesInvalidOptionalScheduleValue() {
+        val storage = MemoryStorage()
+        storage.write(mapOf("mode" to "DARK", "darkStart" to "1440", "lightStart" to "420"))
+        assertEquals(ThemeSettings(ThemeMode.DARK, lightStart = 420), ThemeSettingsRepository(storage).load())
+    }
+
+    @Test
     fun storageFailureIsReported() {
         val storage = object : ThemeSettingsStorage {
             override fun read(): Map<String, String> = emptyMap()

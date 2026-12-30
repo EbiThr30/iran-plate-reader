@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,12 +40,17 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.iranplatereader.app.ui.export.ExportScreen
 import com.example.iranplatereader.app.ui.export.isEligibleForExport
+import com.example.iranplatereader.app.ui.LocalUiDatabase
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import java.io.IOException
 import java.time.ZoneId
@@ -59,12 +63,13 @@ import kotlinx.coroutines.withContext
 internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, pageTitle: String = "گروه‌ها و بازبینی", historyView: Boolean = false) {
     val context = LocalContext.current
     val database = remember(context.applicationContext, databaseOverride) {
-        databaseOverride ?: PlateReaderDatabase.create(context.applicationContext)
+        databaseOverride ?: LocalUiDatabase.get(context)
     }
     val repository = remember(database, context.applicationContext) {
         RoomBatchRepository(database, com.example.iranplatereader.app.media.EvidenceStore(context))
     }
-    DisposableEffect(database, databaseOverride) { onDispose { if (databaseOverride == null) database.close() } }
+    // The production UI handle lives for the application process. A supplied
+    // test/database override remains caller-owned; neither closes on navigation.
     val scope = rememberCoroutineScope()
     var batchId by remember { mutableStateOf<String?>(null) }
     var recordId by remember { mutableStateOf<String?>(null) }
@@ -177,11 +182,12 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(pageTitle, modifier = Modifier.testTag("page-title"), style = MaterialTheme.typography.headlineSmall)
+        Text(pageTitle, modifier = Modifier.testTag("page-title").semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall)
         ReviewSupportingText(if (pageTitle == "گزارش و خروجی" || batchId != null)
             "فقط انتخاب‌های تأییدشده و دارای شواهد قابل خروجی‌اند."
             else "گروه‌های محلی و بازبینی دستی")
-        if (busy) ReviewNotice("در حال خواندن یا ذخیره…")
+        if (busy) ReviewNotice("در حال خواندن یا ذخیره…", announce = true)
         error?.let { message ->
             ReviewPanel("ذخیره یا بارگذاری ناموفق", modifier = Modifier.testTag("review_error_panel")) {
                 ReviewNotice(message, warning = true)
@@ -218,7 +224,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                 shownBatches.forEach { batch ->
                     androidx.compose.runtime.key(batch.id) {
                         ReviewPanel(batch.name) {
-                            ReviewSupportingText("ثبت محلی: " + registrationLabel(batch, localZone))
+                            ReviewSupportingText("ثبت محلی: " + isolateReviewTimeForRtl(registrationLabel(batch, localZone)))
                             ReviewSupportingText("منبع: " + batchSourceLabel(data.sourceKindsByProject[batch.projectId]))
                             OutlinedButton(onClick = { snapshot = null; batchId = batch.id },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("batch_${batch.id}")) {
@@ -240,8 +246,8 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                     ReviewStateLabel(record.entry.reviewStatus, prefix = "وضعیت بازبینی این رکورد: ")
                     Text(record.plate ?: "پلاک خوانده نشده", style = MaterialTheme.typography.titleLarge)
                     record.track?.let { track ->
-                        ReviewSupportingText("بازهٔ عبور در ساعت منبع: " + sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator) +
-                            " تا " + sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator))
+                        ReviewSupportingText("بازهٔ عبور در ساعت منبع: " + isolateReviewTimeForRtl(sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator)) +
+                            " تا " + isolateReviewTimeForRtl(sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator)))
                     }
                     Text("تخلف: ${record.violation ?: "انتخاب نشده"}", style = MaterialTheme.typography.bodyMedium)
                     Text("نشانی: ${record.address ?: "انتخاب نشده"}", style = MaterialTheme.typography.bodyMedium)
@@ -315,7 +321,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                         observationsPage.records.forEach { observation ->
                             val winner = observation.id == record.result?.selectedObservationId
                             Text((if (winner) "مشاهدهٔ منتخب: " else "مشاهده: ") +
-                                sourceClockLabel(observation.timestampTicks, observation.timebaseNumerator, observation.timebaseDenominator) +
+                                isolateReviewTimeForRtl(sourceClockLabel(observation.timestampTicks, observation.timebaseNumerator, observation.timebaseDenominator)) +
                                 " | خوانش: " + observation.rawOcrText.ifBlank { "نامعلوم" })
                         }
                         if (observationsPage.count > 1) Row {
@@ -352,13 +358,16 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                     listOf(null, "needs_review", "human_confirmed", "rejected").chunked(2).forEach { choices ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             choices.forEach { value ->
-                                val label = "${if (status == value) "✓ " else ""}${if (value == null) "همه وضعیت‌ها" else statusLabel(value)}"
-                                if (status == value) Button(onClick = { status = value },
+                                val active = status == value
+                                val label = "${if (active) "✓ " else ""}${if (value == null) "همه وضعیت‌ها" else statusLabel(value)}"
+                                val target = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .testTag("review_status_${value ?: "all"}").semantics { this.selected = active }
+                                if (active) Button(onClick = { status = value },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label) }
+                                    modifier = target) { Text(label) }
                                 else OutlinedButton(onClick = { status = value },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label) }
+                                    modifier = target) { Text(label) }
                             }
                         }
                     }
@@ -402,8 +411,8 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                                 }
                                 ReviewStateLabel(record.entry.reviewStatus)
                                 record.track?.let { track ->
-                                    ReviewSupportingText("زمان عبور در منبع: " + sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator) +
-                                        " تا " + sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator))
+                                    ReviewSupportingText("زمان عبور در منبع: " + isolateReviewTimeForRtl(sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator)) +
+                                        " تا " + isolateReviewTimeForRtl(sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator)))
                                 }
                                 ReviewSupportingText(if (record.sourceKind == "VIDEO_FILE") "منبع: ویدئو" else "منبع: ثبت دوربین/نامعلوم")
                                 ReviewSupportingText("تخلف: ${record.violation ?: "ثبت نشده"}")
@@ -480,7 +489,7 @@ internal fun ReviewPanel(title: String, modifier: Modifier = Modifier, content: 
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             content()
         }
     }
@@ -492,7 +501,7 @@ internal fun ReviewSupportingText(text: String) {
 }
 
 @Composable
-internal fun ReviewNotice(text: String, warning: Boolean = false) {
+internal fun ReviewNotice(text: String, warning: Boolean = false, announce: Boolean = warning) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -500,7 +509,9 @@ internal fun ReviewNotice(text: String, warning: Boolean = false) {
         color = if (warning) colors.errorContainer else colors.surfaceVariant,
         contentColor = if (warning) colors.onErrorContainer else colors.onSurfaceVariant,
     ) {
-        Text(text, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(text, Modifier.padding(12.dp).then(
+            if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+        ), style = MaterialTheme.typography.bodyMedium)
     }
 }
 

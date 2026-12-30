@@ -44,7 +44,9 @@ abstract class PlateReaderDatabase : RoomDatabase() {
                 .addMigrations(*migrations())
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
-                        createPlateEntryConsistencyTriggers(db)
+                        // Ordinary reopens should not issue schema-write statements.
+                        // Keep the original creation/repair path for missing triggers.
+                        if (!plateEntryConsistencyTriggersPresent(db)) createPlateEntryConsistencyTriggers(db)
                     }
                 })
                 .build()
@@ -203,6 +205,14 @@ abstract class PlateReaderDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE plate_entries ADD COLUMN reviewed_at_nanos INTEGER")
             }
         }
+
+        private fun plateEntryConsistencyTriggersPresent(db: SupportSQLiteDatabase): Boolean =
+            db.query("""
+                SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN (
+                    'plate_entries_consistency_insert', 'plate_entries_consistency_update',
+                    'batches_project_consistency_update', 'tracks_project_consistency_update',
+                    'results_track_consistency_update')
+            """.trimIndent()).use { it.moveToFirst() && it.getInt(0) == 5 }
 
         private fun createPlateEntryConsistencyTriggers(db: SupportSQLiteDatabase) {
             for (operation in listOf("INSERT", "UPDATE")) {

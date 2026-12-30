@@ -187,6 +187,11 @@ class DemoNavigationTest {
         navigate("IMPORT")
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
         compose.onNodeWithTag("resolution_STANDARD").performScrollTo().assertTextContains("✓", substring = true)
+        // Simulate Activity recreation without changing emulator orientation or
+        // claiming process-death persistence. The activity-scoped VM must survive.
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("resolution_STANDARD").performScrollTo().assertTextContains("✓", substring = true)
         compose.onNodeWithTag("project-name").assertDoesNotExist()
     }
 }

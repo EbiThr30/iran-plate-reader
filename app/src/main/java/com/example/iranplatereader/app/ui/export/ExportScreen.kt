@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.room.withTransaction
 import com.example.iranplatereader.app.media.EvidenceStore
 import com.example.iranplatereader.app.ui.batch.ReviewRecord
+import com.example.iranplatereader.app.ui.batch.ReviewEvidenceException
+import com.example.iranplatereader.app.ui.batch.verifyReviewEvidence
 import com.example.iranplatereader.app.ui.batch.ReviewPanel
 import com.example.iranplatereader.app.ui.batch.ReviewNotice
 import com.example.iranplatereader.app.ui.batch.ReviewSupportingText
@@ -107,7 +109,7 @@ internal fun ExportScreen(
         }
         }
         if (status.isNotEmpty()) ReviewNotice(status,
-            warning = !running && !status.startsWith("ذخیره شد"))
+            warning = !running && !status.startsWith("ذخیره شد"), announce = true)
         ReviewSupportingText("حد خروجی: ۶۴ مگابایت دودویی. CSV/XLSX حداکثر ۸ مگابایت دودویی مجموع تصاویر؛ در صورت نیاز گروه کوچک‌تر انتخاب کنید.")
     }
 }
@@ -136,6 +138,14 @@ internal suspend fun writeBatch(
             Triple(record, track, observation)
         }
         Triple(currentBatch, recordEvidence, requireNotNull(db.projectDao().findById(projectId)).toDomain().source)
+    }
+    // Approval checked the pair then; local corruption may occur afterward.
+    if (evidence is EvidenceStore) {
+        for ((record, _, _) in trackData) {
+            currentCoroutineContext().ensureActive()
+            if (!verifyReviewEvidence(evidence, record.result).usable) throw ReviewEvidenceException()
+        }
+        currentCoroutineContext().ensureActive()
     }
     val project = ProjectId.parse(batch.projectId)
     val images = mutableMapOf<VehicleResultId, ZipEvidenceAssociation>()

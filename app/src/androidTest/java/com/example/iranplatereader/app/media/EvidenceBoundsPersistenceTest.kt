@@ -17,6 +17,7 @@ import com.example.iranplatereader.core.model.NormalizedEvidenceBox
 import com.example.iranplatereader.core.model.SourceKind
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.runBlocking
@@ -66,9 +67,15 @@ class EvidenceBoundsPersistenceTest {
                 assertEquals("synthetic-frame", row.frameImageId)
                 assertEquals("synthetic-crop", row.cropImageId)
                 assertNull(row.evidenceBox())
+                // Deliberately damage one trigger on this disposable named fixture.
+                // The normal reopen must still restore the missing consistency rule.
+                migrated.openHelper.writableDatabase.execSQL("DROP TRIGGER plate_entries_consistency_insert")
             }
             withDb(context, name) { reopened ->
                 assertNull(requireNotNull(reopened.vehicleResultDao().findById("r")).evidenceBox())
+                reopened.openHelper.writableDatabase.query(
+                    "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'plate_entries_consistency_insert'"
+                ).use { cursor -> assertTrue(cursor.moveToFirst()) }
             }
         } finally {
             context.deleteDatabase(name)
@@ -104,7 +111,7 @@ class EvidenceBoundsPersistenceTest {
 
             // The on-disk database and new EvidenceStore are reopened without the capture session.
             // This proves persistence across a close/new open, not actual process-death behavior.
-            withDb(context, name) { db ->
+            val (approvedSnapshot, retainedFrameBytes, retainedCropBytes) = withDb(context, name) { db ->
                 val reopenedStore = EvidenceStore(context)
                 val repository = RoomBatchRepository(db, reopenedStore)
                 val pending = repository.load(batchId).records.single()
@@ -155,6 +162,44 @@ class EvidenceBoundsPersistenceTest {
                     }
                 }
                 assertTrue(foundFrame && foundCrop)
+                val cropFile = File(context.filesDir, "plate-evidence/${ids[1].value}.jpg")
+                try {
+                    cropFile.writeBytes(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 7, 0xff.toByte(), 0xd9.toByte()))
+                    for (format in listOf("csv", "xlsx", "zip")) {
+                        var opened = false
+                        val failure = runCatching {
+                            writeBatch(db, batchId, format, reopenedStore,
+                                setOf(approved.entry.id), listOf(approved), context.cacheDir) {
+                                opened = true
+                                ByteArrayOutputStream()
+                            }
+                        }.exceptionOrNull()
+                        assertTrue(failure is ReviewEvidenceException)
+                        assertFalse("Malformed saved evidence opened $format destination", opened)
+                    }
+                } finally { cropFile.writeBytes(cropBytes) }
+                assertEquals(approved, repository.load(batchId).records.single())
+
+                // A failed private write must not damage the already approved local pair.
+                val evidenceDirectory = File(context.filesDir, "plate-evidence")
+                val beforeFailure = evidenceDirectory.list()?.toSet().orEmpty()
+                reopenedStore.failOnSave(1)
+                val failedSave = runCatching { reopenedStore.save(preview) }
+                failedSave.getOrNull()?.let { cleanup += it }
+                assertTrue(failedSave.exceptionOrNull() is IOException)
+                assertEquals(beforeFailure, evidenceDirectory.list()?.toSet().orEmpty())
+                Triple(approved, fullBytes, cropBytes)
+            }
+            withDb(context, name) { db ->
+                val afterFailureStore = EvidenceStore(context)
+                val afterFailure = RoomBatchRepository(db, afterFailureStore).load(batchId).records.single()
+                assertEquals(approvedSnapshot, afterFailure)
+                assertEquals(1, db.batchDao().getAll().size)
+                assertEquals(1, db.plateEntryDao().getByBatch(batchId).size)
+                assertArrayEquals(retainedFrameBytes,
+                    requireNotNull(afterFailureStore.openImage(cleanup[0])).inputStream.use { it.readBytes() })
+                assertArrayEquals(retainedCropBytes,
+                    requireNotNull(afterFailureStore.openImage(cleanup[1])).inputStream.use { it.readBytes() })
             }
         } finally {
             cleanup.forEach { store.delete(it) }

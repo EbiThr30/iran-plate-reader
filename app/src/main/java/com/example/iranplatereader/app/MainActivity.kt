@@ -82,7 +82,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.room.withTransaction
 import com.example.iranplatereader.R
 import com.example.iranplatereader.app.media.DecodeStatus
 import com.example.iranplatereader.app.media.LiveCameraPreview
@@ -97,7 +96,7 @@ import com.example.iranplatereader.app.ui.batch.RoomBatchScreen
 import com.example.iranplatereader.app.ui.dashboard.SourceStatusPanel
 import com.example.iranplatereader.app.ui.settings.ViolationSettingsPanel
 import com.example.iranplatereader.core.model.DemoFeaturePolicy
-import com.example.iranplatereader.core.database.PlateReaderDatabase
+import com.example.iranplatereader.app.ui.LocalUiDatabase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -404,14 +403,11 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
             loadError = false
             try {
                 counts = withContext(Dispatchers.IO) {
-                    val database = PlateReaderDatabase.create(context.applicationContext)
-                    try {
-                        // Read the same existing local counters from one Room snapshot.
-                        database.withTransaction {
-                            val dao = database.plateEntryDao()
-                            listOf(dao.countAll(), dao.countStatus("needs_review"), dao.countStatus("human_confirmed"), dao.countStatus("rejected"))
-                        }
-                    } finally { database.close() }
+                    val database = LocalUiDatabase.get(context)
+                    // One aggregate SELECT is an atomic read snapshot without a writer lock.
+                    database.plateEntryDao().localReviewCounts().let {
+                        listOf(it.total, it.pending, it.confirmed, it.rejected)
+                    }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -511,8 +507,12 @@ private fun ImportScreen(
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
             Text("انتخاب فایل ویدئو", fontWeight = FontWeight.Bold)
         }
-        Text("برای تشخیص، مدل آفلاین معتبر لازم است؛ بدون مدل فقط پیش‌نمایش ممکن است.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (com.example.iranplatereader.app.media.LocalModel.activationAllowed)
+                "برای تشخیص، مدل آفلاین معتبر لازم است؛ بدون مدل فقط پیش‌نمایش ممکن است."
+            else "مجوز مدل در انتظار بررسی است؛ تشخیص غیرفعال است و فقط پیش‌نمایش فریم‌های ویدئو ممکن است.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (state.reading) Text("در حال خواندن مشخصات ویدئو…")
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }

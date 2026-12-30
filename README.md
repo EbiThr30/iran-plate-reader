@@ -1,55 +1,46 @@
 # Iranian Plate Reader (Android)
 
-The Debug build supports an opt-in, on-device Iranian plate experiment.
-It uses one YOLOv8 model for both plate boxes and glyphs, via ONNX Runtime
-Android. CameraX and decoded video share PlateProcessor. They do not use
-the vehicle-first RecognitionPipeline or the old stub ViewModels. The current
-model has no vehicle class. A stored frame shows the scene, not a cropped or
-classified vehicle.
+The current Debug candidate is an offline Android app for local video decoding,
+explicit camera preview, and manual review/export tests with synthetic fixtures.
+The model is deliberately inactive: [LICENSE_DECISION.md](docs/LICENSE_DECISION.md)
+is PENDING and enforced before artifact access or initialization.
+A successful build or synthetic workflow does not establish real recognition.
+See [FEATURE_AUDIT.md](docs/FEATURE_AUDIT.md) and
+[PHONE_TEST.md](docs/PHONE_TEST.md) for verified evidence and remaining gates.
 
 ## آزمایش روی گوشی
 
-۱. از بخش Actions شاخهٔ main فایل app-debug-apk را
-دریافت و از حالت فشرده خارج کنید. نسخهٔ آزمایشی برای Android 10 به بالا است.
+۱. از گزارش تست‌ شده در [FEATURE_AUDIT](docs/FEATURE_AUDIT.md)، بستهٔ
+emulator-verified-debug-apk را دریافت و از حالت فشرده خارج کنید.
+نسخهٔ آزمایشی برای Android 10 به بالا است.
 هنگام نصب مجدد، تفاوت امضای نسخه‌های آزمایشی ممکن است مانع به‌روزرسانی شود.
 قبل از حذف هر نسخه، از اطلاعات مورد نیاز خروجی بگیرید.
 
 ۲. مدل واقعی داخل APK نیست. بدون مدل، پیش‌نمایش و رمزگشایی فعال است.
 فعال‌سازی یا توزیع مدل تنها پس از مستند شدن مجوز دقیق وزن، دادهٔ آموزش و
 آزمون مستقل روی دادهٔ مجاز انجام می‌شود. در حال حاضر تشخیص واقعی تأیید نشده است.
-وضعیت فایل و هش محلی را در «مدیریت مدل» ببینید.
+تا زمانی که وضعیت PENDING است، نصب و اجرای مدل مسدود است.
+وضعیت مجوز و مدل را در «مدیریت مدل» ببینید.
 
-۳. با یک ویدئوی مجاز یا دوربین شروع کنید. در «بازبینی و خروجی گروه‌ها»
-فریم و برش پلاک را ببینید. متن را بررسی و در صورت نیاز اصلاح کنید.
-نسخهٔ قابل نصب فقط منوهای عملیاتی و دادهٔ واقعی محلی را نشان می‌دهد؛ مسیرهای نمونه در رابط پیش‌فرض حذف شده‌اند. برای خروجی انتخابی، ابتدا رکوردها
-را تیک بزنید. بدون انتخاب هیچ خروجی ایجاد نمی‌شود؛ فقط رکوردهای صریحاً انتخاب‌شده، تأییدشدهٔ انسانی و دارای اطلاعات و شواهد کامل صادر می‌شوند.
-برای دریافت تصاویر همراه جدول از ZIP استفاده کنید.
+۳. طبق [راهنمای آزمون گوشی](docs/PHONE_TEST.md)، تنها با فیلم ساختگی بدون
+شناسه یا پیش‌نمایش یک صحنهٔ خالی کنترل‌شده آزمایش کنید. مدل فعال نیست و
+هیچ خوانش واقعی تولید نمی‌شود.
 
 ## Data handling and limits
 
-- No remote inference. The user selects a local file matching SHA-256
-  `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd`. The app checks it before loading,
-  runs a blank frame, then installs it in private no-backup storage.
-  The weights are not in the repo or APK. [Model card](https://huggingface.co/shahriarhd/iranian-car-plate-recognition-yolov8).
-  No commercial clearance or validated accuracy is claimed. Release inference
-  remains gated pending rights, representative validation and hardware tests.
-- Video sampling is selectable at 100/200/500 ms of source time (default 200 ms); the camera path uses its existing cadence.
-  Raw predictions use a 0.45 score threshold, letterbox reversal and overlap
-  suppression. The draft passenger grammar leaves incomplete readings for
-  manual review. Special markers and ambiguous shared glyphs are skipped.
-  The video path may retain a box-only uncertain candidate for manual review; no text is invented.
-- Each input session creates a batch on first saved reading. Recent overlapping
-  plate boxes can share a track. The best complete reading takes priority, then
-  the highest minimum score. This is a heuristic, not calibrated confidence.
-  Fast motion, pauses, occlusions or separate sessions can split tracks.
-  No automatic approvals or automatic violation decisions.
-- The app stores sensitive evidence locally. Exporting to a document provider
-  can share that data. Use authorized footage and choose destinations carefully.
-  Standalone CSV and XLSX are tables. ZIP requires both images for every selected
-  record and includes a workbook with embedded images. ZIP streams paired evidence and the workbook; no legacy 8 MiB aggregate cap. Individual evidence decoding remains bounded. Never treat a successful build as a measured field result.
-- Automated checks do not substitute for phone testing. Record exact matches,
-  missed plates, duplicates, latency, memory, thermal behavior and camera
-  rotation on permitted held-out day and night footage before deployment.
+- No remote inference, GPS collection, background collection or automatic
+  sharing. No model weights are in the default APK or Git. The current
+  decision blocks picker/staging/runtime access to model artifacts.
+- Existing local manual review has explicit pending/confirmed/rejected
+  statuses. It does not create results from blank decoder-only fixtures.
+  Synthetic instrumented tests verify the local evidence/review/export path.
+- Export requires explicitly selected, human-approved records with complete
+  evidence. CSV and XLSX are tables; ZIP includes paired images and a workbook.
+  The destination is explicitly selected through Android's file picker. Treat
+  exports as sensitive; the app does not send them automatically.
+- Automated checks do not substitute for physical-device acceptance.
+  Decoder latency is not model inference latency. Actual recognition,
+  phone RAM and full interrupted-session recovery are NOT MEASURED.
 
 ## Synthetic validation
 Run `python tools/video_inspector/synthetic_clips.py <new-output-folder>` with
