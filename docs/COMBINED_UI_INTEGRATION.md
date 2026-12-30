@@ -19,3 +19,7 @@ Retain the product baseline for database lifetime, aggregate count consistency, 
 ## Acceptance required
 
 Run the exact combined candidate host build, schema, Lint, existing tests and synthetic emulator smoke with all 24 actual screenshots. The two independent green source runs do not certify this combined tree. Record the run URL, counts, artifacts, SHA and any skipped or failed checks in the integration PR. No main change before combined validation. Physical phone and real model acceptance NOT MEASURED.
+
+## Verified outcome
+
+Exact combined candidate `4be31339` passed [CI 52756884558](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558): 272 unit, 44 emulator and 51 Python tests, 24 actual screenshot files, build/schema/Lint. PR #2 merged at `74da8da` with identical Git tree. The later exact merge host check passed and emulator was skipped. See [current engineering status](CURRENT_ENGINEERING_STATUS.md) for exact artifact provenance and limitations. Physical phone and model execution remain NOT MEASURED.

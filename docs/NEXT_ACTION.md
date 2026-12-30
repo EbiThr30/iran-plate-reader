@@ -1,27 +1,14 @@
 # NEXT_ACTION — frozen V1
-Branch claude/complete; tested stages only; never push main or force.
-Verified 5e1b8ef CI 52728671072: 256 unit +41 emulator +51 Python,
-APK/Lint/schema/local-agent checks green; 20 actual PNGs verified.
-APK is a model-free debug candidate, not an accepted recognizer.
-Decoder-only blank clip: 6000 frames, 2.984 ms/frame, sampled 75300 KiB PSS.
-See FEATURE_AUDIT.md for raw APK hash, links and exact evidence.
+
+See [current engineering status](CURRENT_ENGINEERING_STATUS.md) for the exact source, APK, tests and limitations. The combined engineering source `4be31339e68895a9d26b02e9431b0a1d2808dd81` passed all four CI jobs; merge `74da8da087225e3f0b97459ab9e261c1d113e8a0` has the same tree, with separate host-only checks. [PR #3](https://github.com/EbiThr30/iran-plate-reader/pull/3) tracks code-only promotion.
 
 ## Remaining gates
-- G1: model artifact/data rights PENDING; picker/staging/runtime disabled
-  before artifact access. No model download, activation or release.
-- G2: existing bounded evidence score and synthetic tests green;
-  actual recognition/accuracy and fast-pass acceptance NOT MEASURED.
-- G3: normalized bbox, migration, disk reopen and paired ZIP green;
-  actual process death NOT MEASURED.
-- G4: aggregate diagnostics fixed synthetic fixtures; actual accuracy,
-  including day/night and independent <3% target, NOT MEASURED.
-- G5: physical phone inference/RAM and durable recognition-session recovery
-  NOT MEASURED; decoder benchmark is not a recognition benchmark.
-- UI/SAF/review/export integrity tested with empty/synthetic fixtures;
-  physical camera and phone workflow not verified.
-- No new real videos, plate images, credentials, weights or secrets in Git.
+
+1. Complete the code-only promotion check and verify merged source identity; preserve privacy and fail-closed behavior.
+2. Use the [emulator-verified debug artifact](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558/artifacts/18243164303) for controlled synthetic [phone acceptance](PHONE_TEST.md). Record actual device, user-visible errors, manual state and OS behavior. No model execution or real identifier footage.
+3. Model/data [license decision](LICENSE_DECISION.md) remains PENDING. No approval implied by code, tests or successful gate report.
+4. Actual recognition accuracy, inference latency, physical-phone RAM, device/document-provider behavior and actual process-death recovery remain NOT MEASURED. A release claim requires separate acceptance evidence.
 
 ## Deferred / out of scope
-Network cameras, GPS, accounts/lock expansion, vehicle detection/classification,
-automated enforcement/watchlists, server/police synchronization, auto-send.
-Owner: exact model/data rights, controlled authorized test plan, phone results.
+
+Network cameras, live GPS collection, background collection, automatic enforcement, server sending, tracking or model activation without approval. Historical branch work was reconciled and archived; do not replay old ledgers or merge obsolete trees. See [integration](COMBINED_UI_INTEGRATION.md).
