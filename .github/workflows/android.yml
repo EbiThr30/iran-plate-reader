@@ -93,7 +93,7 @@ jobs:
           retention-days: 14
 
       - name: Upload emulator smoke APK pair
-        if: ((github.ref == 'refs/heads/claude/complete' || github.ref == 'refs/heads/team/android-product') && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
+        if: ((github.ref == 'refs/heads/claude/complete' || github.ref == 'refs/heads/team/android-product' || github.ref == 'refs/heads/dot/combined-ui-product-20261230') && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
         uses: actions/upload-artifact@v4
         with:
           name: synthetic-emulator-apks
@@ -133,7 +133,7 @@ jobs:
 
 
   synthetic-emulator:
-    if: ((github.ref == 'refs/heads/claude/complete' || github.ref == 'refs/heads/team/android-product') && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
+    if: ((github.ref == 'refs/heads/claude/complete' || github.ref == 'refs/heads/team/android-product' || github.ref == 'refs/heads/dot/combined-ui-product-20261230') && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
     needs: [build-test-lint, dataset-tests, local-agent-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 20
