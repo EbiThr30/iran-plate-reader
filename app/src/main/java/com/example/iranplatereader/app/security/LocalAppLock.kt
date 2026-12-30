@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
@@ -43,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import com.example.iranplatereader.app.ui.system.OperationalStatusPanel
+import com.example.iranplatereader.app.ui.system.OperationalStatusTone
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -223,26 +226,34 @@ private fun LockedAppDialog(controls: AppLockControls) {
 internal fun LocalAppLockSettings() {
     val controls = LocalLockControls.current ?: return
     val state = controls.state
+    val control = Modifier.fillMaxWidth().heightIn(min = 48.dp)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("قفل محلی برنامه", style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (state.enabled) "روشن است. با ترک برنامه، داده‌ها تا تأیید دوباره پنهان می‌شوند."
+        OperationalStatusPanel(
+            title = if (state.enabled) "قفل روشن" else "قفل خاموش",
+            detail = if (state.enabled) "روشن است. با ترک برنامه، داده‌ها تا تأیید دوباره پنهان می‌شوند."
             else "خاموش است. برای محافظت از داده‌ها می‌توانید از قفل امن دستگاه استفاده کنید.",
+            tone = if (state.enabled) OperationalStatusTone.NEUTRAL else OperationalStatusTone.ATTENTION,
+            announceChanges = true,
         )
         if (state.enabled) {
-            OutlinedButton(onClick = controls.lockNow, enabled = state.request == null) { Text("همین حالا قفل کن") }
+            OutlinedButton(modifier = control, onClick = controls.lockNow, enabled = state.request == null) { Text("همین حالا قفل کن") }
             OutlinedButton(
+                modifier = control,
                 onClick = { controls.authenticate(AppLockRequest.DISABLE) },
                 enabled = state.request == null,
             ) { Text("غیرفعال کردن قفل") }
         } else if (state.deviceSecure) {
             OutlinedButton(
+                modifier = control,
                 onClick = { controls.authenticate(AppLockRequest.ENABLE) },
                 enabled = state.request == null,
             ) { Text("فعال کردن قفل برنامه") }
         } else {
-            OutlinedButton(onClick = controls.openDeviceSecurity) { Text("تنظیم قفل امن دستگاه") }
+            OutlinedButton(modifier = control, onClick = controls.openDeviceSecurity) { Text("تنظیم قفل امن دستگاه") }
         }
-        controls.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        controls.error?.let {
+            OperationalStatusPanel("خطای قفل", it, tone = OperationalStatusTone.ERROR, announceChanges = true)
+        }
     }
 }

@@ -1,10 +1,19 @@
 package com.example.iranplatereader.app.media
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.iranplatereader.app.ui.system.OperationalStatusPanel
+import com.example.iranplatereader.app.ui.system.OperationalStatusTone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -21,20 +30,39 @@ internal fun LocalModelManager(busy: Boolean) {
         status = null
         if (!busy) status = withContext(Dispatchers.IO) { LocalModel.inspectLocalArtifact(context) }
     }
-    Text("وضعیت مدل آفلاین", style = MaterialTheme.typography.titleMedium)
-    Text(when {
-        busy -> "پردازش فعال است؛ بررسی فایل فعلاً انجام نمی‌شود."
-        else -> when (status) {
-            null -> "در حال بررسی فایل محلی…"
-            LocalModelStatus.RELEASE_BLOCKED -> "تشخیص در نسخهٔ انتشار تا تأیید مدل غیرفعال است."
-            LocalModelStatus.LOCAL_HASH_MATCH -> "هش فایل محلی مطابق قرارداد است؛ سازگاری و دقت واقعی هنوز باید آزموده شود."
-            LocalModelStatus.LOCAL_INVALID -> "فایل محلی با قرارداد مدل مطابقت ندارد؛ پیش از پردازش بررسی لازم است."
-            LocalModelStatus.BUNDLED_UNVERIFIED -> "فایل همراه برنامه موجود است؛ اینجا بایت‌ها و استنتاج بررسی نشده‌اند."
-            LocalModelStatus.ABSENT -> "فایل مدل در دسترس نیست؛ فقط مشاهدهٔ فریم‌ها ممکن است."
-        }
-    })
-    OutlinedButton(enabled = !busy, onClick = { reload++ }) { Text("بررسی دوبارهٔ وضعیت فایل") }
-    ModelPicker(busy, localArtifactInvalid = status == LocalModelStatus.LOCAL_INVALID, onInstalled = { reload++ })
-    Text("این مسیر پلاک‌خوان است؛ تشخیص مستقل همهٔ خودروها تأیید نشده است.")
-    Text("دقت: نامعلوم. آزمون مستقلِ برچسب‌خوردهٔ روز و شب و اجرای گوشی لازم است؛ شمارش موارد و تطابق هش معیار دقت نیستند.")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("وضعیت مدل آفلاین", style = MaterialTheme.typography.titleMedium)
+        LocalModelStatusContent(busy, status)
+        OutlinedButton(
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("model_refresh"),
+            onClick = { reload++ },
+        ) { Text("بررسی دوبارهٔ وضعیت فایل") }
+        ModelPicker(busy, localArtifactInvalid = status == LocalModelStatus.LOCAL_INVALID, onInstalled = { reload++ })
+        OperationalStatusPanel(
+            title = "دقت: نامعلوم",
+            detail = "آزمون مستقلِ برچسب‌خوردهٔ روز و شب و اجرای گوشی لازم است؛ شمارش موارد و تطابق هش معیار دقت نیستند.",
+            tone = OperationalStatusTone.ATTENTION,
+            modifier = Modifier.testTag("model_accuracy_unknown"),
+        )
+        Text("این مسیر پلاک‌خوان است؛ تشخیص مستقل همهٔ خودروها تأیید نشده است.",
+            style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Presentation only: matching a file hash does not mean usable or accurate recognition. */
+@Composable
+internal fun LocalModelStatusContent(busy: Boolean, status: LocalModelStatus?) {
+    val (title, detail, tone) = if (busy) {
+        Triple("پردازش فعال", "پردازش فعال است؛ بررسی فایل فعلاً انجام نمی‌شود.", OperationalStatusTone.ATTENTION)
+    } else when (status) {
+        null -> Triple("بررسی فایل", "در حال بررسی فایل محلی…", OperationalStatusTone.NEUTRAL)
+        LocalModelStatus.RELEASE_BLOCKED -> Triple("تشخیص غیرفعال", "تشخیص در نسخهٔ انتشار تا تأیید مدل غیرفعال است.", OperationalStatusTone.ATTENTION)
+        LocalModelStatus.LOCAL_HASH_MATCH -> Triple("تطابق هش فایل", "هش فایل محلی مطابق قرارداد است؛ سازگاری و دقت واقعی هنوز باید آزموده شود.", OperationalStatusTone.NEUTRAL)
+        LocalModelStatus.LOCAL_INVALID -> Triple("فایل نامعتبر", "فایل محلی با قرارداد مدل مطابقت ندارد؛ پیش از پردازش بررسی لازم است.", OperationalStatusTone.ERROR)
+        LocalModelStatus.BUNDLED_UNVERIFIED -> Triple("فایل بررسی‌نشده", "فایل همراه برنامه موجود است؛ اینجا بایت‌ها و استنتاج بررسی نشده‌اند.", OperationalStatusTone.ATTENTION)
+        LocalModelStatus.ABSENT -> Triple("فقط پیش‌نمایش", "فایل مدل در دسترس نیست؛ فقط مشاهدهٔ فریم‌ها ممکن است.", OperationalStatusTone.ATTENTION)
+    }
+    OperationalStatusPanel(title, detail, modifier = Modifier.testTag("model_status"),
+        tone = tone, announceChanges = true)
 }

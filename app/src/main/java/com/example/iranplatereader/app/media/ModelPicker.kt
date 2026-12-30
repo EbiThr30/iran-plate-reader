@@ -2,7 +2,14 @@ package com.example.iranplatereader.app.media
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.iranplatereader.app.ui.system.OperationalStatusPanel
+import com.example.iranplatereader.app.ui.system.OperationalStatusTone
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.*
@@ -50,8 +57,14 @@ internal fun ModelPicker(
         else -> "بدون مدل فقط پیش‌نمایش فعال است. برای تشخیص، فایل iran_lpr_yolov8_640.onnx را انتخاب کنید."
     })
     if (!installed || localArtifactInvalid) OutlinedButton(enabled = !busy && !installing,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("model_choose"),
         onClick = { picker.launch(arrayOf("*/*")) }) {
         Text(if (localArtifactInvalid) "جایگزینی فایل مدل نامعتبر" else "انتخاب مدل آفلاین")
     }
-    if (error) Text("مدل تأیید نشد. نسخهٔ فایل و سازگاری دستگاه را بررسی کنید.")
+    if (error) OperationalStatusPanel(
+        title = "خطای بررسی مدل",
+        detail = "مدل تأیید نشد. نسخهٔ فایل و سازگاری دستگاه را بررسی کنید.",
+        tone = OperationalStatusTone.ERROR,
+        announceChanges = true,
+    )
 }
