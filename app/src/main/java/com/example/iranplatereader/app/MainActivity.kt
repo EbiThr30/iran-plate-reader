@@ -498,10 +498,13 @@ private fun ImportScreen(
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
             Text("انتخاب فایل ویدئو", fontWeight = FontWeight.Bold)
         }
-        Text("برای تشخیص، مدل آفلاین معتبر لازم است؛ بدون مدل فقط پیش‌نمایش ممکن است.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (state.reading) Text("در حال خواندن مشخصات ویدئو…")
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Text(
+            if (com.example.iranplatereader.app.media.LocalModel.activationAllowed)
+                "برای تشخیص، مدل آفلاین معتبر لازم است؛ بدون مدل فقط پیش‌نمایش ممکن است."
+            else "مجوز مدل در انتظار بررسی است؛ فقط خواندن و پیش‌نمایش فریم‌ها فعال است.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        com.example.iranplatereader.app.media.VideoReadStatusPanel(state.reading, state.error, videoImport::cancel)
     }
     state.metadata?.let {
         GlassPanel {

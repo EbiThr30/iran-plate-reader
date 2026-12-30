@@ -35,6 +35,30 @@ import org.robolectric.annotation.Config
 class ClearGlassMediaPresentationTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun pendingReadOffersCancelAndInputErrorRemainsVisible() {
+        val reading = mutableStateOf(true)
+        val error = mutableStateOf<String?>(null)
+        var cancelCalls = 0
+        compose.setContent {
+            MaterialTheme(colorScheme = UiSystemTokens.lightColorScheme()) {
+                Column {
+                    VideoReadStatusPanel(reading.value, error.value) {
+                        cancelCalls++
+                        reading.value = false
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("video_read_cancel").performClick()
+        compose.onNodeWithTag("video_read_cancel").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(1, cancelCalls)
+            error.value = "خطای مصنوعی فایل"
+        }
+        compose.onNodeWithText("خطای مصنوعی فایل").assertExists()
+        compose.onNodeWithTag("video_read_cancel").assertDoesNotExist()
+    }
+
     @Test fun cameraCountAppearsOnlyAfterAnActualProcessorResultAndResetsOnStop() {
         val session = mutableStateOf(CameraPreviewStatus())
         compose.setContent {
