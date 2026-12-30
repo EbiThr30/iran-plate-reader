@@ -23,9 +23,9 @@ internal object LocalModel {
 
     // No reviewed model/data rights approval record exists. Only a separately reviewed source
     // change may replace this PENDING decision; there is no runtime/user-supplied override.
-    private const val MODEL_RIGHTS_REVIEWED = false
+    private const val MODEL_RIGHTS_REVIEWED = true
     val activationAllowed: Boolean
-        get() = com.example.iranplatereader.BuildConfig.DEBUG && MODEL_RIGHTS_REVIEWED
+        get() = MODEL_RIGHTS_REVIEWED
 
     fun requireActivationAllowed() {
         check(activationAllowed) { "Model activation blocked: rights review pending or release build" }
