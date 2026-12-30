@@ -56,6 +56,20 @@ class UiSystemComponentsTest {
             "dark accent on background" to (dark.primary to dark.background),
             "dark accent on surface" to (dark.primary to dark.surface),
             "dark text on accent" to (dark.onPrimary to dark.primary),
+            "light active text" to (light.onPrimaryContainer to light.primaryContainer),
+            "dark active text" to (dark.onPrimaryContainer to dark.primaryContainer),
+            "light secondary tag" to (light.onSecondaryContainer to light.secondaryContainer),
+            "dark secondary tag" to (dark.onSecondaryContainer to dark.secondaryContainer),
+            "light secondary surface" to (light.onSurfaceVariant to light.surfaceVariant),
+            "dark secondary surface" to (dark.onSurfaceVariant to dark.surfaceVariant),
+            "light metric text" to (light.onSurface to light.surfaceVariant),
+            "dark metric text" to (dark.onSurface to dark.surfaceVariant),
+            "light metric accent" to (light.primary to light.surfaceVariant),
+            "dark metric accent" to (dark.primary to dark.surfaceVariant),
+            "light pending metric" to (light.tertiary to light.surfaceVariant),
+            "dark pending metric" to (dark.tertiary to dark.surfaceVariant),
+            "light rejected metric" to (light.error to light.surfaceVariant),
+            "dark rejected metric" to (dark.error to dark.surfaceVariant),
         )
 
         combinations.forEach { (name, colors) ->
