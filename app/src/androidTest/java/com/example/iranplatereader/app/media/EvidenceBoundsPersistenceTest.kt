@@ -155,6 +155,24 @@ class EvidenceBoundsPersistenceTest {
                     }
                 }
                 assertTrue(foundFrame && foundCrop)
+                val cropFile = File(context.filesDir, "plate-evidence/${ids[1].value}.jpg")
+                try {
+                    cropFile.writeBytes(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 7, 0xff.toByte(), 0xd9.toByte()))
+                    for (format in listOf("csv", "xlsx", "zip")) {
+                        var opened = false
+                        val failure = runCatching {
+                            writeBatch(db, batchId, format, reopenedStore,
+                                setOf(approved.entry.id), listOf(approved), context.cacheDir) {
+                                opened = true
+                                ByteArrayOutputStream()
+                            }
+                        }.exceptionOrNull()
+                        assertTrue(failure is ReviewEvidenceException)
+                        assertFalse("Malformed saved evidence opened $format destination", opened)
+                    }
+                } finally { cropFile.writeBytes(cropBytes) }
+                assertEquals(approved, repository.load(batchId).records.single())
+
             }
         } finally {
             cleanup.forEach { store.delete(it) }
