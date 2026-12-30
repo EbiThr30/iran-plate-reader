@@ -20,6 +20,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,6 +35,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import com.example.iranplatereader.app.ui.system.OperationalStatusPanel
+import com.example.iranplatereader.app.ui.system.OperationalStatusTone
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -99,10 +103,13 @@ fun LiveCameraPreview() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Text("دوربین موبایل — بدون مدل معتبر فقط پیش‌نمایش ممکن است؛ تشخیص و ثبت پلاک انجام نمی‌شود.")
-    Text("با خروج از این صفحه دوربین متوقف می‌شود. زمان فریم، ساعت واقعی نیست.")
+    Text("دوربین موبایل", style = MaterialTheme.typography.titleMedium)
+    Text("بدون مدل معتبر فقط پیش‌نمایش ممکن است؛ تشخیص و ثبت پلاک انجام نمی‌شود.",
+        style = MaterialTheme.typography.bodyMedium)
+    Text("با خروج از این صفحه دوربین متوقف می‌شود. زمان فریم، ساعت واقعی نیست.",
+        style = MaterialTheme.typography.bodyMedium)
     if (!session.active) {
-        Button(onClick = {
+        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("camera_start"), onClick = {
             permissionError = null
             permissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
             if (permissionGranted) {
@@ -112,26 +119,19 @@ fun LiveCameraPreview() {
                 requestPermission.launch(Manifest.permission.CAMERA)
             }
         }) { Text("شروع دوربین موبایل") }
-        if (permissionRequested && !permissionGranted) Text("برای پیش‌نمایش، اجازهٔ دوربین لازم است.")
+        if (permissionRequested && !permissionGranted) OperationalStatusPanel(
+            "دسترسی لازم است", "برای پیش‌نمایش، اجازهٔ دوربین لازم است.",
+            tone = OperationalStatusTone.ATTENTION,
+        )
     } else {
         val generation = session.generation
-        OutlinedButton(onClick = { stopPreview() }) { Text("توقف دوربین") }
-        when (session.recognition) {
-            CameraRecognitionStatus.PREVIEW_ONLY ->
-                Text("مدل محلی در دسترس نیست؛ فقط پیش‌نمایش، بدون تشخیص یا ثبت پلاک.")
-            CameraRecognitionStatus.CHECKING_MODEL ->
-                Text("در انتظار بررسی مدل و دریافت فریم؛ تشخیص هنوز تأیید نشده است.")
-            CameraRecognitionStatus.PROCESSING ->
-                Text("پردازش مدل محلی؛ موارد ثبت‌شده نیازمند بازبینی هستند.")
-            CameraRecognitionStatus.FAILED ->
-                Text("تشخیص متوقف است؛ برای تلاش دوباره دوربین را متوقف و از نو شروع کنید.")
-            CameraRecognitionStatus.IDLE -> Unit
-        }
-        session.records?.let {
-            Text("موارد ثبت‌شده برای بازبینی در این نوبت: $it")
-        }
+        OutlinedButton(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("camera_stop"),
+            onClick = { stopPreview() },
+        ) { Text("توقف دوربین") }
+        CameraStatusContent(session)
         val view = remember(context) { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
-        AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(240.dp))
+        AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(240.dp).testTag("camera_live_preview"))
         CameraBinding(
             view = view,
             sessionGeneration = generation,
@@ -186,16 +186,25 @@ fun LiveCameraPreview() {
                         }, ContextCompat.getMainExecutor(context))
                     },
                     valueRange = currentZoom.minZoomRatio..currentZoom.maxZoomRatio,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("camera_zoom"),
                 )
             }
             Text("انتخاب لنز تله به پشتیبانی دستگاه بستگی دارد.")
         }
-        zoomError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        zoomError?.let {
+            OperationalStatusPanel("خطای بزرگ‌نمایی", it, tone = OperationalStatusTone.ERROR, announceChanges = true)
+        }
         session.timestampNs?.let { Text("زمان فریم دوربین: $it نانوثانیه") }
     }
-    permissionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    session.cameraError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    session.recognitionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    permissionError?.let {
+        OperationalStatusPanel("خطای دسترسی", it, tone = OperationalStatusTone.ERROR, announceChanges = true)
+    }
+    session.cameraError?.let {
+        OperationalStatusPanel("خطای دوربین", it, tone = OperationalStatusTone.ERROR, announceChanges = true)
+    }
+    session.recognitionError?.let {
+        OperationalStatusPanel("جزئیات خطای تشخیص", it, tone = OperationalStatusTone.ERROR)
+    }
 }
 
 @Composable
