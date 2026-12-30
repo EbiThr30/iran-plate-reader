@@ -70,3 +70,23 @@ compiled APK but failed test compilation due to unsupported DpRect
 width/height in the new UI assertions. Edge subtraction preserves
 the measured bounds assertions. The new smoke run is required; do not
 report product-branch acceptance until seen.
+
+## Database contention follow-up
+
+Product candidate 6eec47d, CI 52743265440: APK, schema, Lint, 266
+unit tests with no errors/failures/skips, 51 Python and local-agent
+checks passed. 39/42 emulator tests passed. Three operational screen
+tests failed: two exact zero-count waits and a SQLite BUSY transaction
+failure during synthetic fixture write. No screenshot archive accepted.
+The new patch removes the dashboard's write-reserving read transaction
+in favor of one aggregate SELECT (same four real counters); ordinary
+healthy opens avoid trigger DDL while missing-trigger repair remains.
+The local UI routes reuse a process-owned Room handle instead of closing
+a database while a composition's work may be unwinding. Independently
+opened synthetic test handles continue to close even if cleanup fails.
+Desktop SQLite verified empty/mixed counts and consistent committed read
+during a concurrent writer; this does not prove Android resolution.
+Existing tests retain all zero/one/count assertions and independent
+writes. Added mixed status snapshots, missing-trigger repair and actual
+synthetic review-screen removal/remount check. Exact new emulator CI
+required. Do not merge this candidate before tests pass.
