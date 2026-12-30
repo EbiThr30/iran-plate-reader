@@ -7,7 +7,8 @@ The current tested code candidate is [team/android-product at 874e5b2](https://g
 ## Maintainer entry points
 
 - [Exact branch and CI status](docs/BRANCH_STATUS_CURRENT.md) — all eleven reviewed sources, test results and merge boundaries.
-- [Current Kilo task disposition](docs/NEXT_ACTION.md) — open, superseded and verified categories.
+- [Kilo task-by-task disposition](docs/KILO_TASK_DISPOSITION.md) — all 36 historical parent IDs and C04.a.
+- [Current Kilo next actions](docs/NEXT_ACTION.md) — open, superseded and verified categories.
 - [Senior engineering architecture and maintenance guide](docs/MAINTAINER_ARCHITECTURE.md).
 - Current tested product [QA](https://github.com/EbiThr30/iran-plate-reader/blob/874e5b2c8af43deab9a6271a8c8d779bf6f0fa42/docs/ANDROID_PRODUCT_QA.md), [phone acceptance](https://github.com/EbiThr30/iran-plate-reader/blob/874e5b2c8af43deab9a6271a8c8d779bf6f0fa42/docs/PHONE_TEST.md) and [PENDING model/data decision](https://github.com/EbiThr30/iran-plate-reader/blob/874e5b2c8af43deab9a6271a8c8d779bf6f0fa42/docs/LICENSE_DECISION.md).
 
