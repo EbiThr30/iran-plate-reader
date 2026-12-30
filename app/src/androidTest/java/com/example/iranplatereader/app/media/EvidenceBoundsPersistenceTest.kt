@@ -67,9 +67,15 @@ class EvidenceBoundsPersistenceTest {
                 assertEquals("synthetic-frame", row.frameImageId)
                 assertEquals("synthetic-crop", row.cropImageId)
                 assertNull(row.evidenceBox())
+                // Deliberately damage one trigger on this disposable named fixture.
+                // The normal reopen must still restore the missing consistency rule.
+                migrated.openHelper.writableDatabase.execSQL("DROP TRIGGER plate_entries_consistency_insert")
             }
             withDb(context, name) { reopened ->
                 assertNull(requireNotNull(reopened.vehicleResultDao().findById("r")).evidenceBox())
+                reopened.openHelper.writableDatabase.query(
+                    "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'plate_entries_consistency_insert'"
+                ).use { cursor -> assertTrue(cursor.moveToFirst()) }
             }
         } finally {
             context.deleteDatabase(name)
