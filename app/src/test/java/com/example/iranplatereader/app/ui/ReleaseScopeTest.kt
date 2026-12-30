@@ -17,6 +17,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.iranplatereader.app.OperationalNavigation
@@ -25,6 +28,7 @@ import com.example.iranplatereader.app.theme.ThemeSettings
 import com.example.iranplatereader.core.model.DemoFeaturePolicy
 import org.junit.Rule
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -71,6 +75,46 @@ class ReleaseScopeTest {
         compose.onNodeWithTag("nav_RESULTS").performClick().assertIsSelected()
         compose.onNodeWithTag("page-title").assertTextEquals("گروه‌ها و بازبینی")
         compose.onNodeWithTag("nav_PROCESSING").assertDoesNotExist()
+    }
+
+    /** Invalid theme choice must stay visible and must not save until corrected. */
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun invalidScheduledThemeShowsPersistentAccessibleError() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val videoImport = VideoImportViewModel(application)
+        var saves = 0
+        compose.setContent {
+            val current = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(current.density, fontScale = 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                MaterialTheme {
+                    OperationalNavigation(
+                        settings = ThemeSettings(),
+                        saving = false,
+                        videoImport = videoImport,
+                        featurePolicy = DemoFeaturePolicy(liveCameraEnabled = true),
+                        saveSettings = { saves++ },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("nav_MORE").performClick()
+        compose.onNodeWithTag("nav_SETTINGS").performScrollTo().performClick()
+        compose.onNodeWithTag("theme_schedule_error").assertDoesNotExist()
+        compose.onNodeWithTag("theme_SCHEDULED").performScrollTo().performClick()
+        val error = compose.onNodeWithTag("theme_schedule_error")
+        error.performScrollTo().assertIsDisplayed()
+            .assertTextEquals("ابتدا دو زمان متفاوت انتخاب کنید.")
+        assertEquals(LiveRegionMode.Polite, error.fetchSemanticsNode().config[SemanticsProperties.LiveRegion])
+        compose.onNodeWithTag("theme_SCHEDULED").assertIsNotSelected()
+        compose.onNodeWithTag("theme_SYSTEM").assertIsSelected()
+        compose.runOnIdle { assertEquals(0, saves) }
+        compose.onNodeWithTag("theme_SYSTEM").performScrollTo().performClick()
+        error.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, saves) }
     }
 
     @Test
