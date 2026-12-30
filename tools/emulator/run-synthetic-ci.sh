@@ -35,7 +35,7 @@ done
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug.apk"
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug-androidTest.apk"
 # Explicit allowlist of tests using synthetic assets/Room. No model runtime test.
-CLASSES="com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.SyntheticV1FlowTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest"
+CLASSES="com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.SyntheticV1FlowTest,com.example.iranplatereader.app.media.EvidenceBoundsPersistenceTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest"
 timeout 600 "$ADB" -s "$SERIAL" shell am instrument -w -r -e class "$CLASSES" \
   com.example.iranplatereader.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
 # Pull only predeclared app-private synthetic screenshots from the isolated emulator.
@@ -74,3 +74,23 @@ assert match and "FAILURES!!!" not in out and "INSTRUMENTATION_FAILED" not in ou
 assert "INSTRUMENTATION_STATUS_CODE: -3" not in out and "INSTRUMENTATION_STATUS_CODE: -4" not in out, "Skipped or assumption-failed test"
 print("Synthetic instrumentation passed:",match.group(1),"tests")
 PY
+# The test writes measured in-process PSS and elapsed decoder throughput to a
+# predeclared app-private report. Do not query or print any operator data.
+"$ADB" -s "$SERIAL" exec-out run-as com.example.iranplatereader \
+  cat files/synthetic-benchmarks/decoder-ten-minute.json > decoder-ten-minute.json
+python3 - <<'PYBENCHMARK'
+from pathlib import Path
+import json
+report = json.loads(Path("decoder-ten-minute.json").read_text())
+assert report["delivered_media_frames"] == 6000
+assert report["resumed_delivered_frames"] == 5700
+assert report["replayed_checkpoint_frames"] == 300
+assert report["elapsed_ms_per_delivered_media_frame"] > 0
+assert report["app_process_sampled_peak_pss_kib"] > 0
+assert report["pss_samples"] == 62
+assert report["inference_ms_per_frame"] == "NOT MEASURED"
+assert report["physical_phone_peak_ram"] == "NOT MEASURED"
+assert report["process_death_recovery"] == "NOT MEASURED"
+print("Synthetic emulator decoder benchmark (includes replay, excludes real inference and other processes):")
+print(json.dumps(report, indent=2))
+PYBENCHMARK

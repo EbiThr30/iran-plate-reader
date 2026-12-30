@@ -42,6 +42,15 @@ jobs:
       - name: Compile debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      - name: Upload generated Room v8 schema for verification
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-room-schema-v8
+          path: core/database/schemas/com.example.iranplatereader.core.database.PlateReaderDatabase/8.json
+          if-no-files-found: warn
+          retention-days: 2
+
       - name: Check Room schema
         run: git diff --exit-code -- core/database/schemas
 
@@ -51,6 +60,14 @@ jobs:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+
+      - name: Generate the uniform ten-minute AndroidTest fixture
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          bash tools/emulator/generate-synthetic-long-video.sh
 
       - name: Run unit tests, compile device tests and lint
         run: ./gradlew test :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug --continue
@@ -142,6 +159,7 @@ jobs:
           path: |
             instrumentation.log
             emulator-boot.log
+            decoder-ten-minute.json
           if-no-files-found: ignore
           retention-days: 2
       - name: Save actual operational UI screenshots

@@ -47,3 +47,28 @@ non-cooperating tools honor this lock.
 There is no ADB timeout: a hung ADB command can hold the lock indefinitely
 until its caller exits. Safe termination limited to the created child process
 has not been validated, so no process-killing logic is provided.
+
+## Generated AndroidTest decoder fixture
+
+Before building or running Android instrumentation locally, generate the
+uniform 10-minute video from the repository root:
+```sh
+bash tools/emulator/generate-synthetic-long-video.sh
+```
+The command requires `ffmpeg` (with libx264), `ffprobe`, and Python 3; it
+uses a generated solid gray source, no input media, and verifies all 6,000
+decoded frames, duration, resolution, and absence of non-video streams.
+CI runs this command before assembling AndroidTest. Its output is git-ignored
+and must not be added to Git. The earlier short synthetic clips remain
+existing fixtures. Do not substitute real footage.
+
+The hosted disposable emulator runs `SyntheticV1FlowTest`: it interrupts
+after 300 frames, saves the checkpoint, then recreates the decoder and
+checks the exact remaining indices and presentation timestamps. It reports
+elapsed time (including replay and measurement overhead) per *delivered
+media frame* and sampled peak PSS (KiB) of the instrumentation/app process,
+with a sample every 100 delivered frames and before/after. PSS is not a
+continuous or system-wide peak; this is not inference performance. See
+`decoder-ten-minute.json` in the CI synthetic-emulator-results artifact.
+Full process death, recognition/session-state recovery, and physical-device
+inference time and RAM require separate validation and are NOT MEASURED.
