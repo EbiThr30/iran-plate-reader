@@ -411,8 +411,14 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
         } while (decoding)
     }
     GlassPanel {
-        SectionLead(R.drawable.lpi_ic_plate, "مرکز ثبت و بازبینی پلاک")
+        SectionLead(R.drawable.lpi_ic_plate, "پیش‌نمایش و رمزگشایی محلی")
         Text("پردازش محلی • بدون ارسال خودکار", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // This is the frozen V1 policy statement, not an inference result or a model-file probe.
+        Text(
+            "نسخهٔ مهندسی V1: مدل غیرفعال است؛ تشخیص خودکار انجام نمی‌شود.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
         Button(
             onClick = { navigate(Screen.IMPORT) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -457,6 +463,8 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
         Text(when {
             loading -> if (counts == null) "در حال خواندن آمار محلی…" else "در حال به‌روزرسانی؛ آخرین آمار نمایش داده شده است."
             loadError -> "آمار ذخیره‌شده در دسترس نیست."
+            // An empty state is valid only after the local snapshot succeeds; unknown/error take precedence.
+            counts?.firstOrNull() == 0 -> "هنوز رکوردی در حافظهٔ محلی ثبت نشده است."
             else -> "آخرین آمار خوانده‌شده از حافظهٔ محلی"
         }, color = if (loadError) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Text("دقت اندازه‌گیری‌شده: نامعلوم", style = MaterialTheme.typography.labelLarge)
