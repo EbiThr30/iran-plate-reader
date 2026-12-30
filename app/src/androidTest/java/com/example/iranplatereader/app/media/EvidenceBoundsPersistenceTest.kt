@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
 import com.example.iranplatereader.app.ui.batch.ReviewEvidenceException
 import com.example.iranplatereader.app.ui.batch.ReviewEvidenceStatus
+import com.example.iranplatereader.app.ui.batch.loadReviewPreview
 import com.example.iranplatereader.app.ui.export.writeBatch
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.export.EvidenceImageId
@@ -242,6 +243,32 @@ class EvidenceBoundsPersistenceTest {
             frame.recycle()
             context.deleteDatabase(name)
         }
+    }
+
+    @Test
+    fun blankImagePreviewIsBoundedAndMissingFileDoesNotInventContent() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = EvidenceStore(context)
+        val blank = Bitmap.createBitmap(1600, 800, Bitmap.Config.ARGB_8888)
+        blank.eraseColor(Color.GRAY)
+        val id = try { store.save(blank) } finally { blank.recycle() }
+        try {
+            val original = requireNotNull(store.openImage(id)).inputStream.use { it.readBytes() }
+            val thumbnail = requireNotNull(loadReviewPreview(store, id.toString(), thumbnail = true))
+            try {
+                assertEquals(320, thumbnail.width)
+                assertEquals(160, thumbnail.height)
+            } finally { thumbnail.recycle() }
+            val detail = requireNotNull(loadReviewPreview(store, id.toString(), thumbnail = false))
+            try {
+                assertEquals(1280, detail.width)
+                assertEquals(640, detail.height)
+            } finally { detail.recycle() }
+            assertArrayEquals(original, requireNotNull(store.openImage(id)).inputStream.use { it.readBytes() })
+            assertTrue(store.delete(id))
+            assertNull(loadReviewPreview(store, id.toString(), thumbnail = false))
+            assertNull(loadReviewPreview(store, "not-a-uuid", thumbnail = true))
+        } finally { store.delete(id) }
     }
 
     private suspend fun <T> withDb(

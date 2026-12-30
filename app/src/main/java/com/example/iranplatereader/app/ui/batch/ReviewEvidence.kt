@@ -1,5 +1,6 @@
 package com.example.iranplatereader.app.ui.batch
 
+import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import com.example.iranplatereader.app.media.EvidenceStore
 import com.example.iranplatereader.core.database.VehicleResultEntity
@@ -71,6 +72,31 @@ private fun canonicalId(raw: String?): EvidenceImageId {
 }
 
 private fun decodeDimensions(store: EvidenceStore, id: EvidenceImageId): DecodedDimensions {
+    val bitmap = decodeReviewBitmap(store, id, maxSide = null)
+    try {
+        return DecodedDimensions(bitmap.width, bitmap.height)
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+/** Only a bounded display derivative; a larger viewer shares this bitmap and never edits the JPEG.
+ *  Called on an IO dispatcher by the preview UI. Missing/corrupt images remain unavailable.
+ */
+internal fun loadReviewPreview(store: EvidenceStore, id: String, thumbnail: Boolean): Bitmap? =
+    try {
+        decodeReviewBitmap(store, canonicalId(id), maxSide = if (thumbnail) 320 else 1280)
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    } catch (_: UnsupportedOperationException) {
+        null
+    }
+
+private fun decodeReviewBitmap(store: EvidenceStore, id: EvidenceImageId, maxSide: Int?): Bitmap {
     val source = store.openPrivateReviewImage(id) ?: throw ReviewEvidenceException()
     val bytes = source.use { input ->
         val output = ByteArrayOutputStream()
@@ -87,17 +113,18 @@ private fun decodeDimensions(store: EvidenceStore, id: EvidenceImageId): Decoded
     require(bytes.size >= 4 &&
         bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte() &&
         bytes[bytes.lastIndex - 1] == 0xff.toByte() && bytes.last() == 0xd9.toByte())
-    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+    return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
         require(info.mimeType == "image/jpeg")
         val size = info.size
         require(size.width in 1..MAX_REVIEW_SIDE && size.height in 1..MAX_REVIEW_SIDE &&
             size.width.toLong() * size.height <= MAX_REVIEW_PIXELS)
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         decoder.setOnPartialImageListener { false }
-    }
-    try {
-        return DecodedDimensions(bitmap.width, bitmap.height)
-    } finally {
-        bitmap.recycle()
+        val longest = maxOf(size.width, size.height)
+        if (maxSide != null && longest > maxSide) {
+            val scale = maxSide.toDouble() / longest
+            decoder.setTargetSize((size.width * scale).roundToInt().coerceAtLeast(1),
+                (size.height * scale).roundToInt().coerceAtLeast(1))
+        }
     }
 }

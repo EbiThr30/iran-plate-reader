@@ -15,7 +15,8 @@ Lint/build, 20 verified PNGs; 6000-frame synthetic decode/recreate green.
 - G5: decoder-only 2.05 ms/frame, sampled 78,279 KiB PSS on emulator;
   durable recognition session recovery and physical device budget unmeasured.
 - R10 explicit human-review file integrity; R17 dashboard refresh;
-  R19 bounded/cancel-safe local export; R08 decode-only restored checkpoint; exact CI pending.
+  R19 bounded/cancel-safe local export; R08 decode-only restored checkpoint;
+  R18 bounded accessible image viewer; exact CI pending.
 - No new videos, plate images, credentials, weights or secrets in Git.
 
 ## Deferred / out of scope

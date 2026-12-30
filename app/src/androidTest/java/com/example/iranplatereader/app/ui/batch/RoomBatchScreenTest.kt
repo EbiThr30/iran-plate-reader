@@ -1,6 +1,8 @@
 package com.example.iranplatereader.app.ui.batch
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -12,6 +14,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
+import com.example.iranplatereader.app.media.EvidenceStore
+import com.example.iranplatereader.core.export.EvidenceImageId
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.iranplatereader.core.database.BatchEntity
@@ -23,6 +27,7 @@ import com.example.iranplatereader.core.database.VehicleTrackEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +49,49 @@ class RoomBatchScreenTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("خودرو نمونه ۱").assertDoesNotExist()
+    }
+
+    @Test
+    fun largerEvidenceViewOpensAndClosesWithoutChangingSyntheticFiles() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = EvidenceStore(context)
+        val ids = mutableListOf<EvidenceImageId>()
+        try {
+            runBlocking {
+                suspend fun blank(width: Int, height: Int): EvidenceImageId {
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(Color.GRAY)
+                    return try { store.save(bitmap).also { ids += it } } finally { bitmap.recycle() }
+                }
+                val frame = blank(64, 48)
+                val crop = blank(24, 12)
+                db.projectDao().insert(ProjectEntity("p", "project", 1, 0, "LIVE_CAMERA", null, 1, 1))
+                db.vehicleTrackDao().upsert(VehicleTrackEntity("t", "p", 0, 1, 1, 1, 1))
+                db.vehicleResultDao().upsert(VehicleResultEntity("r", "t", null, null, null, "OPAQUE", 0.4,
+                    "needs_review", null, null, frameImageId = frame.toString(), cropImageId = crop.toString(),
+                    bboxX1 = .25, bboxY1 = .25, bboxX2 = .625, bboxY2 = .5))
+                db.batchDao().upsert(BatchEntity("b", "batch", "p", 1, 0))
+                db.plateEntryDao().upsert(PlateEntryEntity("e", "b", "t", "r"))
+            }
+            val originals = ids.map { requireNotNull(store.openImage(it)).inputStream.use { input -> input.readBytes() } }
+            compose.setContent { MaterialTheme { RoomBatchScreen(db) } }
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("batch_b").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("batch_b").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("record_e").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("record_e").performScrollTo().performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("نمایش بزرگ‌تر فریم کامل").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("نمایش بزرگ‌تر فریم کامل").performScrollTo().performClick()
+            compose.onNodeWithText("فقط اندازهٔ نمایش تغییر می‌کند؛ فایل اصلی بدون تغییر است.").assertExists()
+            compose.onNodeWithText("بستن نمای بزرگ‌تر").performScrollTo().performClick()
+            compose.onNodeWithText("بستن نمای بزرگ‌تر").assertDoesNotExist()
+            ids.forEachIndexed { index, id ->
+                assertArrayEquals(originals[index], requireNotNull(store.openImage(id)).inputStream.use { it.readBytes() })
+            }
+        } finally {
+            runBlocking { ids.forEach { store.delete(it) } }
+        }
     }
 
     @Test

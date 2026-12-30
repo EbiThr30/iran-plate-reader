@@ -21,6 +21,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.iranplatereader.app.ui.export.ExportScreen
 import com.example.iranplatereader.app.ui.export.isEligibleForExport
 import com.example.iranplatereader.core.database.PlateReaderDatabase
@@ -424,40 +427,74 @@ private fun EvidencePreview(
     var image by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
     var contrast by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(id) {
-        image = withContext(Dispatchers.IO) {
-            try {
+    var expanded by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(id, thumbnail) {
+        // Only recycle a decoded bitmap that never reached composition (e.g. cancelled load).
+        // Displayed bitmaps are relinquished with this key's state, not recycled while rendering.
+        var decoded: android.graphics.Bitmap? = null
+        var shown = false
+        try {
+            withContext(Dispatchers.IO) {
                 val store = com.example.iranplatereader.app.media.EvidenceStore(context)
-                val imageId = com.example.iranplatereader.core.export.EvidenceImageId(java.util.UUID.fromString(id))
-                store.openImage(imageId)?.inputStream?.use {
-                    val options = android.graphics.BitmapFactory.Options().apply {
-                        inSampleSize = if (thumbnail && description == "فریم کامل") 4 else 1
-                    }
-                    android.graphics.BitmapFactory.decodeStream(it, null, options)
-                }
-            } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
+                decoded = loadReviewPreview(store, id, thumbnail)
+            }
+            image = decoded
+            shown = true
+            failed = image == null
+            onReady?.invoke(!failed)
+        } finally {
+            if (!shown) decoded?.recycle()
         }
-        failed = image == null
-        onReady?.invoke(!failed)
     }
-    image?.let {
+    image?.let { bitmap ->
+        val displayBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+        val colorFilter = if (contrast) androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+            androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
+                1.24f, 0f, 0f, 0f, -30f,
+                0f, 1.24f, 0f, 0f, -30f,
+                0f, 0f, 1.24f, 0f, -30f,
+                0f, 0f, 0f, 1f, 0f,
+            )),
+        ) else null
         Text(description, style = MaterialTheme.typography.titleSmall)
         androidx.compose.foundation.Image(
-            bitmap = it.asImageBitmap(),
+            bitmap = displayBitmap,
             contentDescription = description,
             modifier = Modifier.fillMaxWidth().heightIn(max = if (thumbnail) 130.dp else if (offerContrast) 210.dp else 360.dp),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            colorFilter = if (contrast) androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-                androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
-                    1.24f, 0f, 0f, 0f, -30f,
-                    0f, 1.24f, 0f, 0f, -30f,
-                    0f, 0f, 1.24f, 0f, -30f,
-                    0f, 0f, 0f, 1f, 0f,
-                )),
-            ) else null,
+            colorFilter = colorFilter,
         )
         if (offerContrast) OutlinedButton(onClick = { contrast = !contrast }) {
             Text(if (contrast) "نمایش برش اصلی" else "نمایش برش با کنتراست بیشتر")
+        }
+        // An explicit accessible control instead of relying on a hidden gesture; no second decode.
+        if (!thumbnail) OutlinedButton(onClick = { expanded = true }) {
+            Text("نمایش بزرگ‌تر "+description)
+        }
+        if (expanded) Dialog(
+            onDismissRequest = { expanded = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                Column(
+                    Modifier.padding(12.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(description, style = MaterialTheme.typography.titleLarge)
+                    androidx.compose.foundation.Image(
+                        bitmap = displayBitmap,
+                        contentDescription = "نمای بزرگ‌تر "+description,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 540.dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        colorFilter = colorFilter,
+                    )
+                    Text("فقط اندازهٔ نمایش تغییر می‌کند؛ فایل اصلی بدون تغییر است.")
+                    if (contrast) OutlinedButton(onClick = { contrast = false }) {
+                        Text("نمایش برش اصلی")
+                    }
+                    OutlinedButton(onClick = { expanded = false }) { Text("بستن نمای بزرگ‌تر") }
+                }
+            }
         }
     }
     if (failed) Text("تصویر شواهد در دسترس نیست.")
