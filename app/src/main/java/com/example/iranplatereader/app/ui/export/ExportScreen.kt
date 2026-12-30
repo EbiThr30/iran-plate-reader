@@ -19,7 +19,6 @@ import androidx.room.withTransaction
 import com.example.iranplatereader.app.media.EvidenceStore
 import com.example.iranplatereader.app.ui.batch.ReviewRecord
 import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
-import com.example.iranplatereader.core.common.DomainResult
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.database.toDomain
 import com.example.iranplatereader.core.export.*
@@ -130,12 +129,9 @@ internal suspend fun writeBatch(
     }
     val project = ProjectId.parse(batch.projectId)
     val images = mutableMapOf<VehicleResultId, ZipEvidenceAssociation>()
-    val rows = mutableListOf<ExportRecord>()
     val results = trackData.map { (record, track, observation) ->
         val entry = record.entry
         val result = requireNotNull(record.result)
-        val timebase = SourceTimebase(track.timebaseNumerator, track.timebaseDenominator)
-        fun time(t: Long) = ExportTimestamp.fromSource(SourceTimestamp(t, timebase), source)
         val id = VehicleResultId.parse(result.id)
         val trackId = TrackId.parse(track.id)
         val status = RecognitionStatus.entries.single { it.wireValue == entry.reviewStatus }
@@ -146,10 +142,10 @@ internal suspend fun writeBatch(
             SourceTimestamp(observation.timestampTicks, SourceTimebase(observation.timebaseNumerator, observation.timebaseDenominator)),
             source,
         )
-        images[id] = ZipEvidenceAssociation(frame, crop, source.kind, frameTime)
-        rows += ExportRecord(project, id, trackId, record.plate, result.originalOcrText,
-            result.confidence, status, time(track.firstSeenTicks), frameTime, time(track.lastSeenTicks),
-            track.observationCount, null, frame, crop, null)
+        val trackTimebase = SourceTimebase(track.timebaseNumerator, track.timebaseDenominator)
+        fun trackTime(ticks: Long) = ExportTimestamp.fromSource(SourceTimestamp(ticks, trackTimebase), source)
+        images[id] = ZipEvidenceAssociation(frame, crop, source.kind, frameTime,
+            trackTime(track.firstSeenTicks), trackTime(track.lastSeenTicks), track.observationCount)
         VehicleResult(id, trackId, result.selectedObservationId?.let { ObservationId.parse(it) },
             result.originalOcrText, result.normalizedOcrText, record.plate, result.confidence,
             status, entry.reviewedAtSeconds?.let { Instant.ofEpochSecond(it, entry.reviewedAtNanos?.toLong() ?: 0L) },
@@ -162,15 +158,10 @@ internal suspend fun writeBatch(
     when (extension) {
         "zip" -> exporter.exportStreaming(session)
         "xlsx" -> exporter.exportWorkbook(session)
-        "csv" -> {
-            exporter.validateEvidence(session)
-            val csvTarget = object : UserSelectedDestination { override fun openOutputStream() = open() }
-            val writer = CsvTabularExporter()
-            check(writer.export(TabularExportRequest(writer.format, csvTarget, rows)) is DomainResult.Success)
-        }
+        "csv" -> exporter.exportCsv(session)
         else -> error("Unsupported format")
     }
-    return rows.size
+    return results.size
 }
 
 internal fun ReviewRecord.isEligibleForExport(): Boolean {

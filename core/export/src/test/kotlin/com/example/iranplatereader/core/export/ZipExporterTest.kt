@@ -73,6 +73,120 @@ class ZipExporterTest {
     }
 
     @Test
+    fun `manual selected table metadata agrees across CSV standalone workbook and ZIP`() {
+        val records = listOf(
+            record(1).copy(plateText = "MARKER_A", originalOcrText = "rawA",
+                violation = "manual-category-A", address = "\u00a0=formula",
+                gpsLat = null, gpsLon = null, status = RecognitionStatus.HUMAN_CONFIRMED),
+            record(2).copy(plateText = "MARKER_B", originalOcrText = "rawB",
+                violation = "manual-category-B", address = "manual-address-B",
+                gpsLat = null, gpsLon = null, status = RecognitionStatus.HUMAN_CONFIRMED),
+        )
+        val timebase = com.example.iranplatereader.core.model.SourceTimebase(1, 1_000_000)
+        val kind = com.example.iranplatereader.core.model.SourceKind.VIDEO_FILE
+        val projectSource = com.example.iranplatereader.core.model.ProjectSource(kind, "synthetic.mp4", timebase)
+        val firstTime = ExportTimestamp.fromSource(
+            com.example.iranplatereader.core.model.SourceTimestamp(1_250_000, timebase), projectSource,
+        )
+        val firstPair = association().copy(sourceKind = kind, frameTimestamp = firstTime)
+        val secondPair = association() // Source kind and frame timestamp genuinely unknown.
+        val pairs = mapOf(records[0].id to firstPair, records[1].id to secondPair)
+        val images = mapOf(firstPair.bestFrame to jpeg(Color.RED), firstPair.plateCrop to jpeg(Color.BLUE),
+            secondPair.bestFrame to jpeg(Color.GREEN), secondPair.plateCrop to jpeg(Color.YELLOW))
+        val session = ExportSession(ProjectId.newId(), records)
+        val standaloneCsv = ByteArrayOutputStream()
+        val standaloneWorkbook = ByteArrayOutputStream()
+        val archive = ByteArrayOutputStream()
+        ZipExporter(destination(standaloneCsv), source(images), pairs).exportCsv(session)
+        ZipExporter(destination(standaloneWorkbook), source(images), pairs).exportWorkbook(session)
+        ZipExporter(destination(archive), source(images), pairs).exportStreaming(session)
+        val zip = unzip(archive.toByteArray())
+
+        // The fixture uses no comma/quote/newline in these cell values.
+        fun csvRows(bytes: ByteArray) = bytes.toText().removePrefix("\uFEFF").lines().map { it.split(',') }
+        val csv = csvRows(standaloneCsv.toByteArray())
+        val zippedCsv = csvRows(zip.getValue("PlateReport/report.csv"))
+        assertEquals(csv[0], zippedCsv[0])
+        assertEquals(3, csv.size)
+        val header = csv[0]
+        fun col(name: String): Int = header.indexOf(name).also { assertTrue(it >= 0) }
+        fun cell(row: List<String>, name: String) = row[col(name)]
+        val evidenceColumn = col("نام فایل مدرک")
+        for (i in 1..2) {
+            assertEquals(header.size, csv[i].size)
+            assertEquals(header.size, zippedCsv[i].size)
+            assertEquals(csv[i].filterIndexed { index, _ -> index != evidenceColumn },
+                zippedCsv[i].filterIndexed { index, _ -> index != evidenceColumn })
+            assertEquals("", cell(csv[i], "نام فایل مدرک"))
+            assertTrue(cell(zippedCsv[i], "نام فایل مدرک").contains("evidence/record_"))
+            assertEquals("", cell(csv[i], "تاریخ"))
+            assertEquals("", cell(csv[i], "ساعت"))
+            assertEquals("", cell(csv[i], "مختصات GPS"))
+        }
+        assertEquals("manual-category-A", cell(csv[1], "نوع تخلف"))
+        assertEquals("'\u00a0=formula", cell(csv[1], "آدرس"))
+        assertEquals(kind.name, cell(csv[1], "نوع منبع"))
+        assertEquals("PT1.250S", cell(csv[1], "زمان فریم در منبع"))
+        assertEquals("1250000", cell(csv[1], "تیک فریم در منبع"))
+        assertEquals("1", cell(csv[1], "صورت مبنای زمان"))
+        assertEquals("1000000", cell(csv[1], "مخرج مبنای زمان"))
+        assertEquals(firstPair.bestFrame.toString(), cell(csv[1], "شناسه فریم"))
+        assertEquals(firstPair.plateCrop.toString(), cell(csv[1], "شناسه برش"))
+        assertEquals("", cell(csv[2], "نوع منبع"))
+        assertEquals("", cell(csv[2], "زمان فریم در منبع"))
+
+        val workbooks = listOf(unzip(standaloneWorkbook.toByteArray()), unzip(zip.getValue("PlateReport/report.xlsx")))
+        for (workbook in workbooks) {
+            val sheet = parseXml(workbook.getValue("xl/worksheets/sheet1.xml"))
+            val namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+            val cells = sheet.getElementsByTagNameNS(namespace, "c")
+            val values = (0 until cells.length).associate { index ->
+                val element = cells.item(index) as Element
+                element.getAttribute("r") to element.textContent
+            }
+            // Existing columns D/E, G/H and P are stable; formula-like values are inline text, not formulas.
+            assertEquals("manual-category-A", values["D2"])
+            assertEquals("\u00a0=formula", values["E2"])
+            assertFalse(values.containsKey("G2"))
+            assertFalse(values.containsKey("H2"))
+            assertEquals("PT1.250S", values["P2"])
+            assertEquals("1250000", values["Q2"])
+            assertFalse(values.containsKey("P3"))
+            assertEquals(0, sheet.getElementsByTagNameNS(namespace, "f").length)
+            assertArrayEquals(images.getValue(firstPair.bestFrame), workbook.getValue("xl/media/image1.jpg"))
+            assertArrayEquals(images.getValue(firstPair.plateCrop), workbook.getValue("xl/media/image2.jpg"))
+            assertArrayEquals(images.getValue(secondPair.bestFrame), workbook.getValue("xl/media/image3.jpg"))
+            assertArrayEquals(images.getValue(secondPair.plateCrop), workbook.getValue("xl/media/image4.jpg"))
+        }
+        val json = zip.getValue("PlateReport/report.json").toText()
+        assertTrue(json.contains("\"frameTimebaseDenominator\":\"1000000\""))
+        assertTrue(json.contains("\"frameTime\":\"PT1.250S\""))
+        assertTrue(json.contains("\"frameTime\":null"))
+        assertFalse(json.contains("synthetic.mp4"))
+    }
+
+    @Test
+    fun `standalone CSV rejects nonapproved or missing evidence before opening destination`() {
+        val record = record(1)
+        val pair = association()
+        var opened = false
+        val output = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                opened = true
+                return ByteArrayOutputStream()
+            }
+        }
+        val exporter = ZipExporter(output, EvidenceImageSource { null }, mapOf(record.id to pair))
+        assertThrows(IllegalArgumentException::class.java) {
+            exporter.exportCsv(ExportSession(ProjectId.newId(), listOf(record)))
+        }
+        assertThrows(IllegalStateException::class.java) {
+            exporter.exportCsv(ExportSession(ProjectId.newId(), listOf(record.copy(status = RecognitionStatus.HUMAN_CONFIRMED))))
+        }
+        assertFalse(opened)
+    }
+
+    @Test
     fun `archive and workbook preserve explicit image associations and linked data`() {
         val output = ByteArrayOutputStream()
         val records = listOf(record(1), record(2))
