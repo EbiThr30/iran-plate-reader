@@ -7,12 +7,15 @@ import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
+import com.example.iranplatereader.app.ui.batch.ReviewEvidenceException
+import com.example.iranplatereader.app.ui.batch.ReviewEvidenceStatus
 import com.example.iranplatereader.app.ui.export.writeBatch
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.export.EvidenceImageId
 import com.example.iranplatereader.core.model.NormalizedEvidenceBox
 import com.example.iranplatereader.core.model.SourceKind
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.UUID
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.runBlocking
@@ -102,7 +105,7 @@ class EvidenceBoundsPersistenceTest {
             // This proves persistence across a close/new open, not actual process-death behavior.
             withDb(context, name) { db ->
                 val reopenedStore = EvidenceStore(context)
-                val repository = RoomBatchRepository(db)
+                val repository = RoomBatchRepository(db, reopenedStore)
                 val pending = repository.load(batchId).records.single()
                 val result = requireNotNull(pending.result)
                 assertEquals(expected, result.evidenceBox())
@@ -156,6 +159,87 @@ class EvidenceBoundsPersistenceTest {
             cleanup.forEach { store.delete(it) }
             frame.recycle()
             preview.recycle()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun manualApprovalRequiresDecodableDistinctEvidenceAndRechecksAfterPreview() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "synthetic-review-integrity-${UUID.randomUUID()}.db"
+        val store = EvidenceStore(context)
+        val frame = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        frame.eraseColor(Color.GRAY)
+        val cleanup = mutableListOf<EvidenceImageId>()
+        try {
+            withDb(context, name) { db ->
+                val repository = RoomBatchRepository(db, store)
+                val session = PlateSession(SourceKind.VIDEO_FILE, "content://synthetic/integrity")
+                session.record(db, store, frame, 0L,
+                    Reading(Hit(0, .8f, 32f, 24f, 24f, 12f), "OPAQUE", .4f, valid = false))
+                val batchId = db.batchDao().getAll().single().id
+                val initial = repository.load(batchId).records.single()
+                val original = requireNotNull(initial.result)
+                val frameId = EvidenceImageId(UUID.fromString(requireNotNull(original.frameImageId)))
+                val cropId = EvidenceImageId(UUID.fromString(requireNotNull(original.cropImageId)))
+                cleanup += listOf(frameId, cropId)
+                repository.savePlateReviewed(initial, "OPAQUE-MANUAL")
+                repository.addViolation("synthetic label")
+                val edited = repository.load(batchId).records.single()
+                repository.setReviewedOverrides(batchId, setOf(edited.entry.id), listOf(edited),
+                    db.violationTypeDao().getAll().single().id, null, "synthetic address")
+
+                suspend fun assertDenied() {
+                    val candidate = repository.load(batchId).records.single()
+                    assertEquals(ReviewEvidenceStatus.INVALID, repository.reviewEvidenceStatus(candidate))
+                    assertTrue(runCatching { repository.decideReviewed(candidate, true) }.exceptionOrNull() is IllegalArgumentException)
+                    val unchanged = repository.load(batchId).records.single()
+                    assertEquals(candidate, unchanged)
+                    assertEquals("needs_review", unchanged.entry.reviewStatus)
+                    assertNull(unchanged.entry.reviewedAtSeconds)
+                }
+
+                assertEquals(ReviewEvidenceStatus.VALID_KNOWN_BOUNDS,
+                    repository.reviewEvidenceStatus(repository.load(batchId).records.single()))
+                // A migrated pair may be readable even though its historical bounds are unknown.
+                db.vehicleResultDao().upsert(original.copy(bboxX1 = null, bboxY1 = null, bboxX2 = null, bboxY2 = null))
+                assertEquals(ReviewEvidenceStatus.VALID_LEGACY_BOUNDS_UNKNOWN,
+                    repository.reviewEvidenceStatus(repository.load(batchId).records.single()))
+
+                db.vehicleResultDao().upsert(original.copy(frameImageId = "bad-id"))
+                assertDenied()
+                db.vehicleResultDao().upsert(original.copy(cropImageId = original.frameImageId))
+                assertDenied()
+                db.vehicleResultDao().upsert(original.copy(frameImageId = original.cropImageId, cropImageId = original.frameImageId))
+                assertDenied()
+                db.vehicleResultDao().upsert(original.copy(bboxX2 = 0.8))
+                assertDenied()
+                db.vehicleResultDao().upsert(original)
+
+                // A marker-only check would accept this malformed JPEG; the decoder must reject it.
+                val cropFile = File(context.filesDir, "plate-evidence/${cropId.value}.jpg")
+                val realCrop = cropFile.readBytes()
+                cropFile.writeBytes(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 7, 0xff.toByte(), 0xd9.toByte()))
+                assertDenied()
+                cropFile.writeBytes(realCrop)
+                val ready = repository.load(batchId).records.single()
+                assertEquals(ReviewEvidenceStatus.VALID_KNOWN_BOUNDS, repository.reviewEvidenceStatus(ready))
+                // No DB mutation: a previous successful UI file check must not allow later approval.
+                assertTrue(store.delete(cropId))
+                assertTrue(runCatching { repository.decideReviewed(ready, true) }.exceptionOrNull() is ReviewEvidenceException)
+                assertEquals(ready, repository.load(batchId).records.single())
+
+                repository.decideReviewed(ready, false)
+                val rejected = repository.load(batchId).records.single()
+                assertEquals("rejected", rejected.entry.reviewStatus)
+                repository.reopenReviewed(rejected)
+                val reopened = repository.load(batchId).records.single()
+                assertEquals("needs_review", reopened.entry.reviewStatus)
+                assertNull(reopened.entry.reviewedAtSeconds)
+            }
+        } finally {
+            cleanup.forEach { store.delete(it) }
+            frame.recycle()
             context.deleteDatabase(name)
         }
     }

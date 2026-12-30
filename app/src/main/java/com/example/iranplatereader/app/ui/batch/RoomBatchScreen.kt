@@ -49,7 +49,9 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
     val database = remember(context.applicationContext, databaseOverride) {
         databaseOverride ?: PlateReaderDatabase.create(context.applicationContext)
     }
-    val repository = remember(database) { RoomBatchRepository(database) }
+    val repository = remember(database, context.applicationContext) {
+        RoomBatchRepository(database, com.example.iranplatereader.app.media.EvidenceStore(context))
+    }
     DisposableEffect(database, databaseOverride) { onDispose { if (databaseOverride == null) database.close() } }
     val scope = rememberCoroutineScope()
     var batchId by remember { mutableStateOf<String?>(null) }
@@ -125,6 +127,8 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                     error = "رکورد تغییر کرده است؛ بازبینی و انتخاب را دوباره انجام دهید. هیچ تغییری ثبت نشد."
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (_: Exception) { error = "رکورد تغییر کرده؛ بارگذاری دوباره انجام نشد." }
+            } catch (failure: ReviewEvidenceException) {
+                error = "فایل شواهد در دسترس یا معتبر نیست؛ تأیید انجام نشد."
             } catch (failure: IllegalArgumentException) {
                 error = "داده یا انتخاب نامعتبر است؛ ذخیره انجام نشد."
             } finally {
@@ -210,8 +214,22 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                 val frame = record.result?.frameImageId
                 val crop = record.result?.cropImageId
                 if (frame == null && crop == null) Text("تصویر شواهد در دسترس نیست.")
-                frame?.let { EvidencePreview(it, "فریم کامل") }
-                crop?.let { EvidencePreview(it, "برش پلاک", offerContrast = true) }
+                var evidenceStatus by remember(record.result) { mutableStateOf<ReviewEvidenceStatus?>(null) }
+                LaunchedEffect(record.result) {
+                    evidenceStatus = repository.reviewEvidenceStatus(record)
+                }
+                when (evidenceStatus) {
+                    null -> Text("در حال بررسی فایل‌های شواهد…")
+                    ReviewEvidenceStatus.INVALID -> Text("فایل شواهد در دسترس یا معتبر نیست.", color = MaterialTheme.colorScheme.error)
+                    ReviewEvidenceStatus.VALID_LEGACY_BOUNDS_UNKNOWN -> Text("مختصات برش قدیمی نامعلوم است؛ مطابقت تصاویر را دستی بررسی کنید.")
+                    ReviewEvidenceStatus.VALID_KNOWN_BOUNDS -> Unit
+                }
+                var frameDisplayed by remember(frame, evidenceStatus) { mutableStateOf(false) }
+                var cropDisplayed by remember(crop, evidenceStatus) { mutableStateOf(false) }
+                if (evidenceStatus?.usable == true) {
+                    frame?.let { EvidencePreview(it, "فریم کامل", onReady = { frameDisplayed = it }) }
+                    crop?.let { EvidencePreview(it, "برش پلاک", offerContrast = true, onReady = { cropDisplayed = it }) }
+                }
                 if (record.plate.isNullOrBlank()) {
                     val raw = record.result?.originalOcrText?.takeIf { it.isNotBlank() }
                     Text(if (raw == null) "پلاک خوانده نشده؛ تصویر را بررسی کنید."
@@ -252,6 +270,7 @@ internal fun RoomBatchScreen(databaseOverride: PlateReaderDatabase? = null, page
                         enabled = plate.isNotBlank() && plate.trim() == record.plate.orEmpty() &&
                             !frame.isNullOrBlank() && !crop.isNullOrBlank() && frame != crop &&
                             !record.result?.selectedObservationId.isNullOrBlank() &&
+                            evidenceStatus?.usable == true && frameDisplayed && cropDisplayed &&
                             !record.violation.isNullOrBlank() && !record.address.isNullOrBlank(),
                     ) { Text("تأیید دستی") }
                     OutlinedButton(
@@ -397,7 +416,10 @@ private fun storageError(failure: Exception): String =
     "خواندن یا ذخیره انجام نشد (${failure.javaClass.simpleName})؛ دوباره تلاش کنید."
 
 @Composable
-private fun EvidencePreview(id: String, description: String, offerContrast: Boolean = false, thumbnail: Boolean = false) = androidx.compose.runtime.key(id) {
+private fun EvidencePreview(
+    id: String, description: String, offerContrast: Boolean = false, thumbnail: Boolean = false,
+    onReady: ((Boolean) -> Unit)? = null,
+) = androidx.compose.runtime.key(id) {
     val context = LocalContext.current
     var image by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -416,6 +438,7 @@ private fun EvidencePreview(id: String, description: String, offerContrast: Bool
             } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
         }
         failed = image == null
+        onReady?.invoke(!failed)
     }
     image?.let {
         Text(description, style = MaterialTheme.typography.titleSmall)

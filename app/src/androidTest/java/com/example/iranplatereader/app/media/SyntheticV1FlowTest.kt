@@ -52,7 +52,7 @@ class SyntheticV1FlowTest {
                     assertEquals(80L, summary.frameCount)
                     assertEquals(1, session.count)
                     val batch = db.batchDao().getAll().single()
-                    val repository = RoomBatchRepository(db)
+                    val repository = RoomBatchRepository(db, store)
                     val pending = repository.load(batch.id).records.single()
                     assertEquals("needs_review", pending.entry.reviewStatus)
                     assertNull(pending.plate)

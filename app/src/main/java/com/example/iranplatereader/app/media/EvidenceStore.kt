@@ -142,6 +142,14 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
         return ExportEvidenceImage(EvidenceImageFormat.JPEG, input)
     }
 
+    /** Review reads only regular, private UUID files; do not follow a replaced symlink. */
+    internal fun openPrivateReviewImage(imageId: EvidenceImageId): java.io.InputStream? {
+        val path = imageFile(imageId).toPath()
+        if (!Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return null
+        return Files.newInputStream(path, java.nio.file.StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)
+    }
+
     /** A capture may replace an evidence reference, but not remove files an active export can reopen. */
     internal suspend fun <T> keepImagesDuringExport(block: suspend () -> T): T =
         exportEvidenceLock.withLock { block() }

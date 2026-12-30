@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Existing session behavior with only blank pixels, opaque test labels and explicit
@@ -23,6 +24,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OpaquePassageRegressionTest {
     @Test fun overlappingSyntheticRegionRemainsOneReviewRecordAcrossTwoMissingSamples() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -116,7 +118,7 @@ class OpaquePassageRegressionTest {
                     assertNotEquals(old.cropImageId, selected.cropImageId)
                     assertNull(selected.plateText)
                     assertEquals("needs_review", db.plateEntryDao().findById(entry.id)?.reviewStatus)
-                    val repo = RoomBatchRepository(db)
+                    val repo = RoomBatchRepository(db, store)
                     repo.savePlate(entry.id, "OPAQUE-MANUAL")
                     repo.addViolation("synthetic quality test")
                     repo.setOverrides(batch.id, setOf(entry.id), db.violationTypeDao().getAll().single().id,
