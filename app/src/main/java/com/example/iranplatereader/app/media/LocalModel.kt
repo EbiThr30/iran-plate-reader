@@ -129,7 +129,22 @@ internal class Engine(file: File) : Closeable {
     private val env = OrtEnvironment.getEnvironment()
     private val session = OrtSession.SessionOptions().use {
         it.setIntraOpNumThreads(2)
-        env.createSession(modelSnapshot(file, LocalModel.DIGEST), it)
+        env.createSession(modelSnapshot(file, LocalModel.DIGEST), it).also { created ->
+            try {
+                validateModelTensorContract(
+                    created.inputInfo.values.map(::tensorSpec),
+                    created.outputInfo.values.map(::tensorSpec),
+                )
+            } catch (failure: Throwable) {
+                try { created.close() } catch (closing: Throwable) { failure.addSuppressed(closing) }
+                throw failure
+            }
+        }
+    }
+
+    private fun tensorSpec(node: NodeInfo): ModelTensorSpec? {
+        val tensor = node.info as? TensorInfo ?: return null
+        return ModelTensorSpec(tensor.shape.toList(), tensor.type == OnnxJavaType.FLOAT)
     }
     private val size = 640 * 640
     private val pixels = IntArray(size)
