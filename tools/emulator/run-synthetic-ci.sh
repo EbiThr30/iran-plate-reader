@@ -44,7 +44,8 @@ for name in 01-dashboard 02-import 03-import-camera 04-results-empty 05-reports-
   06-history-empty 07-models 08-settings-general 09-settings-processing \
   10-settings-violations-empty 11-settings-violation-added 12-settings-sources \
   13-settings-account-lock 14-about 15-about-license 16-results-fixture \
-  17-report-filters 18-review-detail 19-review-edit 20-review-rejected; do
+  17-report-filters 18-review-detail 19-review-edit 20-review-rejected \
+  21-light-settings 22-light-dashboard 23-light-import 24-light-reports; do
   "$ADB" -s "$SERIAL" exec-out run-as com.example.iranplatereader cat "files/synthetic-screenshots/$name.png" > "operational-ui-screenshots/$name.png" || true
 done
 python3 - <<'PYSCREEN'
@@ -61,7 +62,7 @@ for p in sorted(root.glob("*.png")):
             continue
     p.unlink()  # only invalid generated snapshot destinations
 (root/"MANIFEST.json").write_text(json.dumps({"scope": "actual disposable Android emulator, empty/synthetic fixture only", "screenshots": items}, indent=2))
-assert len(items) == 20, f"Expected 20 actual screenshots, got {len(items)}"
+assert len(items) == 24, f"Expected 24 actual screenshots, got {len(items)}"
 print("Actual emulator screenshots captured:", len(items))
 PYSCREEN
 # adb can exit zero even when Android reports a failed test.

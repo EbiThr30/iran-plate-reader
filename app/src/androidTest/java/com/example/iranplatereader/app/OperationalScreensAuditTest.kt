@@ -288,6 +288,28 @@ class OperationalScreensAuditTest {
         compose.onNodeWithText("مشاهده متن مجوز فونت").performScrollTo().performClick()
         compose.onNodeWithText("بستن متن مجوز فونت").assertExists()
         snap("15-about-license")
+
+        // The previous dark captures remain mandatory; capture a real light
+        // theme selected through the existing persisted settings UI as well.
+        screen("SETTINGS", "تنظیمات")
+        compose.onNodeWithText("عمومی").performScrollTo().performClick()
+        compose.onNodeWithTag("theme_LIGHT").performScrollTo().performClick()
+        expect("✓ روشن")
+        compose.onNodeWithTag("theme_LIGHT").assertTextContains("✓ روشن")
+        snap("21-light-settings", compose.onNodeWithTag("page-title"))
+        screen("DASHBOARD", "داشبورد")
+        expect("مرکز ثبت و بازبینی پلاک")
+        snap("22-light-dashboard", compose.onNodeWithTag("page-title"))
+        screen("IMPORT", "انتخاب ورودی")
+        compose.onNodeWithText("انتخاب فایل ویدئو").assertIsEnabled()
+        snap("23-light-import", compose.onNodeWithTag("page-title"))
+        screen("REPORTS", "گزارش و خروجی")
+        expect("فقط انتخاب‌های تأییدشده و دارای شواهد قابل خروجی‌اند.")
+        snap("24-light-reports", compose.onNodeWithTag("page-title"))
+        screen("SETTINGS", "تنظیمات")
+        compose.onNodeWithText("عمومی").performScrollTo().performClick()
+        compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
+        expect("✓ تیره")
     }
 
     @Test fun dashboardRefreshReadsLocalChangesAndReloadsAfterNavigation() {
