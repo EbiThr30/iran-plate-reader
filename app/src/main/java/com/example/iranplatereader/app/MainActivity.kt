@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -74,7 +75,11 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.room.withTransaction
 import com.example.iranplatereader.R
 import com.example.iranplatereader.app.media.DecodeStatus
 import com.example.iranplatereader.app.media.LiveCameraPreview
@@ -312,19 +317,53 @@ private fun Page(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("داشبورد") {
     val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var counts by remember { mutableStateOf<List<Int>?>(null) }
+    var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        try {
-            counts = withContext(Dispatchers.IO) {
-                val database = PlateReaderDatabase.create(context.applicationContext)
-                try {
-                    val dao = database.plateEntryDao()
-                    listOf(dao.countAll(), dao.countStatus("needs_review"), dao.countStatus("human_confirmed"), dao.countStatus("rejected"))
-                } finally { database.close() }
-            }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-        catch (_: Exception) { loadError = true }
+    var refreshRequest by remember { mutableIntStateOf(0) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            foreground = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val decoding = decode == DecodeStatus.RUNNING || decode == DecodeStatus.STOPPING
+    LaunchedEffect(foreground, decode, refreshRequest) {
+        if (!foreground) {
+            // Never present an old foreground snapshot as current after return.
+            counts = null
+            loading = true
+            loadError = false
+            return@LaunchedEffect
+        }
+        do {
+            loading = true
+            loadError = false
+            try {
+                counts = withContext(Dispatchers.IO) {
+                    val database = PlateReaderDatabase.create(context.applicationContext)
+                    try {
+                        // Read the same existing local counters from one Room snapshot.
+                        database.withTransaction {
+                            val dao = database.plateEntryDao()
+                            listOf(dao.countAll(), dao.countStatus("needs_review"), dao.countStatus("human_confirmed"), dao.countStatus("rejected"))
+                        }
+                    } finally { database.close() }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                counts = null
+                loadError = true
+            } finally { loading = false }
+            // Video processing may continue on another route or return to Home.
+            // Poll only while decoding is active and Home is foreground; otherwise
+            // refresh on foreground return, decode-state change, or explicit request.
+            if (decoding) delay(3_000L)
+        } while (decoding)
     }
     Button(onClick = { navigate(Screen.IMPORT) }, modifier = Modifier.fillMaxWidth()) { Text("شروع نوبت • دوربین یا ویدئو") }
     OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
@@ -332,14 +371,23 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("مرکز ثبت و بازبینی پلاک", style = MaterialTheme.typography.titleLarge)
             Text("پردازش محلی • بدون ارسال خودکار", color = MaterialTheme.colorScheme.primary)
-            val labels = listOf("موارد تشخیص‌داده‌شده", "در انتظار بازبینی", "تأیید دستی", "رد شده")
+            val labels = listOf("رکوردهای ذخیره‌شده", "در انتظار بازبینی", "تأیید دستی", "رد شده")
             for ((index, label) in labels.withIndex()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(label)
                     Text(counts?.get(index)?.toString() ?: "—", color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("dashboard_count_$index"))
                 }
             }
-            if (loadError) Text("آمار ذخیره‌شده در دسترس نیست.")
+            when {
+                loading -> Text(if (counts == null) "در حال خواندن آمار محلی…" else "در حال به‌روزرسانی؛ آخرین آمار نمایش داده شده است.")
+                loadError -> Text("آمار ذخیره‌شده در دسترس نیست.", color = MaterialTheme.colorScheme.error)
+                else -> Text("آخرین آمار خوانده‌شده از حافظهٔ محلی")
+            }
+            OutlinedButton(
+                onClick = { refreshRequest++ },
+                enabled = !loading,
+                modifier = Modifier.testTag("dashboard_refresh"),
+            ) { Text("به‌روزرسانی آمار") }
             Text("دقت اندازه‌گیری‌شده: نامعلوم")
             Text("نرخ تأیید دستی با دقت مدل یکسان نیست.")
         }

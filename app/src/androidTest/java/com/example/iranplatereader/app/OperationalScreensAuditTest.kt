@@ -198,6 +198,41 @@ class OperationalScreensAuditTest {
         snap("15-about-license")
     }
 
+    @Test fun dashboardRefreshReadsLocalChangesAndReloadsAfterNavigation() {
+        requireEmptyDb()
+        fun expectCounts(total: String, pending: String) {
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasTestTag("dashboard_count_0") and hasText(total)).fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodes(hasTestTag("dashboard_count_1") and hasText(pending)).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("dashboard_count_0").assertTextEquals(total)
+            compose.onNodeWithTag("dashboard_count_1").assertTextEquals(pending)
+        }
+        screen("DASHBOARD", "داشبورد")
+        expectCounts("0", "0")
+        val db = PlateReaderDatabase.create(compose.activity.applicationContext)
+        try {
+            runBlocking {
+                db.projectDao().insert(ProjectEntity("ui-dash-p","Synthetic dashboard fixture",1,0,"VIDEO_FILE",null,1,1))
+                db.vehicleTrackDao().upsert(VehicleTrackEntity("ui-dash-t","ui-dash-p",0,1,1,1,1))
+                db.vehicleResultDao().upsert(VehicleResultEntity("ui-dash-r","ui-dash-t",null,null,null,"SYNTHETIC",0.0,"needs_review",null,null))
+                db.batchDao().upsert(BatchEntity("ui-dash-b","Synthetic dashboard batch","ui-dash-p",1,0))
+                db.plateEntryDao().upsert(PlateEntryEntity("ui-dash-e","ui-dash-b","ui-dash-t","ui-dash-r"))
+            }
+            // A second Room handle writes; the visible snapshot must refresh on request.
+            compose.onNodeWithTag("dashboard_refresh").performScrollTo().assertIsEnabled().performClick()
+            expectCounts("1", "1")
+            screen("IMPORT", "انتخاب ورودی")
+            runBlocking { assertEquals(1, db.projectDao().deleteById("ui-dash-p")) }
+            // Re-entering Home refreshes without an explicit button press.
+            screen("DASHBOARD", "داشبورد")
+            expectCounts("0", "0")
+        } finally {
+            runBlocking { db.projectDao().deleteById("ui-dash-p") }
+            db.close()
+        }
+    }
+
     @Test fun captureSyntheticRecordAndVerifyApprovalGates() {
         requireEmptyDb()
         selectDarkTheme()
