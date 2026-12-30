@@ -15,7 +15,7 @@ Commit aa58858928352b4c089652d2f733f805201078be, [CI 52718278438](https://github
 
 | V1 gate | Evidence / status |
 |---|---|
-| G1 Model | PARTIAL/BLOCKED: pinned bounded SHA, private temp/atomic replace, debug-only picker/status and blank probe exist; explicit pinned input/output metadata shape/class validation and synthetic unit tests passed; actual model execution blocked. LICENSE_DECISION PENDING, actual model and accuracy NOT MEASURED. |
+| G1 Model | PARTIAL/BLOCKED: pinned bounded SHA, private temp/atomic replace, debug-only picker/status and probe remain gated before any model file access; explicit pinned input/output metadata shape/class validation and synthetic unit tests passed; actual model execution blocked. LICENSE_DECISION PENDING, actual model and accuracy NOT MEASURED. |
 | G2 Passage, best frame | PARTIAL: geometry + 1.5 s, valid/partial/blank rank then confidence, serial session and frozen human decisions; bounded sharpness/area/confidence evidence score for equivalent already-associated outcomes passed host tests; no new cross-passage association or OCR voting. Preserve distinct same-text passages. Real fast-pass tolerance NOT MEASURED. |
 | G3 Plate box/crop | PARTIAL: video/camera full-frame burned rectangle, independently unmodified crop, paired evidence/atomic review tests green; normalized bbox persistence, v6→v8 migration and disk reopen/export passed synthetic instrumentation; legacy coordinates remain unknown and v7 proposal retained. Actual process death NOT MEASURED. |
 | G4 Evaluation | PARTIAL: precomputed synthetic frame metric and opaque passage evaluator green; no app preprocessing or real model eval, actual accuracy and condition metrics NOT MEASURED. |
@@ -90,8 +90,7 @@ The V1 cleanup removed unreachable demo route definitions, sample record
 repository and fake project/violation/detail screens from MainActivity entirely.
 The older standalone experimental pipeline classes are not the operational path:
 they call each other; the processor predicts twice and uses empty QualitySignals.
-Do not wire or delete them without a dependency audit. Debug model gate and legacy
-optional lock unchanged.
+Do not wire or delete them without a dependency audit. Legacy optional lock unchanged. Model gate subsequently hardened (see below).
 
 ## UI redesign and independent regression review
 7d9eafb CI 52722629649: 255 unit tests with no errors/failures/skips, 46 Python
@@ -106,3 +105,29 @@ review found pending SAF permission ownership bugs; cancellation/supersession
 and failed restored-source cleanup are fixed with 3 synthetic regression cases.
 The actual new Android screenshots, integrated tests and physical phone/model
 acceptance remain pending; do not treat static checks as execution.
+
+
+## Current verified candidate (2026-12-30)
+[5e1b8ef52b10a653778061ee76d1f7da053457eb](https://github.com/EbiThr30/iran-plate-reader/commit/5e1b8ef52b10a653778061ee76d1f7da053457eb)
+[CI 52728671072](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52728671072):
+256 unit tests (0 failures/errors/skips), 41 executed synthetic Android
+instrumentation tests (all passed), 19 dataset + 32 benchmark Python tests,
+local-agent checks, APK build, Room schema check and Lint all passed.
+Twenty actual emulator PNGs were independently verified against their
+manifest (SHA-256 and 320×640 dimensions) and visually inspected.
+The model-contract and runtime workflows explicitly skipped actual model tests:
+license status PENDING. No model artifact was accessed or enabled.
+- [Emulator-verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52728671072/artifacts/18231473349)
+  raw SHA-256: `457feaf777e7ad59457458f817068a9a8053e3af3630446f41df06f5ad8e1c58`;
+  host and emulator logs agree. This APK does not perform real recognition.
+- [Actual UI screenshot archive](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52728671072/artifacts/18230804870).
+- Synthetic blank video decoder-only: 6000 delivered frames, 300 replayed,
+  5700 resumed, 17904.72 ms elapsed, 2.98412 ms/frame, sampled app peak PSS
+  75300 KiB (62 samples). Inference time, physical-phone RAM, real process
+  death recovery and real accuracy are all NOT MEASURED.
+- 6b51625 adds fixtures-only aggregate diagnostics; all actual acceptance
+  remains BLOCKED. ff9133d prevents model staging/picker/runtime activation
+  while rights are pending; 5e1b8ef restores visible report guidance and test.
+- No main update. No external model/data download or activation. The
+  remaining gate is independently documented artifact/data rights and a
+  controlled lawful validation plan, then measured phone acceptance.
