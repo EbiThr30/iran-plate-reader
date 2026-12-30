@@ -112,19 +112,43 @@ class OperationalScreensAuditTest {
         compose.waitForIdle()
     }
 
+    /** A valid PNG is not proof of an unobstructed app screen. In particular a
+     * launcher ANR can sit over the app while its Compose semantics still pass.
+     * Fail the screenshot audit rather than capture, dismiss or hide the dialog. */
+    private fun requireForeground(name: String) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        var focused = false
+        instrumentation.runOnMainSync { focused = compose.activity.window.decorView.hasWindowFocus() }
+        val root = instrumentation.uiAutomation.rootInActiveWindow
+        val activePackage = root?.packageName?.toString()
+        @Suppress("DEPRECATION")
+        root?.recycle()
+        check(focused && activePackage == instrumentation.targetContext.packageName) {
+            "Screenshot $name is not an unobstructed app window: focus=$focused, activePackage=$activePackage"
+        }
+    }
+
     private fun snap(name: String, anchor: SemanticsNodeInteraction? = null) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = File(instrumentation.targetContext.filesDir, "synthetic-screenshots")
+        check(directory.isDirectory || directory.mkdirs())
+        val outputFile = File(directory, "$name.png")
+        // A failed recapture must not leave the old PNG eligible for the manifest.
+        check(!outputFile.exists() || outputFile.delete())
         hideIme()
         anchor?.performScrollTo()?.assertIsDisplayed()
         compose.waitForIdle()
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.waitForIdleSync()
-        val directory = File(instrumentation.targetContext.filesDir, "synthetic-screenshots")
-        check(directory.isDirectory || directory.mkdirs())
+        requireForeground(name)
         val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         try {
-            File(directory, "$name.png").outputStream().use { output ->
+            requireForeground(name)
+            outputFile.outputStream().use { output ->
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
             }
+        } catch (failure: Throwable) {
+            outputFile.delete()
+            throw failure
         } finally { bitmap.recycle() }
     }
 
