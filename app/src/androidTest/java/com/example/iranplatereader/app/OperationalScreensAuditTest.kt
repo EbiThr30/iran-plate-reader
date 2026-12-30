@@ -186,11 +186,13 @@ class OperationalScreensAuditTest {
         }
         selectDarkTheme()
         screen("DASHBOARD", "داشبورد")
-        expect("مرکز ثبت و بازبینی پلاک")
+        expect("پیش‌نمایش و رمزگشایی محلی")
+        expect("نسخهٔ مهندسی V1: مدل غیرفعال است؛ تشخیص خودکار انجام نمی‌شود.")
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasTestTag("dashboard_count_0") and hasText("0")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("dashboard_count_0").assertTextEquals("0")
+        expect("هنوز رکوردی در حافظهٔ محلی ثبت نشده است.")
         snap("01-dashboard", compose.onNodeWithTag("page-title"))
         screen("IMPORT", "انتخاب ورودی")
         compose.onNodeWithText("انتخاب فایل ویدئو").assertIsEnabled()
@@ -301,11 +303,13 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("theme_LIGHT").assertTextContains("✓ روشن")
         snap("21-light-settings", compose.onNodeWithTag("page-title"))
         screen("DASHBOARD", "داشبورد")
-        expect("مرکز ثبت و بازبینی پلاک")
+        expect("پیش‌نمایش و رمزگشایی محلی")
+        expect("نسخهٔ مهندسی V1: مدل غیرفعال است؛ تشخیص خودکار انجام نمی‌شود.")
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasTestTag("dashboard_count_0") and hasText("0")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("dashboard_count_0").assertTextEquals("0")
+        expect("هنوز رکوردی در حافظهٔ محلی ثبت نشده است.")
         snap("22-light-dashboard", compose.onNodeWithTag("page-title"))
         screen("IMPORT", "انتخاب ورودی")
         compose.onNodeWithText("انتخاب فایل ویدئو").assertIsEnabled()
