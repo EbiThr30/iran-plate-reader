@@ -35,3 +35,27 @@
 - Product PR may be reviewed for code only against claude/complete. The owner chooses when to merge; validate the combined candidate before any main change. A successful old test run does not approve any untested combination.
 - The UI-integration retry is a separate check. Its new result, if any, must be recorded with the exact source SHA and run attempt, and cannot replace the verified product evidence.
 
+
+## Individual Kilo document reconciliation
+
+Independent review of the historical files found the following distinctions. No old instructions are resumed.
+
+| Document | Current interpretation |
+|---|---|
+| KILO_AUTOCOMMIT_V2.md | Historical stage ledger, not the current release checklist; prior VERIFIED counters and NEXT commands are not current. |
+| KILO_BACKEND_STATUS.md | Historical partial/reviewed stages; current product supersedes the generic mapper, storage and selected export work. No missing safe production storage fix was established. |
+| KILO_E03_ASSESSMENT.md | Historical assessment, not measured current phone or model acceptance. |
+| KILO_Q04_AUDIT.md | Historical privacy review. It does not prove that the older model gate is fail-closed or guarantee no leakage. The current product license decision governs. |
+| KILO_TEST_CHECKLISTS.md | Historical checklist; current synthetic arithmetic/data-tool checks are not real recognition results. Physical-device and model/data rights gates remain open. |
+| KILO_TEST_RESULTS.md | Historical test evidence includes differing ZIP test counts and a demo-navigation failure. The later exact Kilo host run is the only current source-CI claim for this tree: 187 unit tests, zero skips/errors/failures, 19 Python dataset tests, no emulator job. Product exact CI separately succeeded with 266 unit, 43 emulator and 51 Python tests. |
+| docs/NEXT_ACTION.md, PROGRESS.md, README.md, TEST_REPORT.md | Older revisions, artifact references and historical phase reports are not the current release state. Follow the exact product acceptance and CI links above. |
+
+The Kilo unique private write-failure reopen test is narrower than actual process-death recovery or a database transaction rollback. Its generic test idea has a newer synthetic regression in product. No real recovery outcome was measured.
+
+The old archive does not contain the newer enforced PENDING model/data decision. Do not execute historical acquisition or model workflows and do not replace the current product gate with the older branch. The current product's offline, blocked-model debug build is the only verified product candidate in this review.
+
+## Documentation-only updates after the source snapshot
+
+Branch-specific status files were committed separately on the six historical branches b0-fixes (`b8bd91517d30e8f28af89c314e2666b968a25285`), claude/finish (`8b8134471dd3913d1c2ffeaecd2f2f86e0e5035c`), cloud/complete (`2c94e3c690a395defe3ab643b7d7716ee4bdcec7`), codex/plate-integration (`7cc7328dca439840aae53949e940e7064dfcf290`), dot/clear-glass-ui-20261230 (`27c47da824eacc7bd846c4c05c8bc2a945ab240f`), and lpi/all-in-one-cards (`94e4dc22cfdea120b3c3aafc03a93b6e886f7e31`). Every commit was verified to modify only its new status note. These notes intentionally do not kick off new builds. Former ancestor relationships in the table are comparisons of the original source revisions, not claims that the new documentation commits are ancestors. No branch code was merged or duplicated.
+
+The exact tested product head, integration base and main remain untouched to preserve their test/PR identities. The current PR description records the exact final product result; older QA text within the tested snapshot should be read as historical.
