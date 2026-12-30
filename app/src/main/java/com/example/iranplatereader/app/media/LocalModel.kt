@@ -39,7 +39,6 @@ internal object LocalModel {
 
     /** Presence-only while blocked; never opens ORT, runs inference, or materializes assets. */
     fun inspectLocalArtifact(context: Context): LocalModelStatus {
-        if (!com.example.iranplatereader.BuildConfig.DEBUG) return LocalModelStatus.RELEASE_BLOCKED
         val artifact = file(context)
         if (!activationAllowed) {
             // File presence is not approval; do not read/hash/open any model bytes while PENDING.
