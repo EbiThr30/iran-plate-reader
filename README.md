@@ -6,7 +6,7 @@ The current product is an offline, model-blocked Android V1 for explicit local i
 
 - [Current engineering status](docs/CURRENT_ENGINEERING_STATUS.md) — exact Git SHA, CI, artifact digests and open gates.
 - [Feature audit](docs/FEATURE_AUDIT.md), [next actions](docs/NEXT_ACTION.md), [combined UI integration](docs/COMBINED_UI_INTEGRATION.md).
-- [Verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558/artifacts/18243164303) — Android 10+, restricted offline test build; real model disabled.
+- [Verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723/artifacts/18272706476) — Android 10+, restricted offline test build; real model disabled.
 - [Controlled synthetic phone acceptance](docs/PHONE_TEST.md) — physical phone NOT MEASURED.
 - [Architecture and task disposition](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/MAINTAINER_ARCHITECTURE.md) — historical Kilo handoff and current maintenance boundaries.
 

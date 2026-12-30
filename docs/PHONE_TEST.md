@@ -1,5 +1,7 @@
 # Manual phone acceptance — NOT MEASURED
 
+Current restricted test binary: [CI #120 emulator-verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723/artifacts/18272706476). Tested source `e42d27a12f5a905c6d5b3705a02e07d490078fcb`; raw APK SHA-256 `96087d54a11fe829898d2a41480323eeb04cbf0d7958afb9b0bb86829f2373e7`. This is not a measured physical-phone result. Use the same binary and record the actual hash; do not substitute the differently built host APK.
+
 Do not replace an installed app with a different signature, uninstall or delete
 operator records. Install the explicitly delivered debug APK on an authorized
 test device only; keep it offline. No actual plate data, personal images,

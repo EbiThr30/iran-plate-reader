@@ -1,13 +1,23 @@
 # NEXT_ACTION — frozen V1
 
-See [current engineering status](CURRENT_ENGINEERING_STATUS.md) for the exact source, APK, tests and limitations. The combined engineering source `4be31339e68895a9d26b02e9431b0a1d2808dd81` passed all four CI jobs; merge `74da8da087225e3f0b97459ab9e261c1d113e8a0` has the same tree, with separate host-only checks. Code promotion to main is COMPLETE: [PR #3](https://github.com/EbiThr30/iran-plate-reader/pull/3) merged at `1b2be71188eebddfacacb3caca9169879c4e9f88`; documentation-only [PR #4](https://github.com/EbiThr30/iran-plate-reader/pull/4) merged at `ddd6442b9e4465d718b2d6af1d5d2649a44e3edd`. Both main host CI runs passed (272 unit tests, 51 Python, emulator skipped). The combined emulator-verified artifact below remains the test APK.
+The V4/V5 integration and metadata-only audit have already been merged by the
+maintainer. Observed main: `849af969f6c66008f594411b79144cd635fbfb11`.
+The tree is identical to [CI #120](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723)
+source `e42d27a12f5a905c6d5b3705a02e07d490078fcb`: 273 unit, 58 Python,
+44 synthetic emulator tests, 24 screenshots, build and lint passed. Exact
+main [CI #122](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52829330752)
+passed host checks only (emulator SKIPPED). See [current evidence](CURRENT_ENGINEERING_STATUS.md).
+Do not redo historical merged PRs or present any skipped check as a pass.
 
 ## Remaining gates
 
-1. Use the [emulator-verified debug artifact](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558/artifacts/18243164303) for controlled synthetic [phone acceptance](PHONE_TEST.md). Record actual device, user-visible errors, manual state and OS behavior. No model execution or real identifier footage.
-2. Model/data [license decision](LICENSE_DECISION.md) remains PENDING. No approval implied by code, tests or successful gate report.
-3. Actual recognition accuracy, inference latency, physical-phone RAM, device/document-provider behavior and actual process-death recovery remain NOT MEASURED. A release claim requires separate acceptance evidence.
+1. Use [the exact emulator-verified APK #120](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723/artifacts/18272706476) for [controlled synthetic phone acceptance](PHONE_TEST.md). Record the real device/OS, APK hash, app-visible errors, behavior of cancellation/recovery and locally selected document provider. No real identifier input.
+2. [Model/data license decision](LICENSE_DECISION.md) remains PENDING; owner review plus independently documented rights and authorized controlled scope are required. The [metadata scan](LICENSE_SCAN.md) is not clearance. Keep the existing technical gate blocked.
+3. Actual recognition, inference latency, physical-phone RAM, physical-device behavior and actual process-death recovery remain NOT MEASURED. Do not equate decoder-only emulator results with inference.
 
 ## Deferred / out of scope
 
-Network cameras, live GPS collection, background collection, automatic enforcement, server sending, tracking or model activation without approval. Historical branch work was reconciled and archived; do not replay old ledgers or merge obsolete trees. See [integration](COMBINED_UI_INTEGRATION.md).
+Network cameras, background or GPS collection, automatic enforcement, server
+sending, tracking and matching, public-road collection and model activation.
+No external weights/data or self-attested approval on this task. Historical
+integration documentation remains for reference: [integration](COMBINED_UI_INTEGRATION.md).

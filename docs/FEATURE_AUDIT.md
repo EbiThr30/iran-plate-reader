@@ -1,17 +1,23 @@
 # Feature and evidence audit — current combined V1
 
-For exact immutable source, CI counts, artifacts and decoder-only measurements, see [current engineering status](CURRENT_ENGINEERING_STATUS.md). Older detailed phase records are retained in the Git history at [the previous reviewed revision](https://github.com/EbiThr30/iran-plate-reader/blob/74da8da087225e3f0b97459ab9e261c1d113e8a0/docs/FEATURE_AUDIT.md); these are historical engineering observations and not current release instructions.
+See [current engineering status](CURRENT_ENGINEERING_STATUS.md) for immutable
+source, APK hashes, CI counts and limitations. Older detailed records are
+[preserved in Git history](https://github.com/EbiThr30/iran-plate-reader/blob/8eac0923e60a2d6bd9f2ff4384e94dacf74a9bae/docs/FEATURE_AUDIT.md).
 
 | Area | Status | Evidence / remaining limit |
 |---|---|---|
-| Build, schema, Lint and host tests | PASS | Exact combined CI 52756884558; 272 unit tests and 51 Python tests. |
-| UI and navigation, Persian RTL, theme, accessible controls | PASS — synthetic emulator | 44 emulator tests; 24 actual captures. Physical device and full assistive-technology acceptance unmeasured. |
-| Local input/error/cancellation and preview | PASS — synthetic | Existing explicit source selection and decoder tests; only preview/decoder on this blocked-model build. |
-| Manual local review and persistence | PASS — synthetic | Existing integrity, migration and invalid-state regression coverage. Actual process death and phone persistence unmeasured. |
-| Existing local selected output | PASS — synthetic | Existing selected-only safeguards and destination cancel/error tests. Actual phone document providers unmeasured. |
-| Model/data gate | PENDING — blocked | Hard model decision maintained; model execution skipped. |
-| Actual plate recognition and inference | NOT MEASURED | No real model/dataset/phone results. Decoder metrics are separate. |
-| Runtime network collection, GPS, external sending, automatic enforcement | OUT OF V1 | Not part of the frozen scope. |
-| Release/on-phone acceptance | NOT MEASURED | [Controlled checklist](PHONE_TEST.md) remains open. |
+| Build, schema, Lint, host tests | PASS | #120 and exact main #122: 273 unit, 58 Python including 6 metadata audit tests. |
+| UI/navigation, Persian RTL, theme and accessibility | PASS — synthetic emulator | #120: 44 tests and 24 actual screenshots; V4 synthetic save/IME checks and V5 truthful dashboard. Physical device and full assistive-technology acceptance unmeasured. |
+| Local explicit input/error/cancellation and preview | PASS — synthetic | Existing preview/decoder tests, no model execution. |
+| Manual review and persistence | PASS — synthetic | Existing safeguards, migrations and invalid-state tests; actual process death and phone persistence not measured. |
+| Existing local selected output | PASS — synthetic | Explicit-selection and destination cancellation/error safeguards; real phone document providers unmeasured. |
+| License metadata evidence | PASS — metadata only | 7 public declarations scanned, 6 synthetic tests; no weight or training-data permission established. |
+| Model/data gate | PENDING — blocked | Main artifact/runtime jobs explicitly SKIPPED because rights remain unresolved. |
+| Actual recognition and inference | NOT MEASURED | No real model, authorized validation data or phone measurements. Decoder results are separate. |
+| Network/GPS collection, tracking, external sending, enforcement | OUT OF V1 | Not part of this bounded candidate. |
+| Release/on-phone acceptance | NOT MEASURED | [Controlled checklist](PHONE_TEST.md) open. |
 
-The current merge `74da8da087225e3f0b97459ab9e261c1d113e8a0` is tree-identical to the tested combined source; the later exact host-only build does not imply its artifact passed emulator validation. [Integration record](COMBINED_UI_INTEGRATION.md), [next actions](NEXT_ACTION.md), [PENDING decision](LICENSE_DECISION.md).
+#120 source `e42d27a12f5a905c6d5b3705a02e07d490078fcb` and observed main
+`849af969f6c66008f594411b79144cd635fbfb11` have identical Git tree. Exact main
+#122 ran host checks only; use the actual [emulator-verified APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723/artifacts/18272706476),
+not a different rebuilt binary.

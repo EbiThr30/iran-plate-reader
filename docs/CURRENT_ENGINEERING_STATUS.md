@@ -1,31 +1,30 @@
 # Current engineering status — 2026-12-30
 
-**Scope:** offline, model-blocked Android V1 engineering candidate, not a production release or verified real recognizer. This page supersedes older status assertions, while preserving historical revisions.
+**Scope:** offline, model-blocked Android V1 engineering candidate for explicit local input/preview and manual local review. Not a production release or verified recognizer. Prior records are retained at [the historical main revision](https://github.com/EbiThr30/iran-plate-reader/blob/8eac0923e60a2d6bd9f2ff4384e94dacf74a9bae/docs/CURRENT_ENGINEERING_STATUS.md).
 
 ## Verified code and artifacts
 
-| Evidence | Result |
+| Evidence | Observed result |
 |---|---|
-| Combined tested source | `4be31339e68895a9d26b02e9431b0a1d2808dd81` |
-| Integration merge | `74da8da087225e3f0b97459ab9e261c1d113e8a0` (PRs [#1](https://github.com/EbiThr30/iran-plate-reader/pull/1) and [#2](https://github.com/EbiThr30/iran-plate-reader/pull/2), identical Git tree `eee7f71a878c814df0e873edd05cff33c17906c0`) |
-| [Exact combined Android CI 52756884558](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558) | All four jobs green; 272 unit tests (0 skips/errors/failures), 51 Python tests, 44 actual synthetic emulator tests, 24 actual screenshot captures, build/schema/Lint passed. |
-| [Emulator-verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558/artifacts/18243164303) | Raw APK SHA-256 `651b2b4b62e657859a96b179904824513eeb2604090a741ca02e037c372cba10`; matching host and emulator logs. |
-| [24 actual screenshot ZIP](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558/artifacts/18244950823) | Captured by CI; all 24 PNG hashes and 320×640 dimensions verified against manifest and visuals independently reviewed. Compact screens require scrolling. |
-| [Exact merge host CI 52759336262](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52759336262) | 272 unit and 51 Python passed; emulator skipped at merge SHA. Independently rebuilt artifact is NOT the previously emulator-verified binary; use the artifact above. |
-| [Gate CI 52756884579](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884579) and [52759336171](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52759336171) | Reported BLOCKED; actual model execution SKIPPED. Not model-smoke or accuracy success. |
+| V4/V5 integration | `16c7c68f83656229e950b36cd9d5756d540f379e`, [PR #11](https://github.com/EbiThr30/iran-plate-reader/pull/11), [CI #112](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52821960144): 273 unit, 52 Python, 44 emulator, 24 screenshots. |
+| Combined tested source including metadata audit | `e42d27a12f5a905c6d5b3705a02e07d490078fcb`, [CI #120](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723). All four jobs passed: 273 unit (0 skipped/failures/errors), 58 Python (20 dataset + 32 benchmark + 6 license audit), 44 synthetic emulator tests and 24 screenshots, build/schema/Lint. |
+| Observed main | `849af969f6c66008f594411b79144cd635fbfb11`, [PR #12](https://github.com/EbiThr30/iran-plate-reader/pull/12). Local Git confirmed both this merge and the #120 tested source have tree `ac0798252178bba3a4f4f91d43545fee235d3e1d`; no file differences. |
+| [Emulator-verified debug APK #120](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723/artifacts/18272706476) | Raw APK SHA-256 `96087d54a11fe829898d2a41480323eeb04cbf0d7958afb9b0bb86829f2373e7`; matches host and emulator logs. Restricted synthetic test build only. |
+| [24 screenshot artifacts #120](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723/artifacts/18271388566) | CI logs explicitly record 24 genuine captures; this documentation update did not independently visually re-review these files. |
+| [Main host CI #122](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52829330752) | 273 unit, 58 Python and host build/Lint passed; emulator explicitly SKIPPED. Its separate raw APK hash `aa5b604dd62a63a556dc2ef3823f650561baa26d49070ab452e6ecf183e6f6e3` differs; it is not the #120 emulator-tested binary. |
+| [Runtime gate](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52829330815) / [artifact gate](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52829330966) | Reports explicitly BLOCKED; actual model execution/validation SKIPPED. |
 
-Decoder-only synthetic blank-clip timing: 6000 delivered frames (300 replayed, 5700 resumed), 15,259.189404 ms total, 2.543198234 ms/media frame, sampled application PSS peak 79,449 KiB (62 samples). These figures are from an emulator and do not measure inference, physical phone memory or actual process-death recovery.
+## Measurements, not extrapolations
 
-## Current scope and limits
+#120 measured decoding of the uniform 10-minute nonidentifying fixture: 6,000
+frames (300 replayed, 5,700 resumed), 16,979.761738 ms elapsed,
+2.829960289666667 ms/media frame, sampled PSS peak 78,635 KiB (62 samples).
+These were emulator decoder-only observations, not model inference or
+physical-phone measurements. Actual process-death recovery was NOT MEASURED.
 
-- Local explicit file selection and preview, disabled unavailable-model states, local manual review and existing user-selected output safeguards.
-- UI work is additive presentation and error/cancellation feedback. No model activation, recognition improvement, network sources, GPS collection, background collection, automatic enforcement or external sending.
-- The [model/data decision](LICENSE_DECISION.md) is **PENDING**, enforced in picker/staging/runtime. Actual recognition accuracy, inference speed and physical-phone acceptance are **NOT MEASURED**.
-- The [phone-test checklist](PHONE_TEST.md) is the owner acceptance procedure for the restricted debug candidate, using only controlled synthetic input.
-- Historical Kilo and old branches were reviewed, not merged wholesale. [Integration record](COMBINED_UI_INTEGRATION.md), [next actions](NEXT_ACTION.md), [historical branch task disposition](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/KILO_TASK_DISPOSITION.md), [maintainability architecture](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/MAINTAINER_ARCHITECTURE.md).
+## Remaining acceptance and constraints
 
-## Promotion — COMPLETE
-
-[PR #3](https://github.com/EbiThr30/iran-plate-reader/pull/3) merged the tested application tree into main at `1b2be71188eebddfacacb3caca9169879c4e9f88` (zero file differences from the combined tested source). [PR #4](https://github.com/EbiThr30/iran-plate-reader/pull/4) added six Markdown-only changes at `ddd6442b9e4465d718b2d6af1d5d2649a44e3edd`. [Main code host CI 52761581333](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52761581333) and [main documentation-merge host CI 52761669276](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52761669276) both passed 272 unit tests (zero skips/errors/failures), 51 Python tests, build/schema/Lint; emulator skipped on both main runs. [Main gate validation 52761581056](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52761581056) and [runtime 52761581059](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52761581059) reported BLOCKED, actual validation/execution SKIPPED. Later host rebuild APKs differ in hash from the independently emulator-tested artifact above. This final two-document handoff update does not change the application tree or claim a fresh build.
-
-**Handoff:** Do not redo the closed merge. Start future bounded engineering work from current main and verify the exact source SHA. Owner physical-phone acceptance and model/data decision remain outstanding; no production approval or actual recognition claim.
+- [PHONE_TEST.md](PHONE_TEST.md): controlled acceptance on an authorized disposable phone (S21 or equivalent), and separately an older supported Android 10 device where available. Record device/OS, exact APK hash, observed result for each step, process-death and document-provider behavior. No real footage or identifiers.
+- [LICENSE_DECISION.md](LICENSE_DECISION.md): PENDING. [Metadata scan](LICENSE_SCAN.md) and its six synthetic tests verify declared-license reporting only. No acquisition, legal clearance, model inference, training/evaluation-data permission, accuracy or physical-phone inference/behavior has been verified.
+- No model activation, new identity capture or matching, background or GPS collection, external/network cameras, automatic enforcement or server sending. Existing explicit local preview, manual review and bounded local output remain unchanged.
+- No duplicate merger of archived branches: start any new bounded task from verified current main. This handoff is documentation-only, not a new binary or a release authorization.
