@@ -14,6 +14,7 @@ import com.example.iranplatereader.core.export.EvidenceImageId
 import com.example.iranplatereader.core.model.SourceKind
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.util.Random
 import java.util.UUID
 import kotlinx.coroutines.CoroutineStart
@@ -27,6 +28,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -91,6 +93,32 @@ class EvidenceStoreTest {
         }
         assertTrue(removal.await())
         assertNull(firstStore.openImage(id))
+    }
+
+    @Test
+    fun exportRejectsSymlinkInsteadOfReadingUnrelatedPrivateFile() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = EvidenceStore(context)
+        val directory = File(context.filesDir, "plate-evidence")
+        assertTrue(directory.isDirectory || directory.mkdirs())
+        val id = EvidenceImageId(UUID.randomUUID())
+        val link = File(directory, "${id.value}.jpg").toPath()
+        val sentinel = Files.createTempFile(context.cacheDir.toPath(), "synthetic-sentinel-", ".tmp")
+        val expected = byteArrayOf(1, 2, 3, 4)
+        try {
+            Files.write(sentinel, expected)
+            Files.createSymbolicLink(link, sentinel)
+            val opened = store.openImage(id)
+            opened?.inputStream?.close()
+            assertNull(opened)
+            assertNull(store.openPrivateReviewImage(id))
+            assertTrue(store.delete(id))
+            assertArrayEquals(expected, Files.readAllBytes(sentinel))
+        } finally {
+            Files.deleteIfExists(link)
+            Files.deleteIfExists(sentinel)
+        }
+        Unit
     }
 
     @Test
