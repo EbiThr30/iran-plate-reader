@@ -1,6 +1,6 @@
 # Iranian Plate Reader (Android) — engineering candidate
 
-The current product is an offline, owner-authorized Android V1 for explicit local input/preview and existing manual local review. **No verified recognition or production release claim.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Model execution is owner-authorized for on-device, user-provided models only; Release stays gated. No model weights are bundled in the APK.
+The current product is an offline, owner-authorized Android V1 for explicit local input/preview and existing manual local review. **No verified recognition or production release claim.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Model execution is owner-authorized for on-device, user-provided models only; Release inference is not claimed (accuracy NOT MEASURED). No model weights are bundled in the APK.
 
 ## Model activation (owner-authorized, guards preserved)
 
