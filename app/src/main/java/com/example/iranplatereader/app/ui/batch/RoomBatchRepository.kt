@@ -99,19 +99,25 @@ internal class RoomBatchRepository(
         val addresses = db.addressPresetDao().getAll()
         val records = batch?.let { selected ->
             val source = sourceKindsByProject[selected.projectId]
-            val tracks = db.vehicleTrackDao().getByProject(selected.projectId).associateBy { it.id }
+            // Three batch-scoped SELECTs instead of one result query per entry. Joins
+            // deliberately enforce track/project ownership and avoid SQLite bind-list limits.
+            val tracks = db.vehicleTrackDao().listForReviewBatch(selected.id).associateBy { it.id }
+            val results = db.vehicleResultDao().listForReviewBatch(selected.id).associateBy { it.id }
+            val violationById = violations.associateBy { it.id }
+            val addressById = addresses.associateBy { it.id }
             db.plateEntryDao().getByBatch(selected.id).sortedBy { it.id }.map { entry ->
-                val result = entry.vehicleResultId?.let { db.vehicleResultDao().findById(it) }
-                val violationId = entry.violationTypeId
-                val addressId = entry.addressPresetId
+                val track = tracks[entry.trackId]
+                // Keep missing or inconsistent links in the review list, but never display
+                // another track's OCR or evidence or allow it through approval/export.
+                val result = results[entry.vehicleResultId]?.takeIf { it.trackId == track?.id }
                 ReviewRecord(
                     entry,
                     result,
-                    violations.firstOrNull { it.id == violationId }?.label,
+                    violationById[entry.violationTypeId]?.label,
                     entry.addressOverride?.takeIf { it.isNotBlank() } ?: if (source == "VIDEO_FILE") null
-                        else addresses.firstOrNull { it.id == addressId }?.address,
+                        else addressById[entry.addressPresetId]?.address,
                     source,
-                    tracks[entry.trackId],
+                    track,
                 )
             }
         }.orEmpty()

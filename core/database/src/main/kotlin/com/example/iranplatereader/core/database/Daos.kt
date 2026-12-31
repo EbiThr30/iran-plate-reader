@@ -42,6 +42,19 @@ interface VehicleTrackDao {
     )
     suspend fun getByProject(projectId: String): List<VehicleTrackEntity>
 
+    // Review needs only tracks in the selected batch and its owning project, not every
+    // capture track in that project. The unique (batch_id, track_id) index prevents duplicates.
+    // CROSS JOIN fixes the SQLite driving table to the batch's indexed entries, rather
+    // than allowing the planner to walk every track in the project for a small batch.
+    @Query("""
+        SELECT t.* FROM plate_entries e
+        CROSS JOIN batches b
+        CROSS JOIN vehicle_tracks t
+        WHERE e.batch_id = :batchId AND b.id = e.batch_id
+          AND t.id = e.track_id AND t.project_id = b.project_id
+    """)
+    suspend fun listForReviewBatch(batchId: String): List<VehicleTrackEntity>
+
     @Query("SELECT COUNT(*) FROM vehicle_tracks WHERE project_id = :projectId")
     suspend fun countByProject(projectId: String): Int
 
@@ -127,6 +140,19 @@ abstract class VehicleResultDao {
 
     @Query("SELECT * FROM vehicle_results WHERE id = :id")
     abstract suspend fun findById(id: String): VehicleResultEntity?
+
+    // The record may be missing or be inconsistent in an older database. Only return a
+    // result whose ID belongs to this entry's track and the selected batch's project.
+    @Query("""
+        SELECT r.* FROM plate_entries e
+        CROSS JOIN batches b
+        CROSS JOIN vehicle_tracks t
+        CROSS JOIN vehicle_results r
+        WHERE e.batch_id = :batchId AND b.id = e.batch_id
+          AND t.id = e.track_id AND t.project_id = b.project_id
+          AND r.id = e.vehicle_result_id AND r.track_id = t.id
+    """)
+    abstract suspend fun listForReviewBatch(batchId: String): List<VehicleResultEntity>
 
     @Query("SELECT * FROM vehicle_results WHERE track_id = :trackId")
     abstract suspend fun getByTrack(trackId: String): List<VehicleResultEntity>
