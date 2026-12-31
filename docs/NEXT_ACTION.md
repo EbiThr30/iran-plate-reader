@@ -5,7 +5,7 @@ See [current engineering status](CURRENT_ENGINEERING_STATUS.md) for the exact so
 ## Remaining gates
 
 1. Use the [emulator-verified debug artifact](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52841204760/artifacts/18278872567) for controlled synthetic [phone acceptance](PHONE_TEST.md). Record actual device, user-visible errors, manual state and OS behavior. No model execution or real identifier footage.
-2. Owner risk acceptance: SIGNED (docs/LICENSE_DECISION.md, personal only, documentary); rights NOT VERIFIED, technical runtime gate BLOCKED; Release stays gated.
+2. Owner risk acceptance: SIGNED (docs/LICENSE_DECISION.md, personal only, documentary); rights NOT VERIFIED; model inference enabled under owner risk acceptance; Release inference under owner scope only; all technical guards intact.
 3. Reconcile and verify PR #15 on current main through normal review and full CI including Emulator; no separate PR #14 merge.
 4. Actual recognition accuracy, inference latency, physical-phone RAM, device/document-provider behavior and actual process-death recovery remain NOT MEASURED. A release claim requires separate acceptance evidence.
 
