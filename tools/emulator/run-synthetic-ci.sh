@@ -35,7 +35,7 @@ done
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug.apk"
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug-androidTest.apk"
 # Explicit allowlist of tests using synthetic assets/Room. No model runtime test.
-CLASSES="com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.SyntheticV1FlowTest,com.example.iranplatereader.app.media.EvidenceBoundsPersistenceTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.ui.batch.RoomBatchRepositoryTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest"
+CLASSES="com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.SyntheticV1FlowTest,com.example.iranplatereader.app.media.EvidenceBoundsPersistenceTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.ui.batch.RoomBatchRepositoryTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest,com.example.iranplatereader.app.ui.export.LocalExportDocumentTest"
 timeout 600 "$ADB" -s "$SERIAL" shell am instrument -w -r -e class "$CLASSES" \
   com.example.iranplatereader.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
 # Pull only predeclared app-private synthetic screenshots from the isolated emulator.
@@ -73,6 +73,8 @@ out=Path("instrumentation.log").read_text()
 match=re.search(r"^OK \(([1-9][0-9]*) tests?\)\s*$",out,re.MULTILINE)
 assert match and "FAILURES!!!" not in out and "INSTRUMENTATION_FAILED" not in out, "Synthetic instrumentation did not pass"
 assert "INSTRUMENTATION_STATUS_CODE: -3" not in out and "INSTRUMENTATION_STATUS_CODE: -4" not in out, "Skipped or assumption-failed test"
+assert "class=com.example.iranplatereader.app.ui.export.LocalExportDocumentTest" in out and "test=exportRequestsLocalDestinationWithoutChangingFileTypeOrName" in out, "Local-only destination contract was not exercised"
+assert int(match.group(1)) >= 46, "Synthetic instrumentation count below baseline plus new test"
 print("Synthetic instrumentation passed:",match.group(1),"tests")
 PY
 # The test writes measured in-process PSS and elapsed decoder throughput to a
