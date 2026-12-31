@@ -60,10 +60,12 @@ class AdaptiveNavigationTest {
         compose.onNodeWithText("انتخاب فایل ویدئو").performScrollTo().assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithText("شروع دوربین موبایل").performScrollTo().assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithText("توقف دوربین").assertDoesNotExist()
-        // The current candidate is intentionally blocked; a larger font must
-        // not expose a model activation control or obscure the status.
-        compose.onNodeWithText("مجوز مدل در انتظار بررسی است", substring = true)
-            .performScrollTo().assertIsDisplayed()
+        // The owner enabled the model, so a larger font must show the import note
+        // without exposing a model activation control on the import page.
+        compose.onNodeWithText(
+            "برای تشخیص، مدل آفلاین معتبر لازم است؛ بدون مدل فقط پیش‌نمایش ممکن است.",
+            substring = true,
+        ).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("انتخاب مدل آفلاین").assertDoesNotExist()
     }
 
