@@ -187,6 +187,7 @@ class OperationalScreensAuditTest {
         }
         selectDarkTheme()
         screen("DASHBOARD", "داشبورد")
+        compose.onNodeWithTag("app-brand-icon").assertIsDisplayed()
         expect("پیش‌نمایش و رمزگشایی محلی")
         expect("نسخهٔ مهندسی V1: مدل غیرفعال است؛ تشخیص خودکار انجام نمی‌شود.")
         compose.waitUntil(10_000) {
@@ -310,6 +311,7 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("theme_LIGHT").assertTextContains("✓ روشن")
         snap("21-light-settings", compose.onNodeWithTag("page-title"))
         screen("DASHBOARD", "داشبورد")
+        compose.onNodeWithTag("app-brand-icon").assertIsDisplayed()
         expect("پیش‌نمایش و رمزگشایی محلی")
         expect("نسخهٔ مهندسی V1: مدل غیرفعال است؛ تشخیص خودکار انجام نمی‌شود.")
         compose.waitUntil(10_000) {
