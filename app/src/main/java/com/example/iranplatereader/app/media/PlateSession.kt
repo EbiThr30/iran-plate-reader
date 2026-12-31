@@ -20,6 +20,7 @@ import kotlin.math.max
 /** One serial session per input. Match by recent geometry, never just text. */
 internal class PlateSession(private val kind: SourceKind, private val locator: String? = null) {
     private val project = UUID.randomUUID().toString()
+    internal val groupId: String get() = project
     private val now = Instant.now()
     private class Active(
         val id: String, val result: String, var last: Long, var best: Reading, var box: Hit,
@@ -37,11 +38,56 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
         reading: Reading,
         evidenceSource: (() -> Bitmap)? = null,
     ) {
+        recordFrame(db, store, bitmap, ticks, listOf(reading), evidenceSource)
+    }
+
+    /**
+     * Match the whole frame against a snapshot of the prior groups. A detector
+     * iteration order must never choose one of several plausible associations.
+     * These are plate-region groups, not independently detected vehicles.
+     */
+    suspend fun recordFrame(
+        db: PlateReaderDatabase,
+        store: EvidenceStore,
+        bitmap: Bitmap,
+        ticks: Long,
+        readings: List<Reading>,
+        evidenceSource: (() -> Bitmap)? = null,
+    ) {
+        active.removeAll { ticks < it.last || ticks - it.last > 1_500_000L }
+        val candidates = readings.map { reading ->
+            active.filter { ticks > it.last && it.box.overlaps(reading.box) }
+        }
+        // Require a geometrically unique match in both directions, even when
+        // text would filter out a competing group. OCR is not vehicle identity.
+        val usage = mutableMapOf<Active, Int>()
+        candidates.forEach { groups ->
+            groups.forEach { group -> usage[group] = (usage[group] ?: 0) + 1 }
+        }
+        val matches = candidates.mapIndexed { index, groups ->
+            val group = groups.singleOrNull()
+            val reading = readings[index]
+            group?.takeIf { candidate ->
+                usage[candidate] == 1 &&
+                    (!reading.valid || !candidate.best.valid || candidate.best.text == reading.text)
+            }
+        }
+        readings.forEachIndexed { index, reading ->
+            currentCoroutineContext().ensureActive()
+            recordOne(db, store, bitmap, ticks, reading, matches[index], evidenceSource)
+        }
+    }
+
+    private suspend fun recordOne(
+        db: PlateReaderDatabase,
+        store: EvidenceStore,
+        bitmap: Bitmap,
+        ticks: Long,
+        reading: Reading,
+        previous: Active?,
+        evidenceSource: (() -> Bitmap)?,
+    ) {
         val b = reading.box
-        active.removeAll { ticks - it.last > 1_500_000L || ticks < it.last }
-        val candidates = active.filter { ticks > it.last && it.box.overlaps(b) &&
-            (!reading.valid || !it.best.valid || it.best.text.zip(reading.text).count { (a,b) -> a != b } <= 1) }
-        val previous = candidates.singleOrNull()
         val track = previous?.id ?: UUID.randomUUID().toString()
         val result = previous?.result ?: UUID.randomUUID().toString()
         val observation = UUID.randomUUID().toString()
@@ -165,10 +211,8 @@ internal class PlateProcessor(
             { higherResolution ?: render().also { higherResolution = it } }
         }
         try {
-            for (r in model.predict(bitmap, keepUnreadable = renderEvidence != null)) {
-                currentCoroutineContext().ensureActive()
-                session.record(db, store, bitmap, timeUs, r, evidenceSource)
-            }
+            val readings = model.predict(bitmap, keepUnreadable = true)
+            session.recordFrame(db, store, bitmap, timeUs, readings, evidenceSource)
             return session.count
         } finally {
             higherResolution?.takeUnless { it === bitmap }?.recycle()

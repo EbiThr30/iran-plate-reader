@@ -31,6 +31,8 @@ data class ZipEvidenceAssociation(
     val firstSeenTimestamp: ExportTimestamp? = null,
     val lastSeenTimestamp: ExportTimestamp? = null,
     val observationCount: Int? = null,
+    val duplicateDecisions: String? = null,
+    val observationTimes: String? = null,
 )
 
 /** Limits bound the in-memory evidence retained while constructing the embedded workbook. */
@@ -340,6 +342,8 @@ the JSON report retains the original values.
             "اولین زمان در منبع",
             "آخرین زمان در منبع",
             "تعداد مشاهده",
+            "تصمیم‌های تکراری",
+            "زمان مشاهدات در منبع",
         )
     private fun writeCsv(output: OutputStream, session: ExportSession, files: List<EvidenceFiles>,
                          archiveLinks: Boolean = true) {
@@ -385,6 +389,8 @@ the JSON report retains the original values.
             evidence.association.firstSeenTimestamp?.sourceTimestamp?.toIso8601Duration(),
             evidence.association.lastSeenTimestamp?.sourceTimestamp?.toIso8601Duration(),
             evidence.association.observationCount?.toString(),
+            evidence.association.duplicateDecisions,
+            evidence.association.observationTimes,
         )
     }
 
@@ -426,6 +432,8 @@ the JSON report retains the original values.
             "frameImageId" to evidence.association.bestFrame.toString(),
             "cropImageId" to evidence.association.plateCrop.toString(),
             "observationId" to record.selectedObservationId?.toString(),
+            "duplicateDecisions" to evidence.association.duplicateDecisions,
+            "observationTimes" to evidence.association.observationTimes,
         )
         val values = fields.entries.joinToString(",") { (key, value) ->
             "${jsonString(key)}:${value?.let(::jsonString) ?: "null"}"
@@ -526,7 +534,7 @@ the JSON report retains the original values.
 
     private fun writeWorksheet(output: OutputStream, session: ExportSession, files: List<EvidenceFiles>,
                                archiveLinks: Boolean) {
-        output.utf8("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols><col min="14" max="15" width="16" customWidth="1"/></cols><sheetData>""")
+        output.utf8("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><cols><col min="14" max="15" width="16" customWidth="1"/></cols><sheetData>""")
         output.utf8(buildString {
             appendXlsxRow(1, tableHeader, false)
         })

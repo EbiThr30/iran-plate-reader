@@ -267,7 +267,10 @@ internal class Engine(file: File) : Closeable {
     }
 
     override fun close() {
-        session.close()
-        canvasImage.recycle()
+        try {
+            session.close()
+        } finally {
+            canvasImage.recycle()
+        }
     }
 }

@@ -71,9 +71,17 @@ internal fun ExportScreen(
                     try {
                         val count = withContext(Dispatchers.IO) {
                             val store = EvidenceStore(context)
+                            // Include only decision types. Never expose IDs or plates from unselected rows.
+                            val decisions = com.example.iranplatereader.app.ui.batch.DuplicateAuditStore(context).use { audit ->
+                                audit.history().flatMap { (pair, actions) ->
+                                    listOf(pair.first, pair.second).filter { it in selected }.map { it to actions.last().action.name }
+                                }.groupBy({ it.first }, { it.second }).mapValues { (_, values) ->
+                                    values.groupingBy { it }.eachCount().toSortedMap().entries.joinToString(" | ") { "${it.key}=${it.value}" }
+                                }
+                            }
                             store.keepImagesDuringExport {
                                 writeBatch(database, owner, extension, store, selected, expected,
-                                    stagingDirectory = context.cacheDir) {
+                                    stagingDirectory = context.cacheDir, decisions = decisions) {
                                     checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
                                 }
                             }
@@ -127,9 +135,10 @@ internal fun ExportScreen(
 internal suspend fun writeBatch(
     db: PlateReaderDatabase, batchId: String, extension: String,
     evidence: EvidenceImageSource, selected: Set<String>, expected: List<ReviewRecord>? = null,
-    stagingDirectory: File? = null, open: () -> OutputStream,
+    stagingDirectory: File? = null, decisions: Map<String, String> = emptyMap(), open: () -> OutputStream,
 ): Int {
     require(selected.isNotEmpty())
+    val timelines = mutableMapOf<String, String>()
     val (batch, trackData, source) = db.withTransaction {
         val data = RoomBatchRepository(db).load(batchId)
         val currentBatch = requireNotNull(data.batch)
@@ -145,6 +154,11 @@ internal suspend fun writeBatch(
             val track = tracks.getValue(record.entry.trackId)
             val observation = requireNotNull(db.plateObservationDao().findById(requireNotNull(result.selectedObservationId)))
             require(observation.trackId == track.id)
+            val times = db.plateObservationDao().getByTrackInTimestampOrder(track.id)
+            // Bound worksheet cells for long tracks. The stored observation history remains intact.
+            timelines[track.id] = times.take(256).joinToString(" | ") {
+                SourceTimestamp(it.timestampTicks, SourceTimebase(it.timebaseNumerator, it.timebaseDenominator)).toIso8601Duration()
+            } + if (times.size > 256) " … (+${times.size - 256})" else ""
             Triple(record, track, observation)
         }
         Triple(currentBatch, recordEvidence, requireNotNull(db.projectDao().findById(projectId)).toDomain().source)
@@ -175,7 +189,7 @@ internal suspend fun writeBatch(
         val trackTimebase = SourceTimebase(track.timebaseNumerator, track.timebaseDenominator)
         fun trackTime(ticks: Long) = ExportTimestamp.fromSource(SourceTimestamp(ticks, trackTimebase), source)
         images[id] = ZipEvidenceAssociation(frame, crop, source.kind, frameTime,
-            trackTime(track.firstSeenTicks), trackTime(track.lastSeenTicks), track.observationCount)
+            trackTime(track.firstSeenTicks), trackTime(track.lastSeenTicks), track.observationCount, decisions[entry.id], timelines[track.id])
         VehicleResult(id, trackId, result.selectedObservationId?.let { ObservationId.parse(it) },
             result.originalOcrText, result.normalizedOcrText, record.plate, result.confidence,
             status, entry.reviewedAtSeconds?.let { Instant.ofEpochSecond(it, entry.reviewedAtNanos?.toLong() ?: 0L) },

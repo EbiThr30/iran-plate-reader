@@ -220,8 +220,27 @@ data class LocalReviewCounts(
     val rejected: Int,
 )
 
+data class DashboardCounts(
+    val total: Int, val pending: Int, val confirmed: Int, val rejected: Int,
+    val recognized: Int, val unreadable: Int, val observations: Int, val tracks: Int,
+)
+
 @Dao
 interface PlateEntryDao {
+    @Query("""
+        SELECT COUNT(*) AS total,
+            COUNT(CASE WHEN e.review_status = 'needs_review' THEN 1 END) AS pending,
+            COUNT(CASE WHEN e.review_status = 'human_confirmed' THEN 1 END) AS confirmed,
+            COUNT(CASE WHEN e.review_status = 'rejected' THEN 1 END) AS rejected,
+            COUNT(CASE WHEN TRIM(COALESCE(e.manual_plate_text, r.plate_text, '')) <> '' THEN 1 END) AS recognized,
+            COUNT(CASE WHEN TRIM(COALESCE(e.manual_plate_text, r.plate_text, '')) = '' THEN 1 END) AS unreadable,
+            (SELECT COUNT(*) FROM plate_observations) AS observations,
+            COUNT(DISTINCT e.track_id) AS tracks
+        FROM plate_entries e LEFT JOIN vehicle_results r
+          ON r.id = e.vehicle_result_id AND r.track_id = e.track_id
+    """)
+    suspend fun dashboardCounts(): DashboardCounts
+
     @Upsert
     suspend fun upsert(entry: PlateEntryEntity)
 

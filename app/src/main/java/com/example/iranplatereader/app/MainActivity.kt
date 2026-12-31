@@ -112,6 +112,7 @@ import java.util.Calendar
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(android.R.style.Theme_Material_Light_NoActionBar)
         super.onCreate(savedInstanceState)
         val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(applicationContext))
         enableEdgeToEdge()
@@ -373,7 +374,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    var counts by remember { mutableStateOf<List<Int>?>(null) }
+    var counts by remember { mutableStateOf<List<Int?>?>(null) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
     var refreshRequest by remember { mutableIntStateOf(0) }
@@ -399,10 +400,16 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
             try {
                 counts = withContext(Dispatchers.IO) {
                     val database = LocalUiDatabase.get(context)
-                    // One aggregate SELECT is an atomic read snapshot without a writer lock.
-                    database.plateEntryDao().localReviewCounts().let {
-                        listOf(it.total, it.pending, it.confirmed, it.rejected)
-                    }
+                    val stats = database.plateEntryDao().dashboardCounts()
+                    val links = try {
+                        com.example.iranplatereader.app.ui.batch.DuplicateWorkflow(context, database)
+                            .use { it.refresh() }.takeIf { it.recordsCount == stats.total }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) { null }
+                    listOf(stats.total, stats.pending, stats.confirmed, stats.rejected,
+                        stats.recognized, stats.unreadable, stats.observations, stats.tracks,
+                        links?.pendingCount, links?.logicalRecordCount)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -451,6 +458,12 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
             "در انتظار بازبینی" to colors.tertiary,
             "تأیید دستی" to colors.primary,
             "رد شده" to colors.error,
+            "دارای متن پلاک (شامل دستی)" to colors.primary,
+            "بدون متن پلاک" to colors.tertiary,
+            "مشاهده‌های ثبت‌شده" to colors.primary,
+            "مسیرهای ثبت‌شدهٔ پلاک" to colors.primary,
+            "موارد مشکوک به تکرار" to colors.tertiary,
+            "رکوردها پس از پیوند دستی" to colors.primary,
         )
         metrics.indices.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

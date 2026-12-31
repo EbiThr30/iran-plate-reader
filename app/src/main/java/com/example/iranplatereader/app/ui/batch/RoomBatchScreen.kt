@@ -65,6 +65,7 @@ internal fun RoomBatchScreen(
     pageTitle: String = "گروه‌ها و بازبینی",
     historyView: Boolean = false,
     showGroupDateFilter: Boolean = true,
+    initialBatchId: String? = null,
 ) {
     val context = LocalContext.current
     val database = remember(context.applicationContext, databaseOverride) {
@@ -76,7 +77,8 @@ internal fun RoomBatchScreen(
     // The production UI handle lives for the application process. A supplied
     // test/database override remains caller-owned; neither closes on navigation.
     val scope = rememberCoroutineScope()
-    var batchId by remember { mutableStateOf<String?>(null) }
+    var batchId by remember(initialBatchId) { mutableStateOf(initialBatchId) }
+    var duplicatesOpen by remember { mutableStateOf(false) }
     var recordId by remember { mutableStateOf<String?>(null) }
     var snapshot by remember { mutableStateOf<BatchSnapshot?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -181,8 +183,9 @@ internal fun RoomBatchScreen(
     }
     val currentRecord = snapshot?.records?.firstOrNull { it.entry.id == recordId }
     LaunchedEffect(recordId, currentRecord?.plate) { plate = currentRecord?.plate.orEmpty() }
-    BackHandler(enabled = !busy && (recordId != null || batchId != null)) {
-        if (recordId != null) recordId = null else { snapshot = null; batchId = null }
+    BackHandler(enabled = !busy && (duplicatesOpen || recordId != null || batchId != null)) {
+        if (duplicatesOpen) duplicatesOpen = false
+        else if (recordId != null) recordId = null else { snapshot = null; batchId = null }
     }
 
     Column(
@@ -202,8 +205,13 @@ internal fun RoomBatchScreen(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("تلاش دوباره") }
             }
         }
+        if (!busy) OutlinedButton(onClick = { duplicatesOpen = !duplicatesOpen },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("duplicates_screen")) {
+            Text(if (duplicatesOpen) "بازگشت به بازبینی" else "بررسی احتمال تکرار")
+        }
         val data = snapshot
-        if (data != null && !busy) {
+        if (duplicatesOpen && !busy) DuplicateReviewPanel(database, databaseOverride != null)
+        else if (data != null && !busy) {
             if (batchId == null) {
                 val dateRange = parseReviewDateRange(dateStart, dateEnd)
                 val shownBatches = filterReviewBatches(
@@ -554,7 +562,7 @@ internal fun ReviewNotice(text: String, warning: Boolean = false, announce: Bool
 }
 
 @Composable
-private fun ReviewStateLabel(status: String?, prefix: String = "") {
+internal fun ReviewStateLabel(status: String?, prefix: String = "") {
     val colors = MaterialTheme.colorScheme
     val symbol = when (status) {
         "human_confirmed" -> "✓"
@@ -604,7 +612,7 @@ private fun storageError(failure: Exception): String =
     "خواندن یا ذخیره انجام نشد (${failure.javaClass.simpleName})؛ دوباره تلاش کنید."
 
 @Composable
-private fun EvidencePreview(
+internal fun EvidencePreview(
     id: String, description: String, offerContrast: Boolean = false, thumbnail: Boolean = false,
     onReady: ((Boolean) -> Unit)? = null,
 ) = androidx.compose.runtime.key(id) {

@@ -10,6 +10,7 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name="com.example.iranplatereader.app.MainActivity"
+            android:theme="@style/EtLaunchTheme"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

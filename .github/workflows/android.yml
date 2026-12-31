@@ -70,7 +70,7 @@ jobs:
           suites = [ET.parse(p).getroot() for p in Path(".").glob("**/build/test-results/*/TEST-*.xml")]
           totals = {k:sum(int(s.get(k,0)) for s in suites) for k in ("tests","skipped","failures","errors")}
           print(totals)
-          assert totals["tests"] > 0 and all(totals[k] == 0 for k in ("skipped","failures","errors")), totals
+          assert totals["tests"] >= 299 and all(totals[k] == 0 for k in ("skipped","failures","errors")), totals
           for name in ("GuardsTest","LocalModelTest","LocalModelStatusPresentationTest","ScaleRetryTest",
                        "IranianYoloTest","PlateSessionTest","ModelTensorContractTest",
                        "PipelineFrameProcessorTest","FrameEvidenceSelectionTest","OpaquePassageRegressionTest",
@@ -97,13 +97,14 @@ jobs:
           retention-days: 14
 
       - name: Upload emulator smoke APK pair
-        if: ((github.ref == 'refs/heads/integration/final-offline-20261231' || github.ref == 'refs/heads/kilo/owner-activation-final' || github.ref == 'refs/heads/claude/complete' || github.ref == 'refs/heads/team/android-product' || github.ref == 'refs/heads/dot/combined-ui-product-20261230' || github.ref == 'refs/heads/dot/master-v2-theme-a11y' || github.ref == 'refs/heads/dot/v4-emulator-stability-20261230' || github.ref == 'refs/heads/dot/v5-dashboard-truthful-20261230' || github.ref == 'refs/heads/integration/v4-v5' || github.ref == 'refs/heads/audit/model-license-metadata-20261230' || github.ref == 'refs/heads/dot/phone-feedback-ui-20261231' || github.ref == 'refs/heads/dot/phone-accessibility-polish-20261231' || github.ref == 'refs/heads/dot/worktree-reference-inventory-20261231' || github.ref == 'refs/heads/main') && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
+        if: ((github.ref == 'refs/heads/integration/ET-final-completion' || github.ref == 'refs/heads/integration/final-offline-20261231' || github.ref == 'refs/heads/kilo/owner-activation-final' || github.ref == 'refs/heads/claude/complete' || github.ref == 'refs/heads/team/android-product' || github.ref == 'refs/heads/dot/combined-ui-product-20261230' || github.ref == 'refs/heads/dot/master-v2-theme-a11y' || github.ref == 'refs/heads/dot/v4-emulator-stability-20261230' || github.ref == 'refs/heads/dot/v5-dashboard-truthful-20261230' || github.ref == 'refs/heads/integration/v4-v5' || github.ref == 'refs/heads/audit/model-license-metadata-20261230' || github.ref == 'refs/heads/dot/phone-feedback-ui-20261231' || github.ref == 'refs/heads/dot/phone-accessibility-polish-20261231' || github.ref == 'refs/heads/dot/worktree-reference-inventory-20261231' || github.ref == 'refs/heads/main') && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
         uses: actions/upload-artifact@v4
         with:
           name: synthetic-emulator-apks
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            core/database/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
           retention-days: 2
 
@@ -146,7 +147,7 @@ jobs:
 
 
   synthetic-emulator:
-    if: ((github.ref == 'refs/heads/integration/final-offline-20261231' || github.ref == 'refs/heads/kilo/owner-activation-final' || github.ref == 'refs/heads/claude/complete' || github.ref == 'refs/heads/team/android-product' || github.ref == 'refs/heads/dot/combined-ui-product-20261230' || github.ref == 'refs/heads/dot/master-v2-theme-a11y' || github.ref == 'refs/heads/dot/v4-emulator-stability-20261230' || github.ref == 'refs/heads/dot/v5-dashboard-truthful-20261230' || github.ref == 'refs/heads/integration/v4-v5' || github.ref == 'refs/heads/audit/model-license-metadata-20261230' || github.ref == 'refs/heads/dot/phone-feedback-ui-20261231' || github.ref == 'refs/heads/dot/phone-accessibility-polish-20261231' || github.ref == 'refs/heads/dot/worktree-reference-inventory-20261231' || github.ref == 'refs/heads/main') && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
+    if: ((github.ref == 'refs/heads/integration/ET-final-completion' || github.ref == 'refs/heads/integration/final-offline-20261231' || github.ref == 'refs/heads/kilo/owner-activation-final' || github.ref == 'refs/heads/claude/complete' || github.ref == 'refs/heads/team/android-product' || github.ref == 'refs/heads/dot/combined-ui-product-20261230' || github.ref == 'refs/heads/dot/master-v2-theme-a11y' || github.ref == 'refs/heads/dot/v4-emulator-stability-20261230' || github.ref == 'refs/heads/dot/v5-dashboard-truthful-20261230' || github.ref == 'refs/heads/integration/v4-v5' || github.ref == 'refs/heads/audit/model-license-metadata-20261230' || github.ref == 'refs/heads/dot/phone-feedback-ui-20261231' || github.ref == 'refs/heads/dot/phone-accessibility-polish-20261231' || github.ref == 'refs/heads/dot/worktree-reference-inventory-20261231' || github.ref == 'refs/heads/main') && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
     needs: [build-test-lint, dataset-tests, local-agent-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -169,6 +170,7 @@ jobs:
           mkdir -p smoke-pair
           cp "$(find smoke-apks -name app-debug.apk -type f -print -quit)" smoke-pair/
           cp "$(find smoke-apks -name app-debug-androidTest.apk -type f -print -quit)" smoke-pair/
+          cp "$(find smoke-apks -name database-debug-androidTest.apk -type f -print -quit)" smoke-pair/database.apk
           bash tools/emulator/run-synthetic-ci.sh smoke-pair
       - name: Save synthetic run result
         if: always()
@@ -177,6 +179,7 @@ jobs:
           name: synthetic-emulator-results
           path: |
             instrumentation.log
+            migrations.log
             emulator-boot.log
             decoder-ten-minute.json
           if-no-files-found: ignore

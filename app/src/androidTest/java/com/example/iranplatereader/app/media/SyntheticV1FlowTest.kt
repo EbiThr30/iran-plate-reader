@@ -81,15 +81,25 @@ class SyntheticV1FlowTest {
                     for (format in listOf("csv", "xlsx", "zip")) {
                         val file = File.createTempFile("lpi-synthetic-check-", ".$format", context.cacheDir)
                         files += file
-                        assertEquals(1, writeBatch(db, batch.id, format, store, ids, listOf(approved)) {
+                        assertEquals(1, writeBatch(db, batch.id, format, store, ids, listOf(approved), decisions = mapOf(approved.entry.id to "KEEP_SEPARATE=1")) {
                             file.outputStream()
                         })
                         assertTrue(file.length() > 0)
                         when (format) {
-                            "csv" -> assertTrue(file.readText().contains("TEST-CORRECTED"))
+                            "csv" -> {
+                                val csv = file.readText()
+                                assertTrue(csv.startsWith("\uFEFFشماره پلاک"))
+                                assertTrue(csv.contains("TEST-CORRECTED"))
+                                assertTrue(csv.contains("KEEP_SEPARATE=1"))
+                                assertTrue(csv.contains("human_confirmed"))
+                            }
                             "xlsx" -> ZipFile(file).use { zip ->
                                 val names = zip.entries().asSequence().map { it.name }.toList()
                                 assertTrue("xl/worksheets/sheet1.xml" in names)
+                                val xml = zip.getInputStream(zip.getEntry("xl/worksheets/sheet1.xml")).bufferedReader().use { it.readText() }
+                                assertTrue(xml.contains("rightToLeft=\"1\""))
+                                assertTrue(xml.contains("TEST-CORRECTED"))
+                                assertTrue(xml.contains("KEEP_SEPARATE=1"))
                                 assertEquals(2, names.count { it.startsWith("xl/media/") })
                             }
                             "zip" -> ZipFile(file).use { zip ->

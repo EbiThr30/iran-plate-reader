@@ -205,6 +205,45 @@ class PlateSessionTest {
         assertEquals(3, db.vehicleTrackDao().getByProject(projectId).size)
     }
 
+    @Test fun sameFrameCompetitionNeverSelectsFirstDetectionByIterationOrder() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 100f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+        val concurrent = listOf(
+            Reading(box.copy(x = 135f), "12ب34567", .95f),
+            Reading(box.copy(x = 185f), "12ب34567", .9f),
+        )
+        // Both overlap the old group (IoU .6) but they are distinct detections.
+        session.recordFrame(db, store, bitmap, 100_000L, concurrent)
+        assertEquals(3, session.count)
+        val tracks = db.vehicleTrackDao().getByProject(session.groupId)
+        assertEquals(3, tracks.size)
+        assertTrue(tracks.all { it.observationCount == 1 })
+    }
+
+    @Test fun conflictingCompleteReadAtSameRegionIsASeparateReviewRecord() =
+        withSession { session, db, store, bitmap ->
+            val box = Hit(0, .9f, 160f, 100f, 100f, 36f)
+            session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+            session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34568", .95f))
+            assertEquals(2, session.count)
+            val tracks = db.vehicleTrackDao().getByProject(session.groupId)
+            assertTrue(tracks.all { it.observationCount == 1 })
+            assertEquals(2, db.plateEntryDao().getByBatch(session.groupId).size)
+        }
+
+    @Test fun geometricallyAmbiguousObservationCannotBeDisambiguatedByOcrAlone() =
+        withSession { session, db, store, bitmap ->
+            val box = Hit(0, .9f, 150f, 100f, 100f, 36f)
+            session.recordFrame(db, store, bitmap, 0, listOf(
+                Reading(box.copy(x = 120f), "12ب34567", .83f),
+                Reading(box.copy(x = 180f), "89ی12345", .83f),
+            ))
+            // Both old groups overlap the new region (IoU 70/130 > .45).
+            session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .95f))
+            assertEquals(3, session.count)
+            assertTrue(db.vehicleTrackDao().getByProject(session.groupId).all { it.observationCount == 1 })
+        }
+
     @Test fun equalTimestampsCreateSeparateTrack() = withSession { session, db, store, bitmap ->
         val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
         session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .83f))

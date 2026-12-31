@@ -67,6 +67,7 @@ class RoomBatchRepositoryTest {
             assertEquals("99ی123", record.plate)
             assertEquals("human_confirmed", record.entry.reviewStatus)
             assertEquals(LocalReviewCounts(2, 1, 1, 0), db.plateEntryDao().localReviewCounts())
+            assertEquals(com.example.iranplatereader.core.database.DashboardCounts(2, 1, 1, 0, 1, 1, 1, 2), db.plateEntryDao().dashboardCounts())
             assertNotNull(record.entry.reviewedAtSeconds)
             assertEquals("manual violation", record.violation)
             assertEquals("custom", record.address)

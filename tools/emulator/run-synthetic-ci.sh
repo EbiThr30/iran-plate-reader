@@ -35,7 +35,7 @@ done
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug.apk"
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug-androidTest.apk"
 # Synthetic assets, Room and a weight-free ONNX operator. Never load owner weights in CI.
-CLASSES="com.example.iranplatereader.app.media.OnnxNativeSmokeTest,com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.SyntheticV1FlowTest,com.example.iranplatereader.app.media.EvidenceBoundsPersistenceTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.ui.batch.RoomBatchRepositoryTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest,com.example.iranplatereader.app.ui.export.LocalExportDocumentTest"
+CLASSES="com.example.iranplatereader.app.media.OnnxNativeSmokeTest,com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.SyntheticV1FlowTest,com.example.iranplatereader.app.media.EvidenceBoundsPersistenceTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.ui.batch.RoomBatchRepositoryTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest,com.example.iranplatereader.app.ui.export.LocalExportDocumentTest,com.example.iranplatereader.app.ui.batch.DuplicateWorkflowTest"
 timeout 600 "$ADB" -s "$SERIAL" shell am instrument -w -r -e class "$CLASSES" \
   com.example.iranplatereader.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
 # Pull only predeclared app-private synthetic screenshots from the isolated emulator.
@@ -71,7 +71,7 @@ import re
 from pathlib import Path
 out=Path("instrumentation.log").read_text()
 match=re.search(r"^OK \(([1-9][0-9]*) tests?\)\s*$",out,re.MULTILINE)
-assert match and "FAILURES!!!" not in out and "INSTRUMENTATION_FAILED" not in out, "Synthetic instrumentation did not pass"
+assert match and int(match.group(1)) >= 48 and "FAILURES!!!" not in out and "INSTRUMENTATION_FAILED" not in out, "Synthetic instrumentation did not pass"
 assert "INSTRUMENTATION_STATUS_CODE: -3" not in out and "INSTRUMENTATION_STATUS_CODE: -4" not in out, "Skipped or assumption-failed test"
 assert "executesFloatNegationThroughAndroidJni" in out, "ONNX JNI test was not discovered"
 assert "class=com.example.iranplatereader.app.ui.export.LocalExportDocumentTest" in out and "test=exportRequestsLocalDestinationWithoutChangingFileTypeOrName" in out, "Local-only destination contract was not exercised"
@@ -97,3 +97,12 @@ assert report["process_death_recovery"] == "NOT MEASURED"
 print("Synthetic emulator decoder benchmark (includes replay, excludes real inference and other processes):")
 print(json.dumps(report, indent=2))
 PYBENCHMARK
+
+# Library instrumentation is self-contained and uses synthetic databases.
+"$ADB" -s "$SERIAL" install -t "$APKS/database.apk"
+timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -r \
+  com.example.iranplatereader.core.database.test/androidx.test.runner.AndroidJUnitRunner | tee migrations.log
+grep -Eq '^OK .*tests?' migrations.log
+grep -q 'PlateReaderDatabaseMigrationTest' migrations.log
+grep -q 'ObservationOwnershipTest' migrations.log
+if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_STATUS_CODE: -(3|4)' migrations.log; then exit 1; fi
