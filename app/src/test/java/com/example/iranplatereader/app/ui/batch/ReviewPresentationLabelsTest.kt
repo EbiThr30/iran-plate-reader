@@ -12,4 +12,18 @@ class ReviewPresentationLabelsTest {
         }
         assertEquals("نامعلوم", isolateReviewTimeForRtl("نامعلوم"))
     }
+
+    @Test fun plateDisplayKeepsLogicalSlotsAndRegionSeparateInPersianText() {
+        for (digits in listOf("1234567", "۱۲۳۴۵۶۷", "١٢٣٤٥٦٧")) {
+            for (letter in "بپعقکلی") {
+                val raw = digits.take(2) + letter + digits.drop(2)
+                val label = reviewPlateLabel(raw)
+                assertEquals(raw, label.filter { it.isLetterOrDigit() })
+                assertEquals(normalizePlateSearch(raw), normalizePlateSearch(label))
+                assertTrue(label.endsWith(" " + digits.takeLast(2) + "\u2069"))
+            }
+        }
+        assertEquals("پلاک خوانده نشده", reviewPlateLabel(" "))
+        assertEquals("TEST-CORRECTED", reviewPlateLabel("TEST-CORRECTED"))
+    }
 }

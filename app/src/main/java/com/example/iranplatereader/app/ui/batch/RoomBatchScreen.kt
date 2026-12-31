@@ -277,7 +277,7 @@ internal fun RoomBatchScreen(
                 OutlinedButton(onClick = { recordId = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("بازگشت به رکوردها") }
                 ReviewPanel("بازبینی رکورد", Modifier.testTag("review_detail_panel")) {
                     ReviewStateLabel(record.entry.reviewStatus, prefix = "وضعیت بازبینی این رکورد: ")
-                    Text(record.plate ?: "پلاک خوانده نشده", style = MaterialTheme.typography.titleLarge)
+                    Text(reviewPlateLabel(record.plate), style = MaterialTheme.typography.titleLarge)
                     record.track?.let { track ->
                         ReviewSupportingText("بازهٔ عبور در ساعت منبع: " + isolateReviewTimeForRtl(sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator)) +
                             " تا " + isolateReviewTimeForRtl(sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator)))
@@ -308,7 +308,7 @@ internal fun RoomBatchScreen(
                     if (record.plate.isNullOrBlank()) {
                         val raw = record.result?.originalOcrText?.takeIf { it.isNotBlank() }
                         Text(if (raw == null) "پلاک خوانده نشده؛ تصویر را بررسی کنید."
-                            else "خوانش پیشنهادی تأییدنشده: $raw")
+                            else "خوانش پیشنهادی تأییدنشده: ${reviewPlateLabel(raw)}")
                     }
                 }
                 ReviewPanel("ثبت دستی", Modifier.testTag("review_manual_panel")) {
@@ -444,7 +444,7 @@ internal fun RoomBatchScreen(
                                     }, modifier = Modifier.semantics { contentDescription = "انتخاب این کارت" })
                                     OutlinedButton(onClick = { recordId = record.entry.id },
                                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("record_${record.entry.id}")) {
-                                        Text("بازبینی — ${record.plate ?: "پلاک خوانده نشده"}")
+                                        Text("بازبینی — ${reviewPlateLabel(record.plate)}")
                                     }
                                 }
                                 ReviewStateLabel(record.entry.reviewStatus)

@@ -128,6 +128,31 @@ class RoomBatchScreenTest {
         compose.onNodeWithTag("date_start").performTextClearance()
     }
 
+    @Test
+    fun historyNameAndSourceFiltersCombineAndClear() {
+        runBlocking {
+            db.projectDao().insert(ProjectEntity("video", "synthetic video", 1, 0, "VIDEO_FILE", null, 1, 1))
+            db.projectDao().insert(ProjectEntity("camera", "synthetic camera", 1, 0, "LIVE_CAMERA", null, 1, 1))
+            db.batchDao().upsert(BatchEntity("v", "گروه ۱۲", "video", 1, 0))
+            db.batchDao().upsert(BatchEntity("c", "گروه ۱۲", "camera", 1, 0))
+            db.batchDao().upsert(BatchEntity("other", "گروه ۹۹", "video", 1, 0))
+        }
+        compose.setContent { MaterialTheme { RoomBatchScreen(db, pageTitle = "تاریخچه", historyView = true) } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("batch_v").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("history_search").performScrollTo().performTextInput("12")
+        compose.onNodeWithTag("batch_v").assertExists()
+        compose.onNodeWithTag("batch_c").assertExists()
+        compose.onNodeWithTag("batch_other").assertDoesNotExist()
+        compose.onNodeWithTag("history_source_VIDEO_FILE").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("batch_v").assertExists()
+        compose.onNodeWithTag("batch_c").assertDoesNotExist()
+        compose.onNodeWithTag("history_clear_filters").performScrollTo().performClick()
+        compose.onNodeWithTag("history_source_all").assertIsSelected()
+        compose.onNodeWithTag("batch_v").assertExists()
+        compose.onNodeWithTag("batch_c").assertExists()
+        compose.onNodeWithTag("batch_other").assertExists()
+    }
+
     /** Default UI handle remains usable after real composition removal. Run
      * only on the synthetic, empty disposable emulator, never an operator DB. */
     @Test
