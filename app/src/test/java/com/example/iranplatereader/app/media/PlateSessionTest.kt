@@ -393,4 +393,32 @@ class PlateSessionTest {
         session.record(db, store, bitmap, 700_001L, read(190f))
         assertEquals(2, session.count)
     }
+
+    @Test fun restoredModelSessionReplaysCommittedFramesOnlyOnce() = withSession { _, db, store, bitmap ->
+        val uri = "content://synthetic/checkpoint"
+        val initial = PlateSession(SourceKind.VIDEO_FILE, uri)
+        val options = VideoProcessingOptions(VideoSampling.DETAIL, EvidenceResolution.STANDARD)
+        val empty = initial.snapshot(options)
+        val readings = listOf(Reading(Hit(0, .92f, 85f, 70f, 90f, 25f), "12ب34567", .8f),
+            Reading(Hit(0, .89f, 220f, 110f, 90f, 25f), "12ب34568", .8f))
+        initial.recordFrame(db, store, bitmap, 0L, readings, frameIndex = 0)
+        val (replayed, restoredOptions) = PlateSession.restoreVideo(db, uri, empty)
+        assertEquals(options, restoredOptions)
+        replayed.recordFrame(db, store, bitmap, 0L, readings, frameIndex = 0)
+        val saved = replayed.snapshot(options)
+        assertFalse(saved.contains(readings.first().text))
+        assertTrue(runCatching { PlateSession.restoreVideo(db, "content://other", saved) }.isFailure)
+        assertTrue(runCatching { PlateSession.restoreVideo(db, uri,
+            saved.replace(LocalModel.DIGEST, "wrong")) }.isFailure)
+        val session = PlateSession.restoreVideo(db, uri, saved).first
+        assertEquals(0L, requireNotNull(session.lastSampleUs))
+        session.recordFrame(db, store, bitmap, 100000L, readings, frameIndex = 3)
+        assertEquals(2, session.count)
+        val tracks = db.vehicleTrackDao().getByProject(initial.groupId)
+        assertEquals(2, tracks.size)
+        tracks.forEach { track ->
+            assertEquals(2, track.observationCount)
+            assertEquals(2, db.plateObservationDao().countByTrack(track.id))
+        }
+    }
 }

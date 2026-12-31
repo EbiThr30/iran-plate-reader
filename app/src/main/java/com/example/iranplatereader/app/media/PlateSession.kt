@@ -12,22 +12,25 @@ import com.example.iranplatereader.core.model.NormalizedEvidenceBox
 import java.io.Closeable
 import java.time.Instant
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.*
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 
 /** One serial session per input. Match by recent geometry, never just text. */
-internal class PlateSession(private val kind: SourceKind, private val locator: String? = null) {
-    private val project = UUID.randomUUID().toString()
+internal class PlateSession(private val kind: SourceKind, private val locator: String? = null,
+    private val project: String = UUID.randomUUID().toString(),
+) {
     internal val groupId: String get() = project
     private val now = Instant.now()
     private class Active(
         val id: String, val result: String, var last: Long, var best: Reading, var box: Hit,
         var bestQuality: Double,
     ) {
-        private var previousBox: Hit? = null
-        private var previousTicks = 0L
+        var previousBox: Hit? = null
+        var previousTicks = 0L
 
         fun advance(ticks: Long, region: Hit) {
             previousBox = box
@@ -56,6 +59,61 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
     var count = 0
         private set
 
+    var lastSampleUs: Long? = null
+        private set
+
+    // Persist only active associations. The selected text stays in Room.
+    fun snapshot(options: VideoProcessingOptions): String {
+        require(kind == SourceKind.VIDEO_FILE)
+        fun Hit.coordinates() = JSONArray(listOf(x, y, w, h))
+        val rows = JSONArray()
+        for (a in active) rows.put(JSONObject().put("track", a.id).put("result", a.result)
+            .put("last", a.last).put("box", a.box.coordinates()).put("quality", a.bestQuality)
+            .put("prior", a.previousBox?.coordinates()).put("priorTime", a.previousTicks))
+        return JSONObject().put("version", 1).put("digest", LocalModel.DIGEST)
+            .put("sampling", options.sampling.name).put("resolution", options.evidenceResolution.name)
+            .put("project", project).put("lastSample", lastSampleUs).put("active", rows).toString()
+    }
+
+    companion object {
+        suspend fun restoreVideo(db: PlateReaderDatabase, locator: String, snapshot: String):
+            Pair<PlateSession, VideoProcessingOptions> {
+            val data = JSONObject(snapshot)
+            require(data.getInt("version") == 1 && data.getString("digest") == LocalModel.DIGEST)
+            val options = VideoProcessingOptions(VideoSampling.valueOf(data.getString("sampling")),
+                EvidenceResolution.valueOf(data.getString("resolution")))
+            val id = UUID.fromString(data.getString("project")).toString()
+            val session = PlateSession(SourceKind.VIDEO_FILE, locator, id)
+            fun JSONArray.hit() = Hit(0, 1f, getDouble(0).toFloat(), getDouble(1).toFloat(),
+                getDouble(2).toFloat(), getDouble(3).toFloat())
+            db.withTransaction {
+                session.count = db.vehicleTrackDao().countByProject(id)
+                if (session.count > 0) {
+                    val owner = requireNotNull(db.projectDao().findById(id))
+                    require(owner.sourceKind == SourceKind.VIDEO_FILE.name && owner.sourceLocator == locator)
+                }
+                if (data.has("lastSample")) session.lastSampleUs = data.getLong("lastSample")
+                val rows = data.getJSONArray("active")
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    val track = requireNotNull(db.vehicleTrackDao().findById(row.getString("track")))
+                    require(track.projectId == id)
+                    val result = requireNotNull(db.vehicleResultDao().findById(row.getString("result")))
+                    require(result.trackId == track.id)
+                    val box = row.getJSONArray("box").hit()
+                    val best = Reading(box, result.originalOcrText.orEmpty(), result.confidence?.toFloat() ?: 0f,
+                        result.normalizedOcrText != null)
+                    session.active += Active(track.id, result.id, row.getLong("last"), best, box,
+                        row.getDouble("quality")).apply {
+                        previousBox = row.optJSONArray("prior")?.hit()
+                        previousTicks = row.getLong("priorTime")
+                    }
+                }
+            }
+            return session to options
+        }
+    }
+
     suspend fun record(
         db: PlateReaderDatabase,
         store: EvidenceStore,
@@ -79,6 +137,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
         ticks: Long,
         readings: List<Reading>,
         evidenceSource: (() -> Bitmap)? = null,
+        frameIndex: Long? = null,
     ) {
         active.removeAll { ticks < it.last || ticks - it.last > 1_500_000L }
         val candidates = readings.map { reading ->
@@ -100,8 +159,30 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
         }
         readings.forEachIndexed { index, reading ->
             currentCoroutineContext().ensureActive()
-            recordOne(db, store, bitmap, ticks, reading, matches[index], evidenceSource)
+            // Recover a commit made after the last durable checkpoint, including a partial frame.
+            val key = frameIndex?.let {
+                UUID.nameUUIDFromBytes("$project/$it/$index".toByteArray()).toString()
+            }
+            val saved = key?.let { db.plateObservationDao().findById(it) }
+            if (saved != null) {
+                val track = requireNotNull(db.vehicleTrackDao().findById(saved.trackId))
+                require(track.projectId == project && saved.timestampTicks == ticks && saved.rawOcrText == reading.text)
+                val result = db.vehicleResultDao().getByTrack(track.id).single()
+                val prior = active.singleOrNull { it.id == track.id }
+                if (prior == null) {
+                    active += Active(track.id, result.id, ticks, reading, reading.box, reading.qualityOnInput(bitmap))
+                } else if (prior.last < ticks) {
+                    prior.advance(ticks, reading.box)
+                    if (result.selectedObservationId == saved.id) {
+                        prior.best = reading
+                        prior.bestQuality = reading.qualityOnInput(bitmap)
+                    }
+                }
+            } else {
+                recordOne(db, store, bitmap, ticks, reading, matches[index], evidenceSource, key)
+            }
         }
+        lastSampleUs = ticks
     }
 
     private suspend fun recordOne(
@@ -112,11 +193,12 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
         reading: Reading,
         previous: Active?,
         evidenceSource: (() -> Bitmap)?,
+        replayKey: String?,
     ) {
         val b = reading.box
         val track = previous?.id ?: UUID.randomUUID().toString()
         val result = previous?.result ?: UUID.randomUUID().toString()
-        val observation = UUID.randomUUID().toString()
+        val observation = replayKey ?: UUID.randomUUID().toString()
         val status = "needs_review"
         val score = reading.confidence.toDouble()
         val text = reading.text
@@ -217,11 +299,11 @@ internal class PlateProcessor(
         }
         throw failure
     }
-    private var last: Long? = null
+    private var last: Long? = session.lastSampleUs
     var observationsInFrame = 0
         private set
     fun due(timeUs: Long) = videoSampleDue(last, timeUs, sampleIntervalUs)
-    suspend fun process(bitmap: Bitmap, timeUs: Long, renderEvidence: (() -> Bitmap)? = null): Int {
+    suspend fun process(bitmap: Bitmap, timeUs: Long, frameIndex: Long? = null, renderEvidence: (() -> Bitmap)? = null): Int {
         last = timeUs
         var higherResolution: Bitmap? = null
         val evidenceSource = renderEvidence?.let { render ->
@@ -229,7 +311,7 @@ internal class PlateProcessor(
         }
         try {
             val readings = model.predict(bitmap, keepUnreadable = true)
-            session.recordFrame(db, store, bitmap, timeUs, readings, evidenceSource)
+            session.recordFrame(db, store, bitmap, timeUs, readings, evidenceSource, frameIndex)
             observationsInFrame = readings.size
             return session.count
         } finally {

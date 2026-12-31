@@ -128,6 +128,9 @@ class VideoImportViewModelTest {
         val store = DecodeResumeStore(context)
         val saved = SavedDecode(Uri.parse("content://example/video"), "b".repeat(64), DecodeCheckpoint(3, 42))
         try {
+            val seed = saved.copy(recognition = "synthetic-state", beforeFirstFrame = true)
+            assertTrue(store.save(seed))
+            assertEquals(seed, store.load())
             assertTrue(store.save(saved))
             assertEquals(saved, store.load())
             context.getSharedPreferences("video_decode_resume", 0).edit().putString("index", "bad").commit()
