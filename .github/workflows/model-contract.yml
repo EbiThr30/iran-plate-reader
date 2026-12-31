@@ -1,8 +1,11 @@
-name: Model contract (license gate)
+name: Model installation contract
 on:
   workflow_dispatch:
   push:
     paths:
+      - 'tools/check_android_model.py'
+      - 'tools/test_check_android_model.py'
+      - 'app/src/**/assets/**'
       - '.github/workflows/model-contract.yml'
       - 'docs/LICENSE_DECISION.md'
       - 'docs/MODEL_GATE_DECISION.md'
@@ -14,61 +17,14 @@ on:
   pull_request:
 permissions: {}
 jobs:
-  report-gate:
-    name: Report model license gate state
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Record gate state
-        run: |
-          {
-            echo '## Model artifact contract: guard-pass / SKIP-if-no-model'
-            echo 'Owner risk acceptance recorded in docs/LICENSE_DECISION.md (personal, non-commercial only).'
-            echo 'Candidate revision: 7f974565b3eee64b2b1ec21ee37c0a6c471237a6 (owner-reviewed, publisher license NOT asserted).'
-            echo 'Candidate SHA-256: 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd (LocalModel.kt DIGEST).'
-            echo 'No artifact was acquired and no model inference or compatibility test was executed.'
-            echo 'Real on-device inference is NOT measured in CI; guard checks only.'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
   smoke:
-    name: Model artifact validation guard
+    name: Verify SHA pin, installation policy and weight-free source
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     permissions:
       contents: read
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Verify pinned SHA and absence of model artifacts
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          root = Path(".")
-          pin = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
-          local_model = (root / "app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt").read_text()
-          build_gradle = (root / "app/build.gradle.kts").read_text()
-          assert pin in local_model, "LocalModel.kt SHA pin missing"
-          assert pin in build_gradle, "Gradle SHA pin missing"
-          assert "MODEL_RIGHTS_REVIEWED = true" in local_model, "owner activation flag not set"
-          assert "val modelRightsReviewed = true" in build_gradle, "Gradle owner gate not open"
-          exts = {".onnx", ".pt", ".pth", ".tflite", ".h5", ".pb"}
-          skip_parts = {".git", "build", ".gradle"}
-          weights = [p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in exts and not (skip_parts & set(p.parts))]
-          assert not weights, f"model weights in repo: {weights}"
-          for asset_root in (root / "app/src/main/assets", root / "app/src/androidTest/assets"):
-              if asset_root.exists():
-                  found = [p for p in asset_root.rglob("*") if p.is_file() and p.suffix.lower() in exts]
-                  assert not found, f"model asset in {asset_root}: {found}"
-          model_assets = root / "model-assets"
-          if model_assets.exists():
-              allowed = {".gitkeep", "manifest.json"}
-              found = [p for p in model_assets.rglob("*") if p.is_file() and p.name not in allowed]
-              assert not found, f"unexpected model-assets files: {found}"
-          archives = set()
-          for data_root in (root / "data-collection", root / "benchmark"):
-              if data_root.exists():
-                  archives.update(p for p in data_root.rglob("*") if p.is_file() and p.suffix.lower() in {".zip", ".tar", ".gz", ".7z"})
-          assert not archives, f"dataset archives in repo: {archives}"
-          print("Model artifact validation guard: PASS (pin present; no weights, model assets, or dataset archives)")
-          print("Runtime validation SKIP: no model artifact in CI; deferred to local owner verification.")
-          PY
+      - uses: actions/checkout@v4
+      - run: python3 tools/check_android_model.py
+      - name: Test package checks against valid and broken fixtures
+        run: python3 -m unittest discover -s tools -p 'test_check_android_model.py' -v
