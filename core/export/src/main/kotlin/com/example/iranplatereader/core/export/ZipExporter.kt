@@ -42,6 +42,7 @@ object ZipExportLimits {
 }
 
 private const val MAX_WORKSHEET_RECORDS = 1_048_575 // Excel row count minus the header.
+private const val MAX_WORKSHEET_CELL_CHARS = 32_767
 
 private fun imageName(bestFrame: Boolean): String = if (bestFrame) "best_frame.jpg" else "plate_crop.jpg"
 
@@ -110,6 +111,7 @@ class ZipExporter(
 
     fun exportWorkbook(session: ExportSession): Long {
         val records = session.recordList
+        validateWorksheetCells(records)
         val evidence = prepareEvidence(records)
         checkCancelled()
         val output = destination.openOutputStream()
@@ -134,7 +136,7 @@ class ZipExporter(
         require(records.all { it.status == RecognitionStatus.HUMAN_CONFIRMED }) {
             "XLSX requires manually approved records"
         }
-        require(records.size <= MAX_WORKSHEET_RECORDS) { "Selection exceeds the Excel row limit" }
+        validateWorksheetCells(records)
         val files = evidenceFiles(records)
         fun load(index: Int, bestFrame: Boolean): ByteArray =
             loadJpeg(index, files[index].imageId(bestFrame), imageName(bestFrame), ZipExportLimits.MAX_IMAGE_BYTES)
@@ -153,6 +155,7 @@ class ZipExporter(
     }
 
     override fun export(session: ExportSession): ExportResult {
+        validateWorksheetCells(session.recordList)
         val evidence = prepareEvidence(session.recordList)
         return writeArchive(session, evidence.map { it.files }, streaming = false) { index, bestFrame ->
             if (bestFrame) evidence[index].bestFrame else evidence[index].plateCrop
@@ -172,7 +175,7 @@ class ZipExporter(
         require(records.all { it.status == RecognitionStatus.HUMAN_CONFIRMED }) {
             "ZIP requires manually approved records"
         }
-        require(records.size <= MAX_WORKSHEET_RECORDS) { "Selection exceeds the Excel row limit" }
+        validateWorksheetCells(records)
         val files = evidenceFiles(records)
         fun load(index: Int, bestFrame: Boolean): ByteArray =
             loadJpeg(index, files[index].imageId(bestFrame), imageName(bestFrame), ZipExportLimits.MAX_IMAGE_BYTES)
@@ -233,6 +236,19 @@ class ZipExporter(
         checkCancelled()
         ZipVerifier(entryNames).verify(session, records.size)
         return ExportResult(entryNames.size, countingOutput.bytesWritten)
+    }
+
+    /** Fixed text columns cannot exceed Excel's cell length; continue histories in
+     * dedicated columns instead. Reject oversized fixed cells before opening output. */
+    private fun validateWorksheetCells(records: List<VehicleResult>) {
+        require(records.size <= MAX_WORKSHEET_RECORDS) { "Selection exceeds the Excel row limit" }
+        records.forEach { record ->
+            checkCancelled()
+            require(listOf(record.plateText, record.originalOcrText, record.violation, record.address)
+                .all { it == null || it.length <= MAX_WORKSHEET_CELL_CHARS }) {
+                "A fixed report field exceeds the Excel cell length limit"
+            }
+        }
     }
 
     private fun evidenceFiles(records: List<VehicleResult>): List<EvidenceFiles> {
@@ -672,6 +688,8 @@ the JSON report retains the original values.
                 codePoint == '>'.code -> result.append("&gt;")
                 codePoint == '"'.code -> result.append("&quot;")
                 codePoint == '\''.code -> result.append("&apos;")
+                // Literal carriage returns are normalized to LF by XML parsers.
+                codePoint == 0xD -> result.append("&#13;")
                 codePoint == 0x9 || codePoint == 0xA || codePoint == 0xD ||
                     codePoint in 0x20..0xD7FF ||
                     codePoint in 0xE000..0xFFFD || codePoint in 0x10000..0x10FFFF ->
