@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,7 +56,6 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.Locale
 
 @Composable
 fun LiveCameraPreview() {
@@ -186,7 +186,7 @@ fun LiveCameraPreview() {
             Text("زمان پردازش آخرین فریم (تبدیل تصویر، مدل و ذخیره‌سازی): ${metrics.lastProcessingNs / 1_000_000} میلی‌ثانیه",
                 modifier = Modifier.testTag("camera_processing_time"))
             metrics.samplesPerSecond?.let { measured ->
-                val rateText = String.format(Locale.getDefault(), "%.1f", measured)
+                val rateText = String.format(LocalLocale.current.platformLocale, "%.1f", measured)
                 Text("نرخ نمونه‌های پردازش‌شده: $rateText در ثانیه (نه نرخ تصویر دوربین)",
                     modifier = Modifier.testTag("camera_measured_rate"))
             }
