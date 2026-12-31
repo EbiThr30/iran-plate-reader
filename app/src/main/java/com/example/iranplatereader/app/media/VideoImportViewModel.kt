@@ -2,10 +2,13 @@ package com.example.iranplatereader.app.media
 
 import android.app.Application
 import android.content.Intent
+import android.database.sqlite.SQLiteFullException
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.iranplatereader.core.database.PlateReaderDatabase
@@ -32,6 +35,21 @@ internal fun videoOptionsEditable(state: VideoImportState): Boolean =
 
 private class VideoModelOpenException(cause: Exception) : Exception(cause)
 private class VideoRecognitionRecoveryException(cause: Exception) : Exception(cause)
+private class VideoCheckpointWriteException : IOException("Cannot initialize video checkpoint")
+
+/** Preserve the safe session for explicit disk-full failures, not arbitrary codec IO errors.
+ * Android can report ENOSPC as the nested cause of a FileOutputStream/fsync failure,
+ * and a full Room/SQLite database need not pass the JPEG space preflight. */
+internal fun isVideoStorageFull(failure: Throwable): Boolean {
+    var current: Throwable? = failure
+    repeat(16) {
+        val cause = current ?: return false
+        if (cause is EvidenceSpaceException || cause is SQLiteFullException ||
+            cause is ErrnoException && cause.errno == OsConstants.ENOSPC) return true
+        current = cause.cause
+    }
+    return false
+}
 
 /** Narrow synthetic-test seam around frame processing; production always uses the
  * digest-validated LocalModel and real PlateProcessor. */
@@ -341,7 +359,7 @@ class VideoImportViewModel internal constructor(
                         if (processor != null && durableResume && checkpoint == null) {
                             // Persist the session ID before the first Room commit, even for frame zero.
                             if (!resumeStore.save(position(DecodeCheckpoint(0, 0)).copy(beforeFirstFrame = true)))
-                                throw IOException("Cannot initialize video checkpoint")
+                                throw VideoCheckpointWriteException()
                         }
                         decoder.decode(uri, checkpoint) { image, frame ->
                             val time = frame.presentationTimeUs
@@ -462,22 +480,23 @@ class VideoImportViewModel internal constructor(
                 } else reportDecodeError("مدل محلی باز نشد یا در دسترس نیست؛ پس از بررسی مدل، برای شروع از ابتدا فایل ویدئو را دوباره انتخاب کنید.")
             } catch (_: VideoRecognitionRecoveryException) {
                 settleInterruptedRun("بازیابی وضعیت تشخیص ممکن نشد. فضای دستگاه را بررسی کنید و دوباره ادامه دهید.")
-            } catch (_: EvidenceSpaceException) {
-                // Storage pressure is recoverable. Keep the URI, lease, session and
-                // last safe frame; replay only the failed/incomplete frame on resume.
-                settleInterruptedRun("فضای کافی برای ذخیرهٔ تصاویر وجود ندارد. فضای دستگاه را آزاد کنید و ادامه دهید.")
-            } catch (_: IOException) {
-                reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
+            } catch (_: VideoCheckpointWriteException) {
+                settleInterruptedRun("ذخیرهٔ نقطهٔ ادامه ممکن نیست. فضای دستگاه را بررسی کنید و ادامه دهید.")
+            } catch (failure: IOException) {
+                if (isVideoStorageFull(failure)) settleInterruptedRun(STORAGE_FULL_NOTICE)
+                else reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
             } catch (_: SecurityException) {
                 reportDecodeError("دسترسی به فایل ویدئو از دست رفته است.")
             } catch (_: IllegalArgumentException) {
                 reportDecodeError("ساختار یا کدک ویدئو پشتیبانی نمی‌شود.")
             } catch (_: IllegalStateException) {
                 reportDecodeError("رمزگشا نتوانست ویدئو را پردازش کند.")
-            } catch (_: RuntimeException) {
-                reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
-            } catch (_: Exception) {
-                reportDecodeError("خطای پردازش مدل یا ذخیره شواهد")
+            } catch (failure: RuntimeException) {
+                if (isVideoStorageFull(failure)) settleInterruptedRun(STORAGE_FULL_NOTICE)
+                else reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
+            } catch (failure: Exception) {
+                if (isVideoStorageFull(failure)) settleInterruptedRun(STORAGE_FULL_NOTICE)
+                else reportDecodeError("خطای پردازش مدل یا ذخیره شواهد")
             } finally {
                 finalizing = false
             }
@@ -728,6 +747,7 @@ class VideoImportViewModel internal constructor(
 
     private companion object {
         const val SAVE_INTERVAL_MS = 2_000L
+        const val STORAGE_FULL_NOTICE = "فضای کافی برای ذخیرهٔ تصاویر یا نتایج وجود ندارد. فضای دستگاه را آزاد کنید و ادامه دهید."
         const val ANOTHER_IMPORT_NOTICE = "یک ویدئوی دیگر در حال بررسی یا پردازش است. ابتدا آن را به پایان برسانید یا لغو کنید."
         const val FINALIZING_NOTICE = "رمزگشایی پایان یافته و سابقهٔ ویدئو در حال ذخیره است."
         const val DECODE_ONLY_RESUME_NOTICE =

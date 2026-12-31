@@ -432,15 +432,41 @@ class VideoImportViewModelTest {
     fun insufficientSpaceDuringSecondPlateKeepsCommittedPairAndReplaysFrameOnce() =
         runStorageRecovery(failureFrame = 1, enoughChecks = 5, previousObservations = 3)
 
-    private fun runStorageRecovery(failureFrame: Long, enoughChecks: Int, previousObservations: Int) =
+    @Test
+    fun fullDatabaseAfterCommitRestoresSameSessionAndReplaysWithoutDuplicates() =
+        runStorageRecovery(failureFrame = 1, enoughChecks = 0, previousObservations = 4,
+            sqliteFullAfterCommit = true, recreate = true)
+
+    @Test
+    fun storageClassificationRequiresExplicitDiskFullEvidence() {
+        assertTrue(isVideoStorageFull(android.database.sqlite.SQLiteFullException("full")))
+        assertTrue(isVideoStorageFull(java.io.IOException("write failed",
+            android.system.ErrnoException("write", android.system.OsConstants.ENOSPC))))
+        assertTrue(isVideoStorageFull(EvidenceSpaceException()))
+        assertFalse(isVideoStorageFull(java.io.IOException("codec failed")))
+        assertFalse(isVideoStorageFull(java.io.IOException("access denied",
+            android.system.ErrnoException("write", android.system.OsConstants.EACCES))))
+    }
+
+    private fun runStorageRecovery(failureFrame: Long, enoughChecks: Int, previousObservations: Int,
+        sqliteFullAfterCommit: Boolean = false, recreate: Boolean = false) =
         withPersistableVideoGrant("synthetic.mp4") { uri ->
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val context = instrumentation.targetContext
             val app = context.applicationContext as Application
             val resolver = context.contentResolver
             val resume = DecodeResumeStore(context)
-            val fixture = SyntheticImportFixture(app, failureFrame, enoughChecks)
-            val model = VideoImportViewModel(app, fixture.services)
+            val fixture = SyntheticImportFixture(app, failureFrame, enoughChecks, sqliteFullAfterCommit)
+            var holder = androidx.lifecycle.ViewModelStore()
+            fun createModel(): VideoImportViewModel = androidx.lifecycle.ViewModelProvider(
+                holder, object : androidx.lifecycle.ViewModelProvider.Factory {
+                    override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                        return requireNotNull(modelClass.cast(VideoImportViewModel(app, fixture.services)))
+                    }
+                },
+            )[VideoImportViewModel::class.java]
+            lateinit var model: VideoImportViewModel
+            instrumentation.runOnMainSync { model = createModel() }
             var competing: VideoImportViewModel? = null
             try {
                 instrumentation.runOnMainSync { model.select(uri) }
@@ -472,6 +498,18 @@ class VideoImportViewModelTest {
                 assertEquals(saved, resume.load())
                 assertTrue(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
 
+                if (recreate) {
+                    instrumentation.runOnMainSync {
+                        holder.clear()
+                        holder = androidx.lifecycle.ViewModelStore()
+                        model = createModel()
+                    }
+                    val restored = awaitState(model) { !it.reading }
+                    assertEquals(DecodeStatus.PAUSED, restored.decodeStatus)
+                    assertEquals(paused.checkpoint, restored.checkpoint)
+                    assertEquals(saved, resume.load())
+                    assertEquals(previousObservations, fixture.observationCount(group))
+                }
                 instrumentation.runOnMainSync { model.startOrResume() }
                 val complete = awaitState(model) { it.decodeStatus in setOf(DecodeStatus.COMPLETE, DecodeStatus.ERROR, DecodeStatus.PAUSED) }
                 assertEquals(DecodeStatus.COMPLETE, complete.decodeStatus)
@@ -491,6 +529,7 @@ class VideoImportViewModelTest {
                     competing?.cancel()
                 }
                 awaitState(model) { it.decodeStatus !in setOf(DecodeStatus.RUNNING, DecodeStatus.STOPPING) }
+                instrumentation.runOnMainSync { holder.clear() }
                 resume.clear()
                 fixture.close()
             }
@@ -552,6 +591,7 @@ class VideoImportViewModelTest {
         private val app: Application,
         private val failureFrame: Long? = null,
         private val enoughChecks: Int = 0,
+        private val sqliteFullAfterCommit: Boolean = false,
     ) : Closeable {
         private val name = "synthetic-import-${UUID.randomUUID()}.db"
         val groups = ConcurrentHashMap.newKeySet<String>()
@@ -573,7 +613,8 @@ class VideoImportViewModelTest {
                         val total = 16L * 1024 * 1024 * 1024
                         val enough = EvidenceStorageSpace(total, EvidenceStoragePolicy.requiredBytes(total, 2))
                         val low = EvidenceStorageSpace(total, 0)
-                        if (frameIndex == failureFrame && failOnce.compareAndSet(true, false)) {
+                        val failFrame = frameIndex == failureFrame && failOnce.compareAndSet(true, false)
+                        if (failFrame && !sqliteFullAfterCommit) {
                             var checks = 0
                             store.storageSpaceForTest = { if (++checks <= enoughChecks) enough else low }
                         } else store.storageSpaceForTest = { enough }
@@ -584,6 +625,9 @@ class VideoImportViewModelTest {
                                 bitmap.width * .30f, bitmap.height * .18f), "SYNTHETIC-B", .8f, false),
                         )
                         session.recordFrame(db, store, bitmap, timeUs, readings, frameIndex = frameIndex)
+                        if (failFrame && sqliteFullAfterCommit) {
+                            throw android.database.sqlite.SQLiteFullException("synthetic disk full after committed frame")
+                        }
                         return session.count
                     }
                     override fun close() = db.close()
