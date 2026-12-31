@@ -66,9 +66,10 @@ internal object LocalModel {
         materialize(context, open, probe, expectedDigest)
     }
 
-    fun install(context: Context, uri: Uri) = installStream(context) {
-        requireNotNull(context.contentResolver.openInputStream(uri))
-    }
+    fun install(context: Context, uri: Uri) = installStream(
+        context,
+        open = { requireNotNull(context.contentResolver.openInputStream(uri)) },
+    )
 
     private fun blankFrameProbe(file: File) {
         val blank = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
