@@ -331,6 +331,10 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
             return null
         } catch (_: IllegalArgumentException) {
             return null
+        } catch (_: SecurityException) {
+            return null
+        } catch (_: UnsupportedOperationException) {
+            return null
         }
     }
 

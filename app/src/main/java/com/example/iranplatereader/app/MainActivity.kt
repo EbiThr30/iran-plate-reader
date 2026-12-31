@@ -122,11 +122,14 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val db = com.example.iranplatereader.core.database.PlateReaderDatabase.create(applicationContext)
             try {
-                com.example.iranplatereader.app.media.EvidenceStore(applicationContext).recoverPendingObservations(db)
+                val removed = com.example.iranplatereader.app.media.EvidenceStore(applicationContext)
+                    .recoverPendingObservations(db)
+                // Aggregate count only: no filenames, IDs, paths or recognized plate data.
+                android.util.Log.i("EvidenceRecovery", "Removed orphan evidence images: $removed")
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (failure: Exception) {
-                android.util.Log.w("EvidenceRecovery", "Pending evidence recovery deferred", failure)
+            } catch (_: Exception) {
+                android.util.Log.w("EvidenceRecovery", "Pending evidence recovery deferred")
             } finally { db.close() }
         }
         setContent {

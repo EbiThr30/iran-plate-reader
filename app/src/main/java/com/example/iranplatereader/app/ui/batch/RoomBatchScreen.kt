@@ -353,7 +353,7 @@ internal fun RoomBatchScreen(
                     }
                 }
                 ReviewPanel("مشاهدات OCR", Modifier.testTag("review_observations_panel")) {
-                    ReviewSupportingText("زمان منبع؛ تصاویر فقط برای جفت شواهد منتخب ذخیره شده‌اند.")
+                    ReviewSupportingText("زمان منبع؛ جفت تصاویر هر مشاهده در صورت موجود بودن از بایگانی خوانده می‌شود. در رکوردهای قدیمی ممکن است تصاویر این لحظه در دسترس نباشند.")
                     if (observationFailed) Text("مشاهدات در دسترس نیستند.")
                     else observationRows?.let { rows ->
                         if (rows.isEmpty()) Text("مشاهده‌ای ثبت نشده است.")

@@ -140,6 +140,177 @@ class EvidenceBoundsPersistenceTest {
     }
 
     @Test
+    fun supersededSelectedPairRemainsByteIdenticalAcrossDiskReopenAndConcurrentRead() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "synthetic-superseded-pair-${UUID.randomUUID()}.db"
+        val store = EvidenceStore(context)
+        val weak = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val strong = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        val ids = mutableListOf<EvidenceImageId>()
+        val observationIds = mutableListOf<String>()
+        var trackId = ""
+        var selectedResultId = ""
+        var initialPair: Pair<EvidenceImageId, EvidenceImageId>? = null
+        var replacementPair: Pair<EvidenceImageId, EvidenceImageId>? = null
+        lateinit var oldBytes: List<ByteArray>
+        lateinit var newBytes: List<ByteArray>
+        fun readPair(reader: EvidenceStore, pair: Pair<EvidenceImageId, EvidenceImageId>) =
+            listOf(pair.first, pair.second).map { id -> requireNotNull(reader.openImage(id)).inputStream.use { it.readBytes() } }
+        fun sameBytes(a: List<ByteArray>, b: List<ByteArray>) = a.zip(b).forEach { (expected, actual) -> assertArrayEquals(expected, actual) }
+        try {
+            withDb(context, databaseName) { db ->
+                val session = PlateSession(SourceKind.VIDEO_FILE, "content://synthetic/superseded-pair")
+                val box = Hit(0, .9f, 160f, 100f, 120f, 36f)
+                session.record(db, store, weak, 0L, Reading(box, "", .5f, valid = false))
+                val first = db.vehicleResultDao().listByProject(session.groupId).single()
+                trackId = first.trackId
+                selectedResultId = first.id
+                val firstObservation = requireNotNull(first.selectedObservationId)
+                observationIds += firstObservation
+                val prior = requireNotNull(store.archivedPair(firstObservation, trackId, 0L))
+                initialPair = prior
+                ids += listOf(prior.first, prior.second)
+                assertEquals(first.frameImageId, prior.first.toString())
+                assertEquals(first.cropImageId, prior.second.toString())
+                oldBytes = readPair(store, prior)
+                assertNull(first.normalizedOcrText)
+
+                // A failed attempt to supersede the selected result must not remove or rewrite it.
+                store.failOnSave(2)
+                val better = Reading(box, "12ب34567", .95f, valid = true)
+                val failed = runCatching { session.record(db, store, strong, 100_000L, better) }.exceptionOrNull()
+                assertTrue(failed is IOException)
+                assertEquals(first, db.vehicleResultDao().findById(first.id))
+                assertEquals(1, db.plateObservationDao().countByTrack(trackId))
+                sameBytes(oldBytes, readPair(store, prior))
+                // Reconcile the failed attempt's now-empty reservation before taking the read lease.
+                assertEquals(0, store.recoverPendingObservations(db))
+
+                // An active export reader holds the existing evidence lease while capture selects
+                // a better observation. Capture must not wait on deleting the previous pair.
+                val held = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                val exporter = async(Dispatchers.IO) {
+                    EvidenceStore(context).keepImagesDuringExport {
+                        sameBytes(oldBytes, readPair(store, prior))
+                        held.complete(Unit)
+                        release.await()
+                        sameBytes(oldBytes, readPair(store, prior))
+                    }
+                }
+                try {
+                    withTimeout(5_000) { held.await() }
+                    val writer = async(Dispatchers.IO) {
+                        session.record(db, store, strong, 200_000L, better)
+                    }
+                    withTimeout(10_000) { writer.await() }
+                } finally { release.complete(Unit) }
+                exporter.await()
+                val second = requireNotNull(db.vehicleResultDao().findById(first.id))
+                assertEquals(trackId, second.trackId)
+                assertEquals(1, session.count)
+                assertEquals(2, db.plateObservationDao().countByTrack(trackId))
+                assertEquals(better.text, second.normalizedOcrText)
+                val selected = requireNotNull(second.selectedObservationId)
+                assertNotEquals(firstObservation, selected)
+                observationIds += selected
+                val pair = requireNotNull(store.archivedPair(selected, trackId, 200_000L))
+                replacementPair = pair
+                ids += listOf(pair.first, pair.second)
+                assertEquals(second.frameImageId, pair.first.toString())
+                assertEquals(second.cropImageId, pair.second.toString())
+                assertEquals(4, ids.distinct().size)
+                newBytes = readPair(store, pair)
+                assertFalse(oldBytes[0].contentEquals(newBytes[0]))
+                assertFalse(oldBytes[1].contentEquals(newBytes[1]))
+                sameBytes(oldBytes, readPair(store, prior))
+            }
+            // Reopen the real named Room database and retrieve each observation by its own ID,
+            // track, and source timestamp exactly as the production review panel does.
+            withDb(context, databaseName) { db ->
+                val reader = EvidenceStore(context)
+                val rows = db.plateObservationDao().getByTrackInTimestampOrder(trackId)
+                assertEquals(observationIds, rows.map { it.id })
+                val initial = rows[0]
+                val replacement = rows[1]
+                assertEquals(replacement.id, db.vehicleResultDao().findById(selectedResultId)?.selectedObservationId)
+                val prior = requireNotNull(reader.archivedPair(initial.id, initial.trackId, initial.timestampTicks))
+                val later = requireNotNull(reader.archivedPair(replacement.id, replacement.trackId, replacement.timestampTicks))
+                assertEquals(initialPair, prior)
+                assertEquals(replacementPair, later)
+                sameBytes(oldBytes, readPair(reader, prior))
+                sameBytes(newBytes, readPair(reader, later))
+                assertNull(reader.archivedPair(initial.id, UUID.randomUUID().toString(), initial.timestampTicks))
+                assertNull(reader.archivedPair(initial.id, initial.trackId, replacement.timestampTicks))
+
+                // Corrupt checksum, then substitute another authentic manifest. Neither may
+                // resolve the first observation to a possibly wrong pair; the JPEGs stay intact.
+                val firstManifest = File(context.filesDir, "observation-pairs/${initial.id}.pair")
+                val secondManifest = File(context.filesDir, "observation-pairs/${replacement.id}.pair")
+                val saved = firstManifest.readBytes()
+                try {
+                    val damaged = saved.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() }
+                    firstManifest.writeBytes(damaged)
+                    assertNull(reader.archivedPair(initial.id, initial.trackId, initial.timestampTicks))
+                    firstManifest.writeBytes(secondManifest.readBytes())
+                    assertNull(reader.archivedPair(initial.id, initial.trackId, initial.timestampTicks))
+                } finally { firstManifest.writeBytes(saved) }
+                sameBytes(oldBytes, readPair(reader, requireNotNull(reader.archivedPair(initial.id, initial.trackId, initial.timestampTicks))))
+                sameBytes(newBytes, readPair(reader, requireNotNull(reader.archivedPair(replacement.id, replacement.trackId, replacement.timestampTicks))))
+            }
+        } finally {
+            observationIds.forEach { store.forgetPair(it) }
+            ids.forEach { store.delete(it) }
+            context.deleteDatabase(databaseName)
+            weak.recycle()
+            strong.recycle()
+        }
+    }
+
+    @Test
+    fun missingIncumbentArchiveDoesNotLoseItsOnlySelectedPairReference() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "synthetic-legacy-selection-${UUID.randomUUID()}.db"
+        val store = EvidenceStore(context)
+        val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+        val cleanup = mutableListOf<EvidenceImageId>()
+        val observationIds = mutableListOf<String>()
+        try {
+            withDb(context, name) { db ->
+                val session = PlateSession(SourceKind.VIDEO_FILE, "content://synthetic/legacy-selection")
+                val box = Hit(0, .9f, 160f, 100f, 120f, 36f)
+                session.record(db, store, bitmap, 0L, Reading(box, "", .5f, valid = false))
+                val incumbent = db.vehicleResultDao().listByProject(session.groupId).single()
+                val selected = requireNotNull(incumbent.selectedObservationId)
+                observationIds += selected
+                val initial = requireNotNull(store.archivedPair(selected, incumbent.trackId, 0L))
+                cleanup += listOf(initial.first, initial.second)
+                val original = cleanup.map { requireNotNull(store.openImage(it)).inputStream.use { input -> input.readBytes() } }
+                // A synthetic legacy selected row whose archive never existed; only the
+                // selected result holds its evidence references. Do not invent a manifest.
+                store.forgetPair(selected)
+                session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .95f))
+                assertEquals(incumbent, db.vehicleResultDao().findById(incumbent.id))
+                val rows = db.plateObservationDao().getByTrackInTimestampOrder(incumbent.trackId)
+                assertEquals(2, rows.size)
+                val latest = rows.last()
+                observationIds += latest.id
+                val archived = requireNotNull(store.archivedPair(latest.id, latest.trackId, latest.timestampTicks))
+                cleanup += listOf(archived.first, archived.second)
+                assertNull(store.archivedPair(selected, incumbent.trackId, 0L))
+                listOf(initial.first, initial.second).forEachIndexed { index, id ->
+                    assertArrayEquals(original[index], requireNotNull(store.openImage(id)).inputStream.use { input -> input.readBytes() })
+                }
+            }
+        } finally {
+            observationIds.forEach { store.forgetPair(it) }
+            cleanup.forEach { store.delete(it) }
+            bitmap.recycle()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
     fun productionFactoryMigratesActualV6SchemaWithoutGuessingLegacyCoordinates() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

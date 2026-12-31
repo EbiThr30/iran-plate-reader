@@ -221,6 +221,17 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
             db.plateObservationDao().upsert(PlateObservationEntity(observation,track,ticks,
                 1,1_000_000,text,text.takeIf { reading.valid },score,status))
         }
+        // A selected result may be from an older app version or have a damaged archive.
+        // Do not lose its only trustworthy pair reference by overwriting it. The new
+        // observation will still receive its own archive; never guess the old association.
+        suspend fun incumbentHasIntactArchive(): Boolean {
+            val incumbent = db.vehicleResultDao().findById(result) ?: return false
+            if (incumbent.trackId != track) return false
+            val selected = incumbent.selectedObservationId?.let { db.plateObservationDao().findById(it) } ?: return false
+            if (selected.trackId != track) return false
+            val pair = store.archivedPair(selected.id, track, selected.timestampTicks) ?: return false
+            return pair.first.toString() == incumbent.frameImageId && pair.second.toString() == incumbent.cropImageId
+        }
         val quality = reading.qualityOnInput(bitmap)
         // A non-winning frame still owns a pair at inference resolution. Only render the
         // expensive high-resolution source if the observation may replace the selected result.
@@ -246,8 +257,9 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                                 archived = true
                                 var frozen = false
                                 db.withTransaction {
-                                    if (!contender || previous != null && db.plateEntryDao().getByVehicleResult(result)
-                                            .any { it.reviewStatus != "needs_review" || it.manualPlateText != null }) {
+                                    if (!contender || previous != null && (db.plateEntryDao().getByVehicleResult(result)
+                                            .any { it.reviewStatus != "needs_review" || it.manualPlateText != null } ||
+                                            !incumbentHasIntactArchive())) {
                                         append()
                                         frozen = true
                                         return@withTransaction
