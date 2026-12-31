@@ -2,19 +2,20 @@
 
 ## Summary
 
-Real on-device plate-reading inference has been enabled for the owner's personal devices, under the owner's risk acceptance. All technical guards remain intact. The model is NOT bundled in the APK; it is user-installed to `noBackupFilesDir/iran-640.onnx` and gated by SHA-256 verification.
+Real on-device plate-reading inference has been enabled for the owner's personal devices, under the owner's risk acceptance. All technical guards remain intact. The model is NOT bundled in the APK; it is user-installed to `noBackupFilesDir/iran-640.onnx` and gated by SHA-256 verification. Real plate accuracy is NOT MEASURED.
 
 ## Branch & SHA
 
 - Branch: `kilo/model-integration-phase1`
-- Head commit: `3923def` (pushed to origin)
-- Merge base: `7bb358a` (merge of `kilo/model-enable-owner` into `origin/kilo/model-integration-phase1`)
+- Head commit: `0d23471` (pushed to origin/kilo/model-integration-phase1)
+- PR: #19 — https://github.com/EbiThr30/iran-plate-reader/pull/19 (into `main`)
+- Merge base: latest `main` at PR creation time
 - Local model digest (pinned): `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd`
 
 ## Owner Authorization Record
 
-- Basis: "Owner risk acceptance and authorization; upstream publisher license is not asserted by this record."
-- Signed by: Ebrahim Taheri
+- Basis: owner risk acceptance; upstream publisher license is not asserted by this record
+- Signed by: Ebrahim Taheri (owner)
 - Date: 2026-12-31
 - Scope: personal, non-commercial, owner's own devices only, offline use
 - Commercial use / redistribution / fine-tuning: NO
@@ -44,16 +45,24 @@ Real on-device plate-reading inference has been enabled for the owner's personal
 ## CI Status
 
 - `./gradlew :app:testDebugUnitTest` could NOT be run locally (no Android SDK available on this machine)
-- CI workflows `.github/workflows/model-contract.yml` and `.github/workflows/runtime.yml` rewritten: report guard state, SKIP-if-no-model, no `if: ${{ false }}` placeholders, no BLOCKED language
-- Unit tests rewritten: LocalModelTest.kt (enabled gate, invalid digest, probe failure, missing model), GuardsTest.kt (manifest, source, review decision guards), ModelRuntimeTest.kt (skip only if contract.onnx asset absent)
-- CI cannot be verified green without an Android SDK environment
+- CI workflows `.github/workflows/android.yml`, `.github/workflows/model-contract.yml` and `.github/workflows/runtime.yml` report guard state / SKIP-if-no-model; no `if: ${{ false }}` placeholders; no BLOCKED language
+- `model-contract.yml` and `runtime.yml` were given `pull_request` triggers so they run on this PR; `android.yml` runs full test+lint on PRs
+- CI cannot be verified green without an Android SDK environment → CI status: pending
 
 ## PR & Merge
 
-- Push: `git push origin kilo/model-integration-phase1` — completed (commit 3923def)
-- PR: NOT yet created (gh CLI unavailable; create via GitHub web UI at https://github.com/EbiThr30/iran-plate-reader)
+- Push: `git push origin kilo/model-integration-phase1` — completed (commit 0d23471)
+- PR: #19 — https://github.com/EbiThr30/iran-plate-reader/pull/19 — created via GitHub API/web UI
 - Merge path: protected branch PR review + merge (owner action)
 - Post-merge: update root aggregator submodule pin if applicable
+- Do NOT merge here — merge is Codex's job
+
+## Remaining for Codex
+
+1. Merge PR #19 into `main`.
+2. Run the full Gradle test suite on `main` and confirm CI green.
+3. Update the root aggregator submodule pin (`iran-plate-reader-kilo`) to the merged head if applicable.
+4. Keep the owner scope and guards; do not license or publish weights.
 
 ## End-to-End Verification
 
@@ -63,13 +72,13 @@ Real on-device plate-reading inference has been enabled for the owner's personal
 
 ## Next Steps (owner)
 
-1. Create PR from `kilo/model-integration-phase1` into the target branch via GitHub web UI
-2. Review and merge via protected path
-3. Provide model file (`iran-640.onnx`, SHA-256 `548116b7b...`) for local E2E testing
-4. Run `./gradlew :app:testDebugUnitTest` in an Android SDK environment to confirm CI green
-5. Run on-device inference and record accuracy/latency/RAM measurements
-6. Update docs/KILO_PHASE4_HANDOFF.md with E2E results
+1. Review PR #19 and mark Ready for review.
+2. Merge via the normal protected PR path (Codex/owner).
+3. Run `./gradlew :app:testDebugUnitTest` in an Android SDK environment to confirm CI green on main.
+4. Provide model file (`iran-640.onnx`, SHA-256 `548116b7...`) for local E2E testing.
+5. Run on-device inference and record accuracy/latency/RAM measurements.
+6. Update docs/KILO_PHASE4_HANDOFF.md with E2E results.
 
 ## Persian Summary (خلاصه فارسی)
 
-گام چهارم کیلو راه‌اندازی تشخیص پلاک روی دستگاه را برای تأیید مالک فعال کرد. مدل در فایل APK بسته‌بندی نشده و توسط کاربر در `noBackupFilesDir/iran-640.onnx` نصب می‌شود و قبل از بازسازی با هش SHA-256 تایید می‌شود. تمام محافظت‌های فنی (بدون اینترنت، بدون مکان، کپی‌اف>false، بررسی کادروخالی، بازبینی دستی) حفظ شده‌اند. دقت، تاخیر و حافظه اکستنا هنوز اندازه‌گیری نشده‌اند. شاخه `kilo/model-integration-phase1` به مخزن 푸ش شد؛ برای ایجاد PR و ادغام از وب‌ویژگی گیت‌هاب استفاده شود.
+تشخیص پلاک روی دستگاه برای دستگاه‌های شخصی مالک تحت پذیرش ریسک مالک فعال شد. مدل در فایل APK بسته‌بندی نشده و توسط کاربر در `noBackupFilesDir/iran-640.onnx` نصب می‌شود و قبل از بازسازی با هش SHA-256 تایید می‌شود. تمام محافظت‌های فنی حفظ شده‌اند. دقت، تاخیر و حافظه واقعی اندازه‌گیری نشده‌اند. شاخه `kilo/model-integration-phase1` push شد و PR #19 برای ادغام به `main` ایجاد شد؛ ادغام وظیفهٔ کدیکس است.

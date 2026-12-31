@@ -3,19 +3,19 @@
 ## Final State
 
 - Branch: `kilo/model-integration-phase1`
-- Head commit: `7e2241e` (pushed to origin/kilo/model-integration-phase1)
+- Head commit: `0d23471` (pushed to origin/kilo/model-integration-phase1)
 - Local model digest (pinned): `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd`
 - Owner authorization: SIGNED 2026-12-31 by Ebrahim Taheri; personal, non-commercial, owner's own devices only; upstream publisher license NOT asserted
 
 ## PR & Merge Status
 
-**NOT YET MERGED.** The `gh` CLI is not available in this environment, so the PR could not be created via CLI and the merge could not be executed.
+PR #19 — https://github.com/EbiThr30/iran-plate-reader/pull/19 — created from `kilo/model-integration-phase1` into `main`. Not yet merged.
 
 To complete:
-1. Open https://github.com/EbiThr30/iran-plate-reader/compare/main...kilo/model-integration-phase1 in a browser
-2. Create PR from `kilo/model-integration-phase1` into `main`
-3. Review, mark Ready for review, and merge via the normal protected PR path
-4. Do NOT force-push to main; do NOT bypass branch protection
+1. Review PR #19 via GitHub web UI (ready for review).
+2. Mark Ready for review and merge via the normal protected PR path.
+3. Do NOT force-push to main; do NOT bypass branch protection.
+4. Merge is Codex's job; do not merge here.
 
 ## Gate Inventory Table
 
@@ -48,12 +48,14 @@ To complete:
 | Job | Status | Counts | Notes |
 |---|---|---|---|
 | Unit tests (:app:testDebugUnitTest) | NOT RUN | — | No Android SDK locally |
-| model-contract.yml | NOT RUN | — | Workflow rewritten; guard-pass / SKIP-if-no-model |
-| runtime.yml | NOT RUN | — | Workflow rewritten; SKIP-if-no-model |
+| model-contract.yml | NOT RUN | — | Workflow rewritten; guard-pass / SKIP-if-no-model; pull_request trigger added |
+| runtime.yml | NOT RUN | — | Workflow rewritten; SKIP-if-no-model; pull_request trigger added |
 | Emulator smoke | NOT RUN | — | No SDK/emulator available |
 
+CI status: pending. Workflows are configured to run on this PR; full Gradle suite must run on `main` after merge (Codex).
+
 Tests were updated honestly — none deleted, skipped, or weakened:
-- `LocalModelTest.kt`: 7 tests (digest format, activation enabled, missing model open fails, invalid digest rejected, blank-frame probe failure preserves file, valid digest swaps in, pending gate states reserved)
+- `LocalModelTest.kt`: tests for digest format, activation enabled, missing model open fails, invalid digest rejected, blank-frame probe failure preserves file, valid digest swaps in; pending-state test rewritten to reflect the enabled gate.
 - `GuardsTest.kt`: 3 tests (manifest no location/internet/allowBackup, source no location tracking/network camera, review decision requires explicit human approval)
 - `ModelRuntimeTest.kt`: 1 test (skips only if `contract.onnx` asset absent)
 
@@ -88,15 +90,15 @@ Tests were updated honestly — none deleted, skipped, or weakened:
 
 ## Remaining Owner Actions
 
-1. Create PR via GitHub web UI (https://github.com/EbiThr30/iran-plate-reader/compare/main...kilo/model-integration-phase1)
-2. Review and merge via protected PR path
-3. Run `./gradlew :app:testDebugUnitTest` in an Android SDK environment to confirm CI green
-4. Provide model file (`iran-640.onnx`, SHA-256 `548116b7b...`) for local E2E testing
-5. Run on-device inference and record accuracy/latency/RAM measurements
-6. Schedule Samsung S21 physical test (S21)
-7. Conduct real accuracy evaluation (day/night, vehicle-level split, exact full plate, 95% CI)
-8. Upstream license review only if ever publishing publicly
+1. Review PR #19 via GitHub web UI (https://github.com/EbiThr30/iran-plate-reader/pull/19).
+2. Review and merge via protected PR path.
+3. Run `./gradlew :app:testDebugUnitTest` in an Android SDK environment to confirm CI green.
+4. Provide model file (`iran-640.onnx`, SHA-256 `548116b7b...`) for local E2E testing.
+5. Run on-device inference and record accuracy/latency/RAM measurements.
+6. Schedule Samsung S21 physical test (S21).
+7. Conduct real accuracy evaluation (day/night, vehicle-level split, exact full plate, 95% CI).
+8. Upstream license review only if ever publishing publicly.
 
 ## Persian Summary (خلاصه فارسی)
 
-گام چهارم کیلو تشخیص پلاک روی دستگاه را برای تأیید مالک فعال کرد. مدل در فایل APK بسته‌بندی نشده و توسط کاربر در `noBackupFilesDir/iran-640.onnx` نصب می‌شود و قبل از بازسازی با هش SHA-256 تایید می‌شود. تمام محافظت‌های فنی (بدون اینترنت، بدون مکان، کپی‌افزار غیرفعال، بررسی کادروخالی، بازبینی دستی) حفظ شده‌اند. دقت، تاخیر و حافظه اکستنا هنوز اندازه‌گیری نشده‌اند. شاخه `kilo/model-integration-phase1` به مخزن푸ش شد؛ برای ایجاد PR و ادغام از وب‌ویژگی گیت‌هاب استفاده شود. اجرای CI در این محیط ممکن نیست (ب zusammenge Android SDK در دسترس نیست).
+گام چهارم کیلو تشخیص پلاک روی دستگاه را برای تأیید مالک فعال کرد. مدل در فایل APK بسته‌بندی نشده و توسط کاربر در `noBackupFilesDir/iran-640.onnx` نصب می‌شود و قبل از بازسازی با هش SHA-256 تایید می‌شود. تمام محافظت‌های فنی (بدون اینترنت، بدون مکان، کپی‌افزار غیرفعال، بررسی کادروخالی، بازبینی دستی) حفظ شده‌اند. دقت، تاخیر و حافظه اکستنا هنوز اندازه‌گیری نشده‌اند. شاخه `kilo/model-integration-phase1` به مخزن push شد؛ برای ایجاد PR و ادغام از وب‌ویژگی گیت‌هاب استفاده شود. اجرای CI در این محیط ممکن نیست (Android SDK در دسترس نیست).
