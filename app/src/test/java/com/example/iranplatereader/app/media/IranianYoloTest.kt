@@ -129,6 +129,40 @@ class IranianYoloTest {
         assertEquals(plate, review.box)
     }
 
+    @Test fun nestedCompetingGlyphsCannotFillASeparateMissingSlot() {
+        val incomplete = glyphs.dropLast(1)
+        // Small rival lies wholly within the penultimate slot: low IoU, same
+        // visual position. Before this guard it supplied a fake eighth glyph.
+        val rival = incomplete.last().copy(label = 10, score = .82f, w = 5f, h = 8f)
+        assertFalse(incomplete.last().overlaps(rival))
+        val reading = IranianYolo.decode(tensorOf(plate, *incomplete.toTypedArray(), rival),
+            keepUnreadable = true).single()
+        assertEquals("", reading.text)
+        assertFalse(reading.valid)
+    }
+
+    @Test fun nestedSameClassCandidateDoesNotProduceASecondDigit() {
+        val duplicate = glyphs.last().copy(score = .80f, w = 5f, h = 8f)
+        assertFalse(glyphs.last().overlaps(duplicate))
+        val reading = IranianYolo.decode(tensorOf(plate, *glyphs.toTypedArray(), duplicate)).single()
+        assertEquals("12ب34567", reading.text)
+        assertTrue(reading.valid)
+    }
+
+    @Test fun everyUnknownModelClassRemainsUnreadableWithoutAuthoritativeMapping() {
+        assertNull(IranianYolo.glyphForClass(0))
+        assertEquals('0', IranianYolo.glyphForClass(1))
+        assertEquals('ز', IranianYolo.glyphForClass(34))
+        for (unknown in 35..40) {
+            assertNull(IranianYolo.glyphForClass(unknown))
+            val row = glyphs.toMutableList().also { it[2] = it[2].copy(label = unknown) }
+            val reading = IranianYolo.decode(tensorOf(plate, *row.toTypedArray()), keepUnreadable = true).single()
+            assertEquals("", reading.text)
+            assertFalse(reading.valid)
+        }
+        assertNull(IranianYolo.glyphForClass(41))
+    }
+
     @Test fun competingClassesOnOneAnchorAreNotSilentlyResolvedByArgmax() {
         for (rival in listOf(10, 40)) { // supported digit and unknown class
             val tensor = tensorOf(plate, *glyphs.toTypedArray())

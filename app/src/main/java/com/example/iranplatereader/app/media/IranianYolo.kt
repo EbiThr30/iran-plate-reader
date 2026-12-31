@@ -10,6 +10,11 @@ internal data class Hit(val label: Int, val score: Float, val x: Float, val y: F
 
     fun intersects(b: Hit) = abs(x - b.x) < (w + b.w) / 2 && abs(y - b.y) < (h + b.h) / 2
 
+    // Glyphs of different sizes may identify the same slot yet have a low IoU.
+    // Mutual center containment catches nested candidates without suppressing
+    // ordinary touching neighbors (including legitimate repeated digits).
+    fun sharesGlyphSlot(b: Hit) = overlaps(b) || (contains(b) && b.contains(this))
+
     fun overlaps(b: Hit): Boolean {
         val width = min(x+w/2, b.x+b.w/2) - max(x-w/2, b.x-b.w/2)
         val height = min(y+h/2, b.y+b.h/2) - max(y-h/2, b.y-b.h/2)
@@ -40,19 +45,24 @@ internal object IranianYolo {
     // A pathological output can retain up to 1000 boxes. Limit only the
     // extra ONNX work, never the number of preserved first-pass observations.
     private const val MAX_ZOOMS_PER_FRAME = 8
+    // Established decoder mapping for classes 1–34 only. The pinned output
+    // has 41 classes including the plate at index 0; classes 35–40 remain
+    // deliberately unmapped until authoritative model metadata is available.
     private const val labels = "0123456789ابپتثجدسشصطظعفقکگلمنوهیز"
+    private const val CLASS_COUNT = 41
+    internal fun glyphForClass(label: Int): Char? = labels.getOrNull(label - 1)
     private val parser = ConfigurablePlateParser()
 
     fun decode(out: Array<FloatArray>, keepUnreadable: Boolean = false) =
         readKept(detections(out), keepUnreadable)
 
     fun detections(out: Array<FloatArray>): List<Hit> {
-        require(out.size == 45 && out.all { it.size == 8400 })
+        require(out.size == 4 + CLASS_COUNT && out.all { it.size == 8400 })
         val hits = mutableListOf<Hit>()
         candidate@ for (i in out[0].indices) {
-            for (row in 4..44) if (!out[row][i].isFinite()) continue@candidate
+            for (row in 4 until out.size) if (!out[row][i].isFinite()) continue@candidate
             var best = 4
-            for (row in 5..44) if (out[row][i] > out[best][i]) best = row
+            for (row in 5 until out.size) if (out[row][i] > out[best][i]) best = row
             val score = out[best][i]
             if (score !in .45f..1f) continue
             val hit = Hit(best-4, score, out[0][i], out[1][i], out[2][i], out[3][i])
@@ -64,7 +74,7 @@ internal object IranianYolo {
             // accepting the argmax. Never turn a rival plate score into a box.
             if (hit.label != 0) {
                 var rival = -1
-                for (row in 5..44) {
+                for (row in 5 until out.size) {
                     if (row == best || out[row][i] !in .45f..1f) continue
                     if (rival < 0 || out[row][i] > out[rival][i]) rival = row
                 }
@@ -79,7 +89,8 @@ internal object IranianYolo {
         for (hit in hits.sortedByDescending { it.score }.take(1000)) {
             // Suppress repeated detections of the same class, not competing glyph
             // classes. Choosing the higher score here would hide an ambiguous read.
-            if (kept.none { it.label == hit.label && it.overlaps(hit) }) kept += hit
+            if (kept.none { it.label == hit.label &&
+                    (if (hit.label == 0) it.overlaps(hit) else it.sharesGlyphSlot(hit)) }) kept += hit
         }
         return kept
     }
@@ -102,7 +113,7 @@ internal object IranianYolo {
                 return@mapNotNull fallback
             }
             val local = glyphs.filter(plate::contains)
-            if (local.size > 8 || local.any { it.label !in 1..labels.length } ||
+            if (local.size > 8 || local.any { glyphForClass(it.label) == null } ||
                 (local.isNotEmpty() && original.text.isEmpty())) return@mapNotNull fallback
 
             val neighbors = boxes.filter { it !== plate && it.intersects(plate) }
@@ -141,16 +152,16 @@ internal object IranianYolo {
             val chars = kept.filter { it.label != 0 && plate.contains(it) }.sortedBy { it.x }
             val competingGlyphs = chars.size <= 12 && chars.indices.any { i ->
                 (i + 1 until chars.size).any { j ->
-                    chars[i].label != chars[j].label && chars[i].overlaps(chars[j])
+                    chars[i].label != chars[j].label && chars[i].sharesGlyphSlot(chars[j])
                 }
             }
             if (chars.isEmpty() || chars.size > 12 || competingGlyphs ||
-                chars.any { c -> c.label !in 1..labels.length ||
+                chars.any { c -> glyphForClass(c.label) == null ||
                     plates.any { it !== plate && it.intersects(c) } }) {
                 // A video can have a real box with no safe OCR. Save the location for manual review.
                 return@mapNotNull if (keepUnreadable) Reading(plate, "", plate.score, false) else null
             }
-            val text = chars.joinToString("") { labels[it.label - 1].toString() }
+            val text = chars.joinToString("") { checkNotNull(glyphForClass(it.label)).toString() }
             val score = min(plate.score, chars.minOf { it.score })
             val parsed = parser.parse(OcrResult(text, null, confidence = score))
             Reading(plate, text, score, parsed.validation == PlateValidation.VALID)
