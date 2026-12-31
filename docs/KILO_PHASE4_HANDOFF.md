@@ -13,6 +13,7 @@ accuracy, latency, RAM and physical-phone acceptance are NOT MEASURED.
 - PR: [#22](https://github.com/EbiThr30/iran-plate-reader/pull/22) — open, mergeable
 - Base: `3fdd286f24535310fb379e7c9e52571ffd432fca`
 - Final commit: `3e06353` (documentation handoff); code final commit `591b19ff2e9e6872f81ac177ba87b2cf06e9d428`
+- Branch tip at final verification: `e3d4b83` (documentation-only; CI run `52894483249` success)
 - Previous commits: `703af24f2919aaf9e88e60ce3e9bc5d145b88b3b`,
   `ff47fe67b8b8a18017e2c603f9bfa4cf79fd2cac`, `43d99e31e58584078b9942ed8227891ccb35b968`,
   `d4fdaa5`, `e8354a8`, `435bcd6`
@@ -44,7 +45,8 @@ accuracy, latency, RAM and physical-phone acceptance are NOT MEASURED.
 Run `52893910990` (Android CI), `52893910899` (runtime smoke) and
 `52893910928` (model contract) completed **success** for `3e06353`; duplicate Android CI run
 `52893906221` also succeeded. The preceding code commit `591b19f` also passed
-`52892154105`, `52892154114` and `52892154106`.
+`52892154105`, `52892154114` and `52892154106`. Final docs-only commit `e3d4b83` passed
+Android CI `52894483249` with the same green job set.
 
 - `build-test-lint` job `163746526136`: success, `BUILD SUCCESSFUL`.
 - Guard result: `{'tests': 282, 'skipped': 0, 'failures': 0, 'errors': 0}`.
