@@ -25,7 +25,7 @@ internal class VideoImportLedger(context: Context) :
         require((run.projectId != null) == (run.recognized > 0))
         writableDatabase.execSQL(
             "INSERT INTO completed(digest, project, recognized, frames, completed_ms) VALUES(?,?,?,?,?)",
-            arrayOf(digest, run.projectId, run.recognized, run.decodedFrames, System.currentTimeMillis()),
+            arrayOf<Any?>(digest, run.projectId, run.recognized, run.decodedFrames, System.currentTimeMillis()),
         )
     }
 
