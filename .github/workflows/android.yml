@@ -42,6 +42,39 @@ jobs:
       - name: Compile debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      - name: Guard: pinned SHA and no weights/datasets in tree
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path(".")
+          pin = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
+          local_model = (root / "app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt").read_text()
+          build_gradle = (root / "app/build.gradle.kts").read_text()
+          assert pin in local_model, "LocalModel.kt SHA pin missing"
+          assert pin in build_gradle, "Gradle SHA pin missing"
+          assert "MODEL_RIGHTS_REVIEWED = true" in local_model, "owner activation flag not set"
+          assert "val modelRightsReviewed = true" in build_gradle, "Gradle owner gate not open"
+          exts = {".onnx", ".pt", ".pth", ".tflite", ".h5", ".pb"}
+          skip_parts = {".git", "build", ".gradle"}
+          weights = [p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in exts and not (skip_parts & set(p.parts))]
+          assert not weights, f"model weights in repo: {weights}"
+          for asset_root in (root / "app/src/main/assets", root / "app/src/androidTest/assets"):
+              if asset_root.exists():
+                  found = [p for p in asset_root.rglob("*") if p.is_file() and p.suffix.lower() in exts]
+                  assert not found, f"model asset in {asset_root}: {found}"
+          model_assets = root / "model-assets"
+          if model_assets.exists():
+              allowed = {".gitkeep", "manifest.json"}
+              found = [p for p in model_assets.rglob("*") if p.is_file() and p.name not in allowed]
+              assert not found, f"unexpected model-assets files: {found}"
+          archives = set()
+          for data_root in (root / "data-collection", root / "benchmark"):
+              if data_root.exists():
+                  archives.update(p for p in data_root.rglob("*") if p.is_file() and p.suffix.lower() in {".zip", ".tar", ".gz", ".7z"})
+          assert not archives, f"dataset archives in repo: {archives}"
+          print("guards: SHA pin present; no weights, model assets, or dataset archives")
+          PY
+
       - name: Check Room schema including untracked files
         run: |
           git diff --exit-code -- core/database/schemas
@@ -56,7 +89,7 @@ jobs:
           bash tools/emulator/generate-synthetic-long-video.sh
 
       - name: Run unit tests, compile device tests and lint
-        run: ./gradlew test :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug --continue
+        run: ./gradlew :core:model:test :core:common:test :core:export:test :core:media:test :core:ocr:test :core:fusion:test :core:pipeline:test :feature:review:test :app:testDebugUnitTest :core:database:testDebugUnitTest :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug --continue
 
       - name: Check executed unit tests
         if: always()
