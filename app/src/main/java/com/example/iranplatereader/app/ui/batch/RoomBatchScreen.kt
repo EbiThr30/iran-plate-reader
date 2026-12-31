@@ -314,9 +314,8 @@ internal fun RoomBatchScreen(
                         crop?.let { EvidencePreview(it, "برش پلاک", offerContrast = true, onReady = { cropDisplayed = it }) }
                     }
                     if (record.plate.isNullOrBlank()) {
-                        val raw = record.result?.originalOcrText?.takeIf { it.isNotBlank() }
-                        Text(if (raw == null) "پلاک خوانده نشده؛ تصویر را بررسی کنید."
-                            else "خوانش پیشنهادی تأییدنشده: ${reviewPlateLabel(raw)}")
+                        Text(reviewUnconfirmedReadingLabel(record.plate, record.result?.originalOcrText)
+                            ?: "پلاک خوانده نشده؛ تصویر را بررسی کنید.")
                     }
                 }
                 ReviewPanel("ثبت دستی", Modifier.testTag("review_manual_panel")) {
@@ -462,6 +461,9 @@ internal fun RoomBatchScreen(
                                     }
                                 }
                                 ReviewStateLabel(record.entry.reviewStatus)
+                                reviewUnconfirmedReadingLabel(record.plate, record.result?.originalOcrText)?.let {
+                                    ReviewSupportingText(it)
+                                }
                                 record.track?.let { track ->
                                     ReviewSupportingText("زمان عبور در منبع: " + isolateReviewTimeForRtl(sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator)) +
                                         " تا " + isolateReviewTimeForRtl(sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator)))

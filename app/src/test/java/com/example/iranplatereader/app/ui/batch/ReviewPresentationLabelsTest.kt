@@ -26,4 +26,17 @@ class ReviewPresentationLabelsTest {
         assertEquals("پلاک خوانده نشده", reviewPlateLabel(" "))
         assertEquals("TEST-CORRECTED", reviewPlateLabel("TEST-CORRECTED"))
     }
+
+    @Test fun rawOnlyReadingIsExplicitlyUnconfirmedAndNeverSubstitutesForPlate() {
+        for (raw in listOf("89133", "12[taxi]34567", "12[D]34567")) {
+            assertEquals("خوانش پیشنهادی تأییدنشده: \u2066$raw\u2069", reviewUnconfirmedReadingLabel(null, raw))
+            // Validated or manually corrected plate text takes precedence.
+            assertNull(reviewUnconfirmedReadingLabel("12ب34567", raw))
+            assertNull(reviewUnconfirmedReadingLabel("MANUAL-CORRECTION", raw))
+        }
+        assertNull(reviewUnconfirmedReadingLabel(null, null))
+        assertNull(reviewUnconfirmedReadingLabel(null, "  "))
+        val raw = "12ب34567"
+        assertEquals("خوانش پیشنهادی تأییدنشده: " + reviewPlateLabel(raw), reviewUnconfirmedReadingLabel(null, raw))
+    }
 }

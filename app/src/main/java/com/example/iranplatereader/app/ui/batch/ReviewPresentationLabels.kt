@@ -13,3 +13,12 @@ internal fun reviewPlateLabel(value: String?): String {
         value.indices.any { it != 2 && !value[it].isDigit() }) return value
     return "\u2066${value.take(2)}\u200E${value[2]}\u200E${value.substring(3, 6)}\u200E ${value.takeLast(2)}\u2069"
 }
+
+/** Keep an unvalidated OCR candidate visible without presenting it as the plate.
+ * This text is presentation-only and must never become the editable or exported value. */
+internal fun reviewUnconfirmedReadingLabel(plate: String?, raw: String?): String? {
+    if (!plate.isNullOrBlank() || raw.isNullOrBlank()) return null
+    val display = reviewPlateLabel(raw)
+    val isolated = if (display.startsWith("\u2066")) display else "\u2066$display\u2069"
+    return "خوانش پیشنهادی تأییدنشده: $isolated"
+}
