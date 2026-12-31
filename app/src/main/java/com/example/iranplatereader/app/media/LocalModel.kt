@@ -21,14 +21,14 @@ internal object LocalModel {
     private const val BUNDLED_FILE = "iran-640.onnx"
     private val installLock = Any()
 
-    // No reviewed model/data rights approval record exists. Only a separately reviewed source
-    // change may replace this PENDING decision; there is no runtime/user-supplied override.
+    // Owner risk acceptance recorded 2026-12-31. MODEL_RIGHTS_REVIEWED=true opens Debug and Release
+    // activation for a user-provided model; upstream publisher license is not asserted by this record.
     private const val MODEL_RIGHTS_REVIEWED = true
     val activationAllowed: Boolean
         get() = MODEL_RIGHTS_REVIEWED
 
     fun requireActivationAllowed() {
-        check(activationAllowed) { "Model activation blocked: rights review pending or release build" }
+        check(activationAllowed) { "Model activation disabled by policy" }
     }
     private fun file(context: Context) = File(context.noBackupFilesDir, BUNDLED_FILE)
 
@@ -37,7 +37,7 @@ internal object LocalModel {
 
     fun bundled(context: Context): Boolean = activationAllowed && hasBundledFile(context)
 
-    /** Presence-only while blocked; never opens ORT, runs inference, or materializes assets. */
+    /** Inspects presence and SHA pin; never opens ORT while activation is not allowed. */
     fun inspectLocalArtifact(context: Context): LocalModelStatus {
         val artifact = file(context)
         if (!activationAllowed) {
@@ -56,25 +56,42 @@ internal object LocalModel {
     fun installed(context: Context) = activationAllowed &&
         (file(context).isFile || bundled(context))
 
-    fun install(context: Context, uri: Uri) = synchronized(installLock) {
+    /** Internal test seam: same install logic with a caller-supplied digest and probe. */
+    internal fun installStream(
+        context: Context,
+        open: () -> InputStream,
+        probe: (File) -> Unit = { blankFrameProbe(it) },
+        expectedDigest: String = DIGEST,
+    ) = synchronized(installLock) {
         requireActivationAllowed()
-        materialize(context, probe = true) { requireNotNull(context.contentResolver.openInputStream(uri)) }
+        materialize(context, open, probe, expectedDigest)
     }
 
-    private fun materialize(context: Context, probe: Boolean, open: () -> InputStream) {
+    fun install(context: Context, uri: Uri) = installStream(context) {
+        requireNotNull(context.contentResolver.openInputStream(uri))
+    }
+
+    private fun blankFrameProbe(file: File) {
+        val blank = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+        try {
+            Engine(file).use { it.predict(blank) }
+        } finally {
+            blank.recycle()
+        }
+    }
+
+    private fun materialize(
+        context: Context,
+        open: () -> InputStream,
+        probe: (File) -> Unit,
+        expectedDigest: String,
+    ) {
         requireActivationAllowed()
         val target = file(context)
         val temp = File.createTempFile("onnx", ".tmp", context.noBackupFilesDir)
         try {
-            open().use { writePinnedModel(it, temp, DIGEST) }
-            if (probe) {
-                val blank = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
-                try {
-                    Engine(temp).use { it.predict(blank) }
-                } finally {
-                    blank.recycle()
-                }
-            }
+            open().use { writePinnedModel(it, temp, expectedDigest) }
+            probe(temp)
             Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally {
             temp.delete()
@@ -86,7 +103,7 @@ internal object LocalModel {
         val artifact = file(context)
         if (!verifyModelDigest(artifact, DIGEST)) {
             require(bundled(context)) { "Invalid or missing local model" }
-            materialize(context, probe = false) { context.assets.open("$BUNDLED_ROOT/$BUNDLED_FILE") }
+            materialize(context, { context.assets.open("$BUNDLED_ROOT/$BUNDLED_FILE") }, { }, DIGEST)
         }
         Engine(artifact)
     }
