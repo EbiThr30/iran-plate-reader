@@ -124,17 +124,17 @@ class MainActivity : ComponentActivity() {
         // Recover only the capture journal from the production database. The same lock
         // covers all new evidence transactions, so startup may safely run off the UI thread.
         lifecycleScope.launch(Dispatchers.IO) {
-            val db = com.example.iranplatereader.core.database.PlateReaderDatabase.create(applicationContext)
-            try {
-                val removed = com.example.iranplatereader.app.media.EvidenceStore(applicationContext)
-                    .recoverPendingObservations(db)
-                // Aggregate count only: no filenames, IDs, paths or recognized plate data.
+            val result = com.example.iranplatereader.app.media.runStartupEvidenceRecovery(
+                open = { com.example.iranplatereader.core.database.PlateReaderDatabase.create(applicationContext) },
+                recover = { db -> com.example.iranplatereader.app.media.EvidenceStore(applicationContext)
+                    .recoverPendingObservations(db) },
+                close = { db -> db.close() },
+            )
+            // Aggregate count only: no filenames, IDs, paths or recognized plate data.
+            result.removedImages?.let { removed ->
                 android.util.Log.i("EvidenceRecovery", "Removed orphan evidence images: $removed")
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                android.util.Log.w("EvidenceRecovery", "Pending evidence recovery deferred")
-            } finally { db.close() }
+            }
+            if (result.deferred) android.util.Log.w("EvidenceRecovery", "Pending evidence recovery deferred")
         }
         setContent {
             val window = this.window
