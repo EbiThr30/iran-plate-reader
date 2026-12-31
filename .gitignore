@@ -14,6 +14,7 @@ local.properties
 __pycache__/
 *.py[cod]
 *.onnx
+!app/src/main/assets/lpi-model/iran-640.onnx
 *.tflite
 *.pt
 *.mp4
