@@ -14,27 +14,29 @@ plugins {
 // Optional, explicitly cleared local artifact. Default and release builds stay weight-free.
 val approvedModelFile = providers.gradleProperty("lpiApprovedModel").orNull?.let { file(it) }
 val modelDistributionNotice = providers.gradleProperty("lpiPublicModelNotice").orNull?.let { file(it) }
-// LICENSE_DECISION is PENDING. Reject optional staging before any model input is read.
-val modelRightsReviewed = false
+// Owner risk acceptance and authorization recorded 2026-12-31 (docs/LICENSE_DECISION.md).
+// This opens the repository gate; it does not assert any upstream publisher license.
+val modelRightsReviewed = true
 check(modelRightsReviewed || (approvedModelFile == null && modelDistributionNotice == null)) {
-    "Model staging blocked: model/data rights review pending"
+    "Model staging requires the owner-reviewed rights record and a documented distribution notice"
 }
-val debugModelAssets = layout.buildDirectory.dir("generated/lpi-model/debugAssets")
+// Validation only: never copy a model into generated assets or an APK. The runtime model is
+// user-selected and installed into private no-backup storage by LocalModel.install().
+val validatedModelDir = layout.buildDirectory.dir("generated/lpi-model/validation")
 val pinnedModelSha256 = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
 
-val stageApprovedDebugModel = tasks.register("stageApprovedDebugModel") {
+val validateApprovedModel = tasks.register("validateApprovedModel") {
     inputs.property("pinnedSha256", pinnedModelSha256)
     inputs.property("modelRightsReviewed", modelRightsReviewed)
     approvedModelFile?.let { inputs.file(it) }
     modelDistributionNotice?.let { inputs.file(it) }
-    outputs.dir(debugModelAssets)
+    outputs.dir(validatedModelDir)
     doLast {
-        val target = debugModelAssets.get().asFile.resolve("lpi-model")
-        val binary = target.resolve("iran-640.onnx")
-        val notice = target.resolve("NOTICE.txt")
+        val target = validatedModelDir.get().asFile.resolve("lpi-model")
+        val report = target.resolve("validation.txt")
         if (approvedModelFile == null && modelDistributionNotice == null) {
-            Files.deleteIfExists(binary.toPath())
-            Files.deleteIfExists(notice.toPath())
+            report.parentFile.mkdirs()
+            report.writeText("No model staged or validated; default build remains weight-free.\n")
             return@doLast
         }
         checkNotNull(approvedModelFile) { "Supply the approved model together with a public notice." }
@@ -53,19 +55,20 @@ val stageApprovedDebugModel = tasks.register("stageApprovedDebugModel") {
         check(bytes.size in 1..16_000_000) { "Model is empty or exceeds the size limit." }
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         check(digest == pinnedModelSha256) { "Model SHA-256 does not match the approved app pin." }
-        check(target.isDirectory || target.mkdirs()) { "Could not create debug model asset directory." }
-        binary.writeBytes(bytes)
-        notice.writeBytes(text)
+        target.mkdirs()
+        report.writeText(
+            "validated=true\nsha256=$digest\nsize=${bytes.size}\n" +
+                "bundled=false\nuserProvided=true\n"
+        )
     }
 }
-// These tasks consume the same generated asset directory. Lint must not race the staging task.
+// Validation only. These tasks must never receive a model asset.
 tasks.matching {
     it.name in setOf("mergeDebugAssets", "generateDebugLintReportModel", "lintAnalyzeDebug")
-}.configureEach { dependsOn(stageApprovedDebugModel) }
+}.configureEach { dependsOn(validateApprovedModel) }
 
 android {
     namespace = "com.example.iranplatereader"
-    sourceSets.getByName("debug").assets.srcDir(debugModelAssets.get().asFile)
     sourceSets.getByName("androidTest").assets.srcDir(project(":core:database").file("schemas"))
     compileSdk {
         version = release(37) {
@@ -104,6 +107,12 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.reports {
+                junitXml.required.set(true)
+                html.required.set(true)
+            }
+        }
     }
 
     lint {
