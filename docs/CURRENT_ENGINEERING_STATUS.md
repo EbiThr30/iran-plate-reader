@@ -1,6 +1,6 @@
-# Current engineering status — 2026-12-30
+# Current engineering status — 2026-12-31
 
-**Scope:** offline, model-blocked Android V1 engineering candidate, not a production release or verified real recognizer. This page supersedes older status assertions, while preserving historical revisions.
+**Scope:** offline Android V1 engineering candidate with owner-authorized on-device model inference enabled for personal, non-commercial use on owner's own devices. Not a production release or verified real recognizer. This page supersedes older status assertions, while preserving historical revisions.
 
 ## Verified code and artifacts
 
@@ -19,8 +19,9 @@ Decoder-only synthetic blank-clip timing: 6000 delivered frames (300 replayed, 5
 ## Current scope and limits
 
 - Local explicit file selection and preview, disabled unavailable-model states, local manual review and existing user-selected output safeguards.
+- Owner-authorized on-device model inference enabled via `MODEL_RIGHTS_REVIEWED=true` (LocalModel.kt:26) for personal, non-commercial use on owner's own devices. Weights user-installed to `noBackupFilesDir/iran-640.onnx`, SHA-256 pinned, all guards intact.
 - UI work is additive presentation and error/cancellation feedback. No model activation, recognition improvement, network sources, GPS collection, background collection, automatic enforcement or external sending.
-- The [model/data decision](LICENSE_DECISION.md) is **PENDING**, enforced in picker/staging/runtime. Actual recognition accuracy, inference speed and physical-phone acceptance are **NOT MEASURED**.
+- The [model/data decision](LICENSE_DECISION.md) is **SIGNED** (owner risk acceptance, personal only, documentary; upstream publisher license NOT asserted). Actual recognition accuracy, inference speed and physical-phone acceptance are **NOT MEASURED**.
 - The [phone-test checklist](PHONE_TEST.md) is the owner acceptance procedure for the restricted debug candidate, using only controlled synthetic input.
 - Historical Kilo and old branches were reviewed, not merged wholesale. [Integration record](COMBINED_UI_INTEGRATION.md), [next actions](NEXT_ACTION.md), [historical branch task disposition](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/KILO_TASK_DISPOSITION.md), [maintainability architecture](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/MAINTAINER_ARCHITECTURE.md).
 
@@ -37,4 +38,4 @@ The phone-feedback engineering candidate `d8ce125542a403d61be6a59c94abaf8fffdba5
 
 At reconciliation, main `d8919d8043efc1239ffcb1fc2ff0817c65f0d343` had six documentation-only changes since the previous base. [Main CI 52850576042](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52850576042) passed host jobs, emulator SKIPPED. PR #15 incorporates PR #14; do not merge #14 separately. See [engineering plan](ENGINEERING_FACTORY_PLAN.md) and [PR #15](https://github.com/EbiThr30/iran-plate-reader/pull/15) for the reconciled candidate and its exact-source final CI evidence; a fresh complete run is required. PR #13 is a separate historical documentation draft; consolidate only unique truthful evidence, not duplicate old instructions.
 
-Owner risk acceptance is documented as SIGNED for personal use only, not a publisher license or clearance. Upstream weight/data rights NOT VERIFIED. Technical model/runtime gate remains BLOCKED; no real inference or identifiers. Physical Samsung S21 acceptance, actual process death recovery, physical device RAM and recognition accuracy remain NOT MEASURED. The corrected [phone checklist](PHONE_TEST.md) specifies nonidentifying decode-only testing. No production readiness claim.
+Owner risk acceptance is documented as SIGNED for personal use only, not a publisher license or clearance. Upstream weight/data rights NOT VERIFIED. Model inference enabled under owner risk acceptance; Release inference under owner scope only. Physical Samsung S21 acceptance, actual process death recovery, physical device RAM and recognition accuracy remain NOT MEASURED. The corrected [phone checklist](PHONE_TEST.md) specifies nonidentifying decode-only testing. No production readiness claim.

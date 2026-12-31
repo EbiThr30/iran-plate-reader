@@ -1,6 +1,6 @@
 # Iranian Plate Reader (Android) — engineering candidate
 
-The current product is an offline, model-blocked Android V1 for explicit local input/preview and existing manual local review. **No verified recognition or production release claim.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Actual model execution is BLOCKED; Release stays gated. No change to model installation, access or initialization.
+The current product is an offline Android V1 for explicit local input/preview and existing manual local review, with owner-authorized on-device model inference enabled for personal use. **No verified recognition or production release claim.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Model execution is enabled under owner risk acceptance; Release inference remains under owner scope only. Model weights are user-installed (not bundled), SHA-256 pinned, and all guards intact.
 
 ## Current maintainer entry points
 
@@ -12,7 +12,7 @@ The current product is an offline, model-blocked Android V1 for explicit local i
 
 ## آزمایش روی گوشی
 
-بستهٔ APK تست‌شده را از لینک بالا بگیر و مطابق راهنمای آزمون گوشی، فقط با ورودی مصنوعی بدون شناسه یا پیش‌نمایش صحنهٔ خالی کنترل‌شده آزمایش کن. تفاوت امضای نسخه‌های debug ممکن است مانع به‌روزرسانی شود؛ قبل از حذف هر نسخه، داده‌های مورد نیاز را با روش مجاز محلی حفظ کن. مدل غیرفعال است و دقت واقعی تأیید نشده.
+بستهٔ APK تست‌شده را از لینک بالا بگیر و مطابق راهنمای آزمون گوشی، فقط با ورودی مصنوعی بدون شناسه یا پیش‌نمایش صحنهٔ خالی کنترل‌شده آزمایش کن. تفاوت امضای نسخه‌های debug ممکن است مانع به‌روزرسانی شود؛ قبل از حذف هر نسخه، داده‌های مورد نیاز را با روش مجاز محلی حفظ کن. مدل تحت^{−تأیید مالک} فعال است (فقط استفاده شخصی، غیرتجاری) و دقت واقعی تأیید نشده.
 
 ## Engineering constraints
 
