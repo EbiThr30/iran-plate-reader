@@ -13,6 +13,8 @@ import com.example.iranplatereader.app.ui.export.selectedExportHistory
 import com.example.iranplatereader.app.ui.export.writeBatch
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.export.EvidenceImageId
+import com.example.iranplatereader.core.export.ExportHistoryBudget
+import com.example.iranplatereader.core.export.ExportHistoryTooLargeException
 import com.example.iranplatereader.core.model.SourceKind
 import java.io.File
 import java.util.UUID
@@ -89,6 +91,13 @@ class SyntheticV1FlowTest {
                     db.vehicleTrackDao().upsert(track.copy(lastSeenTicks = track.lastSeenTicks + 300,
                         observationCount = track.observationCount + 300))
                     val approved = repository.load(batch.id).records.single()
+                    val expectedRows = db.plateObservationDao().getByTrackInTimestampOrder(track.id)
+                    val footprint = db.plateObservationDao().exportFootprint(track.id)
+                    assertEquals(expectedRows.size.toLong(), footprint.rowCount)
+                    assertEquals(expectedRows.sumOf { row ->
+                        listOfNotNull(row.id, row.rawOcrText, row.normalizedOcrText, row.status)
+                            .sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() }
+                    }, footprint.textBytes)
                     assertEquals("human_confirmed", approved.entry.reviewStatus)
                     assertEquals("TEST-CORRECTED", approved.plate)
 
@@ -105,6 +114,8 @@ class SyntheticV1FlowTest {
                         val endpoints = setOf(approved.entry.id, unselected.entry.id)
                         audit.decide(pair, null, DuplicateDecision.MERGE, endpoints)
                         audit.decide(pair, audit.history().getValue(pair).last().sequence, DuplicateDecision.UNDO, endpoints)
+                        val rejected = runCatching { audit.selectedExportHistory(ids, ExportHistoryBudget(1)) }
+                        assertTrue(rejected.exceptionOrNull() is ExportHistoryTooLargeException)
                         audit.selectedExportHistory(ids)
                     }
                     assertEquals(ids, duplicateHistory.keys)
@@ -118,6 +129,20 @@ class SyntheticV1FlowTest {
                         }
                     }.isFailure)
                     assertFalse(historyDestinationOpened)
+                    // Audit fits exactly, but the selected observation aggregate does not.
+                    // All formats must refuse before staging or opening the destination.
+                    for (format in listOf("csv", "xlsx", "zip")) {
+                        val tooLarge = runCatching {
+                            writeBatch(db, batch.id, format, store, ids, listOf(approved),
+                                stagingDirectory = context.cacheDir, decisionHistory = duplicateHistory,
+                                historyBudget = ExportHistoryBudget(2 * ExportHistoryBudget.DECISION_ROW_COST)) {
+                                historyDestinationOpened = true
+                                error("oversized history must not open destination")
+                            }
+                        }
+                        assertTrue(tooLarge.exceptionOrNull() is ExportHistoryTooLargeException)
+                        assertFalse(historyDestinationOpened)
+                    }
                     fun assertSelectedOnly(text: String) {
                         assertFalse(text.contains("UNSELECTED-MARKER"))
                         assertFalse(text.contains(unselected.entry.id))

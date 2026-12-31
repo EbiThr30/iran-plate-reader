@@ -71,8 +71,9 @@ internal fun ExportScreen(
                     try {
                         val count = withContext(Dispatchers.IO) {
                             val store = EvidenceStore(context)
+                            val job = currentCoroutineContext()
                             val decisions = com.example.iranplatereader.app.ui.batch.DuplicateAuditStore(context).use {
-                                it.selectedExportHistory(selected)
+                                it.selectedExportHistory(selected, checkCancelled = { job.ensureActive() })
                             }
                             store.keepImagesDuringExport {
                                 writeBatch(database, owner, extension, store, selected, expected,
@@ -85,6 +86,8 @@ internal fun ExportScreen(
                     } catch (e: CancellationException) {
                         // Never delete a provider URI: whether it was an existing document is not guaranteed.
                         throw e
+                    } catch (_: ExportHistoryTooLargeException) {
+                        status = "تاریخچهٔ موارد انتخابی برای یک خروجی بیش از حد حجیم است. رکوردهای کمتری انتخاب کنید؛ اگر یک رکورد هم همین خطا را دارد، تاریخچهٔ آن فعلاً یک‌جا قابل خروجی نیست. مقصد بازنویسی نشد."
                     } catch (_: Exception) {
                         status = "خروجی تأیید نشد؛ فایل مقصد ممکن است خالی یا ناقص باشد. آن را بررسی کنید."
                     } finally {
@@ -131,12 +134,17 @@ internal suspend fun writeBatch(
     db: PlateReaderDatabase, batchId: String, extension: String,
     evidence: EvidenceImageSource, selected: Set<String>, expected: List<ReviewRecord>? = null,
     stagingDirectory: File? = null, decisions: Map<String, String> = emptyMap(),
-    decisionHistory: Map<String, List<ZipDuplicateDecisionRow>> = emptyMap(), open: () -> OutputStream,
+    decisionHistory: Map<String, List<ZipDuplicateDecisionRow>> = emptyMap(),
+    historyBudget: ExportHistoryBudget = ExportHistoryBudget(), open: () -> OutputStream,
 ): Int {
     require(selected.isNotEmpty())
     require(decisions.keys.all { it in selected } && decisionHistory.keys.all { it in selected }) {
         "Duplicate history contains an unselected record"
     }
+    // The audit cursor applies its own early cap; charge the completed selected audit
+    // again here against a fresh combined cap so observations and decisions share it.
+    decisionHistory.values.forEach { historyBudget.reserveDecisionRows(it.size.toLong()) }
+    decisions.values.forEach { historyBudget.reserveLegacyText(it.length.toLong()) }
     val timelines = mutableMapOf<String, String>()
     val observationsByTrack = mutableMapOf<String, List<ZipObservationRow>>()
     val (batch, trackData, source) = db.withTransaction {
@@ -148,10 +156,20 @@ internal suspend fun writeBatch(
         if (expected != null) require(records.associateBy { it.entry.id } == expected.associateBy { it.entry.id }) {
             "Selected snapshot changed; review again"
         }
-        val tracks = db.vehicleTrackDao().getByProject(projectId).associateBy { it.id }
-        val recordEvidence = records.map { record ->
+        val recordTracks = records.map { record ->
+            val track = requireNotNull(record.track)
+            require(track.id == record.entry.trackId && track.projectId == projectId)
+            record to track
+        }
+        // Check the whole selected footprint before materializing even one history.
+        // This is the same Room transaction and exact selected snapshot used below.
+        for ((_, track) in recordTracks) {
+            currentCoroutineContext().ensureActive()
+            val footprint = db.plateObservationDao().exportFootprint(track.id)
+            historyBudget.reserveObservations(footprint.rowCount, footprint.textBytes)
+        }
+        val recordEvidence = recordTracks.map { (record, track) ->
             val result = requireNotNull(record.result)
-            val track = tracks.getValue(record.entry.trackId)
             val observation = requireNotNull(db.plateObservationDao().findById(requireNotNull(result.selectedObservationId)))
             require(observation.trackId == track.id)
             val times = db.plateObservationDao().getByTrackInTimestampOrder(track.id)

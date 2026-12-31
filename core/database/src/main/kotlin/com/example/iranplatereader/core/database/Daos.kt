@@ -49,6 +49,8 @@ interface VehicleTrackDao {
     suspend fun deleteById(id: String): Int
 }
 
+data class ObservationExportFootprint(val rowCount: Long, val textBytes: Long)
+
 @Dao
 abstract class PlateObservationDao {
     @Upsert
@@ -86,6 +88,19 @@ abstract class PlateObservationDao {
 
     @Query("SELECT COUNT(*) FROM plate_observations WHERE track_id = :trackId")
     abstract suspend fun countByTrack(trackId: String): Int
+
+    // Small aggregate result; the caller checks this in the same transaction before
+    // fetching the actual history. Count bytes rather than SQL character length
+    // (length(TEXT) would stop at an embedded NUL).
+    @Query("""
+        SELECT COUNT(*) AS rowCount,
+               COALESCE(SUM(length(CAST(id AS BLOB)) +
+                            length(CAST(raw_ocr_text AS BLOB)) +
+                            COALESCE(length(CAST(normalized_ocr_text AS BLOB)), 0) +
+                            length(CAST(status AS BLOB))), 0) AS textBytes
+        FROM plate_observations WHERE track_id = :trackId
+    """)
+    abstract suspend fun exportFootprint(trackId: String): ObservationExportFootprint
 
     @Query("DELETE FROM plate_observations WHERE id = :id")
     abstract suspend fun deleteById(id: String): Int
