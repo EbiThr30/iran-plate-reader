@@ -2,11 +2,17 @@ package com.example.iranplatereader.app.media
 
 import android.app.Application
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.iranplatereader.core.database.PlateReaderDatabase
+import java.io.Closeable
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -395,6 +401,215 @@ class VideoImportViewModelTest {
                 instrumentation.runOnMainSync { model.cancel() }
             } finally { store.clear() }
         }
+
+    @Test
+    fun insufficientSpaceBeforeFirstFrameKeepsDurableSessionAndCanRetry() =
+        runStorageRecovery(failureFrame = 0, enoughChecks = 0, previousObservations = 0)
+
+    @Test
+    fun insufficientSpaceDuringSecondPlateKeepsCommittedPairAndReplaysFrameOnce() =
+        runStorageRecovery(failureFrame = 1, enoughChecks = 5, previousObservations = 3)
+
+    private fun runStorageRecovery(failureFrame: Long, enoughChecks: Int, previousObservations: Int) =
+        withPersistableVideoGrant("synthetic.mp4") { uri ->
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            val app = context.applicationContext as Application
+            val resolver = context.contentResolver
+            val resume = DecodeResumeStore(context)
+            val fixture = SyntheticImportFixture(app, failureFrame, enoughChecks)
+            val model = VideoImportViewModel(app, fixture.services)
+            var competing: VideoImportViewModel? = null
+            try {
+                instrumentation.runOnMainSync { model.select(uri) }
+                assertNull(awaitState(model) { !it.reading }.error)
+                instrumentation.runOnMainSync { model.startOrResume() }
+                val paused = awaitState(model) { it.decodeStatus in setOf(DecodeStatus.PAUSED, DecodeStatus.ERROR) }
+                assertEquals(DecodeStatus.PAUSED, paused.decodeStatus)
+                assertEquals(VideoRecognitionMode.LOCAL_MODEL, paused.recognitionMode)
+                assertTrue(paused.error.orEmpty().contains("فضای کافی"))
+                assertEquals(failureFrame, paused.decodedFrames)
+                assertEquals(if (failureFrame == 0L) null else failureFrame - 1, paused.checkpoint?.frameIndex)
+                assertNull(paused.completedGroupId)
+                assertTrue(paused.durableResume)
+                val saved = requireNotNull(resume.load())
+                assertEquals(uri, saved.uri)
+                assertEquals(failureFrame == 0L, saved.beforeFirstFrame)
+                assertNotNull(saved.recognition)
+                val group = fixture.groups.single()
+                assertEquals(group, org.json.JSONObject(requireNotNull(saved.recognition)).getString("project"))
+                assertEquals(previousObservations, fixture.observationCount(group))
+                assertTrue(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+
+                instrumentation.runOnMainSync {
+                    competing = VideoImportViewModel(app, fixture.services)
+                    checkNotNull(competing).select(uri)
+                    assertNotNull(checkNotNull(competing).state.value.error)
+                    checkNotNull(competing).cancel()
+                }
+                assertEquals(saved, resume.load())
+                assertTrue(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+
+                instrumentation.runOnMainSync { model.startOrResume() }
+                val complete = awaitState(model) { it.decodeStatus in setOf(DecodeStatus.COMPLETE, DecodeStatus.ERROR, DecodeStatus.PAUSED) }
+                assertEquals(DecodeStatus.COMPLETE, complete.decodeStatus)
+                assertEquals(5L, complete.decodedFrames)
+                assertEquals(2, complete.recognized)
+                assertEquals(group, complete.completedGroupId)
+                assertEquals(setOf(group), fixture.groups)
+                assertEquals(10, fixture.observationCount(group))
+                val tracks = fixture.tracks(group)
+                assertEquals(2, tracks.size)
+                assertTrue(tracks.all { it.observationCount == 5 })
+                assertNull(resume.load())
+                assertFalse(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+            } finally {
+                instrumentation.runOnMainSync {
+                    model.cancel()
+                    competing?.cancel()
+                }
+                awaitState(model) { it.decodeStatus !in setOf(DecodeStatus.RUNNING, DecodeStatus.STOPPING) }
+                resume.clear()
+                fixture.close()
+            }
+        }
+
+    @Test
+    fun completedGroupFollowsActualAThenBAndReprocessedAWithoutStaleZeroOrCancelRoute() =
+        withSyntheticVideo("synthetic-video.mp4") { context, a ->
+            withSyntheticVideo("synthetic-vfr.mp4") { _, b ->
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                val app = context.applicationContext as Application
+                val fixture = SyntheticImportFixture(app)
+                val model = VideoImportViewModel(app, fixture.services)
+                fun complete(uri: Uri): VideoImportState {
+                    instrumentation.runOnMainSync { model.select(uri) }
+                    val ready = awaitState(model) { !it.reading }
+                    assertNull(ready.error)
+                    assertNull(ready.completedGroupId)
+                    instrumentation.runOnMainSync { model.startOrResume() }
+                    return awaitState(model) { it.decodeStatus in setOf(DecodeStatus.COMPLETE, DecodeStatus.ERROR) }.also {
+                        assertEquals(DecodeStatus.COMPLETE, it.decodeStatus)
+                    }
+                }
+                try {
+                    val first = requireNotNull(complete(a).completedGroupId)
+                    val second = requireNotNull(complete(b).completedGroupId)
+                    assertFalse(first == second)
+                    instrumentation.runOnMainSync { model.select(a) }
+                    val readyAgain = awaitState(model) { !it.reading }
+                    assertEquals(first, readyAgain.previousImport?.projectId)
+                    assertNull(readyAgain.completedGroupId)
+                    instrumentation.runOnMainSync { model.startOrResume() }
+                    val reprocessed = awaitState(model) { it.decodeStatus in setOf(DecodeStatus.COMPLETE, DecodeStatus.ERROR) }
+                    val third = requireNotNull(reprocessed.completedGroupId)
+                    assertEquals(DecodeStatus.COMPLETE, reprocessed.decodeStatus)
+                    assertEquals(3, setOf(first, second, third).size)
+                    for (id in listOf(first, second, third)) assertEquals(10, fixture.observationCount(id))
+
+                    fixture.empty = true
+                    val zero = complete(a)
+                    assertEquals(0, zero.recognized)
+                    assertNull(zero.completedGroupId)
+                    instrumentation.runOnMainSync { model.cancel() }
+                    assertNull(model.state.value.completedGroupId)
+                    assertEquals(DecodeStatus.IDLE, model.state.value.decodeStatus)
+                    assertEquals(10, fixture.observationCount(third))
+                } finally {
+                    instrumentation.runOnMainSync { model.cancel() }
+                    awaitState(model) { it.decodeStatus !in setOf(DecodeStatus.RUNNING, DecodeStatus.STOPPING) }
+                    fixture.close()
+                }
+            }
+        }
+
+    /** Uses real synthetic video frames, PlateSession/Room, pair journaling and
+     * evidence space checks; only replaces the ONNX predictions with opaque
+     * fixed test readings. Named DB keeps user-visible/demo fixture DB untouched. */
+    private class SyntheticImportFixture(
+        private val app: Application,
+        private val failureFrame: Long? = null,
+        private val enoughChecks: Int = 0,
+    ) : Closeable {
+        private val name = "synthetic-import-${UUID.randomUUID()}.db"
+        val groups = ConcurrentHashMap.newKeySet<String>()
+        private val failOnce = AtomicBoolean(true)
+        @Volatile var empty = false
+        private fun openDatabase() = PlateReaderDatabase.create(app, name)
+
+        val services = VideoImportServices(
+            hasModel = { true },
+            openDatabase = { openDatabase() },
+            processor = { context, session, _ ->
+                groups += session.groupId
+                val db = openDatabase()
+                val store = EvidenceStore(context)
+                object : VideoImportFrameProcessor {
+                    override fun due(timeUs: Long) = true
+                    override suspend fun process(bitmap: Bitmap, timeUs: Long, frameIndex: Long,
+                        retryDetailScale: Float, detailEvidence: Boolean, renderDetail: (() -> Bitmap)?): Int {
+                        val total = 16L * 1024 * 1024 * 1024
+                        val enough = EvidenceStorageSpace(total, EvidenceStoragePolicy.requiredBytes(total, 2))
+                        val low = EvidenceStorageSpace(total, 0)
+                        if (frameIndex == failureFrame && failOnce.compareAndSet(true, false)) {
+                            var checks = 0
+                            store.storageSpaceForTest = { if (++checks <= enoughChecks) enough else low }
+                        } else store.storageSpaceForTest = { enough }
+                        val readings = if (empty) emptyList() else listOf(
+                            Reading(Hit(0, .9f, bitmap.width * .25f, bitmap.height * .5f,
+                                bitmap.width * .30f, bitmap.height * .18f), "SYNTHETIC-A", .8f, false),
+                            Reading(Hit(0, .9f, bitmap.width * .75f, bitmap.height * .5f,
+                                bitmap.width * .30f, bitmap.height * .18f), "SYNTHETIC-B", .8f, false),
+                        )
+                        session.recordFrame(db, store, bitmap, timeUs, readings, frameIndex = frameIndex)
+                        return session.count
+                    }
+                    override fun close() = db.close()
+                }
+            },
+        )
+
+        fun tracks(group: String) = runBlocking {
+            val db = openDatabase()
+            try { db.vehicleTrackDao().getByProject(group) } finally { db.close() }
+        }
+
+        fun observationCount(group: String): Int = runBlocking {
+            val db = openDatabase()
+            try { db.vehicleTrackDao().getByProject(group).sumOf { db.plateObservationDao().countByTrack(it.id) } }
+            finally { db.close() }
+        }
+
+        override fun close() {
+            runBlocking {
+                val db = openDatabase()
+                val store = EvidenceStore(app)
+                try {
+                    store.recoverPendingObservations(db)
+                    for (group in groups) {
+                        for (track in db.vehicleTrackDao().getByProject(group)) {
+                            for (observation in db.plateObservationDao().getByTrack(track.id)) {
+                                val pair = store.archivedPair(observation.id, track.id, observation.timestampTicks)
+                                if (pair != null) {
+                                    store.delete(pair.first)
+                                    store.delete(pair.second)
+                                    store.forgetPair(observation.id)
+                                }
+                            }
+                        }
+                    }
+                } finally { db.close() }
+                // Synthetic tests must not leave pointers to the isolated test DB
+                // in the actual append-only video ledger used by later tests.
+                VideoImportLedger(app).use { ledger ->
+                    groups.forEach { id ->
+                        ledger.writableDatabase.delete("completed", "project = ?", arrayOf(id))
+                    }
+                }
+                app.deleteDatabase(name)
+            }
+        }
+    }
 
     @Test
     fun concurrentViewModelsCannotReplaceOrClearIncumbentCheckpoint() =

@@ -517,7 +517,7 @@ private fun ImportScreen(
     videoImport: VideoImportViewModel,
     navigate: (Screen) -> Unit,
     featurePolicy: DemoFeaturePolicy,
-    openPrevious: (String) -> Unit,
+    openGroup: (String) -> Unit,
 ) = Page("انتخاب ورودی") {
     val state by videoImport.state.collectAsState()
     val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
@@ -540,7 +540,7 @@ private fun ImportScreen(
             if (state.decodeStatus == DecodeStatus.IDLE) state.previousImport?.let { prior ->
                 Text("این ویدئو قبلاً پردازش شده است. ${prior.decodedFrames} فریم، ${prior.recognized} مورد برای بازبینی")
                 prior.projectId?.let { id ->
-                    OutlinedButton(onClick = { openPrevious(id) }, enabled = !busy,
+                    OutlinedButton(onClick = { openGroup(id) }, enabled = !busy,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("previous_video_results")) {
                         Text("نمایش نتایج قبلی همین ویدئو")
                     }
@@ -612,8 +612,10 @@ private fun ImportScreen(
                 DecodeStatus.COMPLETE -> {
                         Text("رمزگشایی فریم‌ها تمام شد.")
                         if (state.recognitionMode == VideoRecognitionMode.LOCAL_MODEL) {
-                            if (state.recognized > 0) Button(onClick = showResults,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
+                            val group = state.completedGroupId
+                            if (group != null) Button(onClick = { openGroup(group) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("completed_video_results"),
+                                shape = RoundedCornerShape(12.dp)) {
                                 Text("نمایش پلاک‌های پیدا‌شده و خروجی ZIP")
                             }
                             else Text("در فریم‌های بررسی‌شده موردی برای بازبینی پیدا نشد.")

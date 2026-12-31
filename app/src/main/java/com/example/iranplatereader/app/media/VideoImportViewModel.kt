@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.iranplatereader.core.database.PlateReaderDatabase
+import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -28,6 +30,38 @@ internal fun videoOptionsEditable(state: VideoImportState): Boolean =
     !state.reading && state.decodeStatus in setOf(DecodeStatus.IDLE, DecodeStatus.COMPLETE, DecodeStatus.ERROR)
 
 private class VideoModelOpenException(cause: Exception) : Exception(cause)
+private class VideoRecognitionRecoveryException(cause: Exception) : Exception(cause)
+
+/** Narrow synthetic-test seam around frame processing; production always uses the
+ * digest-validated LocalModel and real PlateProcessor. */
+internal interface VideoImportFrameProcessor : Closeable {
+    fun due(timeUs: Long): Boolean
+    suspend fun process(bitmap: Bitmap, timeUs: Long, frameIndex: Long, retryDetailScale: Float,
+        detailEvidence: Boolean, renderDetail: (() -> Bitmap)?): Int
+}
+
+internal class VideoImportServices(
+    val hasModel: (Application) -> Boolean,
+    val openDatabase: (Application) -> PlateReaderDatabase,
+    val processor: (Application, PlateSession, Long) -> VideoImportFrameProcessor,
+) {
+    companion object {
+        val Production = VideoImportServices(
+            hasModel = { LocalModel.installed(it) },
+            openDatabase = { PlateReaderDatabase.create(it) },
+            processor = { context, session, interval ->
+                val delegate = PlateProcessor(context, session, interval)
+                object : VideoImportFrameProcessor {
+                    override fun due(timeUs: Long) = delegate.due(timeUs)
+                    override suspend fun process(bitmap: Bitmap, timeUs: Long, frameIndex: Long,
+                        retryDetailScale: Float, detailEvidence: Boolean, renderDetail: (() -> Bitmap)?) =
+                        delegate.process(bitmap, timeUs, frameIndex, retryDetailScale, detailEvidence, renderDetail)
+                    override fun close() = delegate.close()
+                }
+            },
+        )
+    }
+}
 
 data class VideoImportState(
     val metadata: VideoMetadata? = null,
@@ -43,11 +77,21 @@ data class VideoImportState(
     val resumeWarning: String? = null,
     val error: String? = null,
     val recognitionMode: VideoRecognitionMode = VideoRecognitionMode.NOT_STARTED,
+    // Set only by a successful recognition run, never by a prior-import hint.
+    val completedGroupId: String? = null,
 )
 
-class VideoImportViewModel(application: Application) : AndroidViewModel(application) {
+class VideoImportViewModel internal constructor(
+    application: Application,
+    private val services: VideoImportServices,
+) : AndroidViewModel(application) {
+    // AndroidViewModelFactory resolves this ordinary public constructor.
+    constructor(application: Application) : this(application, VideoImportServices.Production)
     private val reader = VideoMetadataReader(application)
     private var plateSession: PlateSession? = null
+    // A partially applied multi-plate frame must resume from the active
+    // associations before that frame, not the mutated in-memory session.
+    @Volatile private var recognitionRecovery: String? = null
     // Only a validated session snapshot may resume OCR after process death.
     private var inProcessMode = VideoRecognitionMode.NOT_STARTED
     private var inProcessOptions: VideoProcessingOptions? = null
@@ -201,10 +245,50 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             preview = if (checkpoint == null) null else current.preview,
             previewError = null,
             error = null,
+            completedGroupId = null,
         )
         fun position(frame: DecodeCheckpoint) = SavedDecode(uri, fingerprint, frame,
             if (inProcessMode == VideoRecognitionMode.LOCAL_MODEL)
-                checkNotNull(plateSession).snapshot(processingOptions) else null)
+                recognitionRecovery ?: checkNotNull(plateSession).snapshot(processingOptions) else null)
+
+        fun safePosition(): SavedDecode? = mutableState.value.checkpoint?.let(::position)
+            ?: if (inProcessMode == VideoRecognitionMode.LOCAL_MODEL)
+                position(DecodeCheckpoint(0, 0)).copy(beforeFirstFrame = true) else null
+
+        suspend fun settleInterruptedRun(message: String? = null) = withContext(NonCancellable) {
+            mutableState.value = mutableState.value.copy(decodeStatus = DecodeStatus.STOPPING)
+            val saveSucceeded = withContext(Dispatchers.IO) {
+                if (discardOnStop) resumeStore.clear()
+                else if (durableResume) {
+                    val safe = safePosition()
+                    if (safe == null) true else try {
+                        resumeStore.save(safe)
+                    } catch (_: RuntimeException) { false }
+                } else true
+            }
+            // Recheck because cancel can arrive while a pause is saving on IO.
+            if (discardOnStop) {
+                withContext(Dispatchers.IO) { resumeStore.clear() }
+                releasePersistableReadPermission(selectedUri)
+                selectedUri = null
+                selectedFingerprint = null
+                durableResume = false
+                clearInProcessRecognition()
+                mutableState.value = VideoImportState()
+                VideoImportOwnership.release(importOwner)
+            } else {
+                mutableState.value = mutableState.value.copy(
+                    decodeStatus = DecodeStatus.PAUSED,
+                    // Include observations already committed within a partial frame;
+                    // uncommitted observations are replayed from the safe checkpoint.
+                    recognized = plateSession?.count ?: mutableState.value.recognized,
+                    recognitionMode = inProcessMode,
+                    error = message ?: mutableState.value.error,
+                    resumeWarning = if (saveSucceeded) mutableState.value.resumeWarning
+                        else resumeSaveFailureWarning(),
+                )
+            }
+        }
         decodeJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             var finalized = false
             try {
@@ -214,12 +298,30 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 val summary = withContext(Dispatchers.IO) {
                     requireSameSource(fingerprint, fingerprint(uri))
                     val app = getApplication<Application>()
+                    if (policy == VideoStartPolicy.RESUME_IN_PROCESS_MODEL) recognitionRecovery?.let { safe ->
+                        // The failed frame may already own committed observations. Restore
+                        // its pre-frame associations from Room, including actual row counts;
+                        // deterministic observation keys make replay of those rows idempotent.
+                        try {
+                            val recoveryDb = services.openDatabase(app)
+                            val recovered = try {
+                                PlateSession.restoreVideo(recoveryDb, uri.toString(), safe)
+                            } finally { recoveryDb.close() }
+                            check(recovered.second == processingOptions)
+                            plateSession = recovered.first
+                            recognitionRecovery = null
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            throw VideoRecognitionRecoveryException(failure)
+                        }
+                    }
                     val processor = try {
                         // A restored/decode-only checkpoint must never enable recognition
                         // midway through the source, even if a model has since appeared.
                         val openModel = shouldOpenVideoModel(policy,
-                            policy != VideoStartPolicy.RESUME_DECODE_ONLY && LocalModel.installed(app))
-                        if (openModel) PlateProcessor(app, checkNotNull(plateSession), processingOptions.sampling.intervalUs) else null
+                            policy != VideoStartPolicy.RESUME_DECODE_ONLY && services.hasModel(app))
+                        if (openModel) services.processor(app, checkNotNull(plateSession), processingOptions.sampling.intervalUs) else null
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -229,7 +331,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                         withContext(Dispatchers.Main.immediate) {
                             inProcessMode = if (processor == null) VideoRecognitionMode.DECODE_ONLY
                                 else VideoRecognitionMode.LOCAL_MODEL
-                            mutableState.value = mutableState.value.copy(recognitionMode = inProcessMode)
+                            mutableState.value = mutableState.value.copy(recognitionMode = inProcessMode,
+                                recognized = plateSession?.count ?: 0)
                         }
                         if (processor != null && durableResume && checkpoint == null) {
                             // Persist the session ID before the first Room commit, even for frame zero.
@@ -243,6 +346,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                                 try {
                                     // A pause must never snapshot a half-applied multi-plate frame.
                                     withContext(NonCancellable) {
+                                        recognitionRecovery = checkNotNull(plateSession).snapshot(processingOptions)
                                         val crop = image.cropRect
                                         val renderDetail: (() -> Bitmap)? = if (maxOf(crop.width(), crop.height()) > MODEL_PREVIEW_SIDE) {
                                             {
@@ -260,6 +364,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                                         withContext(Dispatchers.Main.immediate) {
                                             mutableState.value = mutableState.value.copy(checkpoint = frame,
                                                 decodedFrames = frame.frameIndex + 1, recognized = total)
+                                            // The whole sampled frame is now safe and may be skipped.
+                                            recognitionRecovery = null
                                         }
                                         total
                                     }
@@ -306,11 +412,14 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 finalizing = true
                 withContext(NonCancellable) {
                     val completed = mutableState.value
+                    val completedGroup = plateSession?.groupId?.takeIf {
+                        completed.recognitionMode == VideoRecognitionMode.LOCAL_MODEL && completed.recognized > 0
+                    }
                     val historySaved = withContext(Dispatchers.IO) {
                         val saved = if (completed.decodedFrames == 0L) true else try {
                             VideoImportLedger(getApplication<Application>()).use {
                                 it.record(fingerprint, CompletedVideoImport(
-                                    plateSession?.groupId?.takeIf { completed.recognized > 0 },
+                                    completedGroup,
                                     completed.recognized, completed.decodedFrames))
                             }
                             true
@@ -328,6 +437,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                         mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, durableResume = false, error = "هیچ فریمی در ویدئو یافت نشد.")
                     } else {
                         mutableState.value.copy(decodeStatus = DecodeStatus.COMPLETE, durableResume = false, error = null,
+                            completedGroupId = completedGroup,
                             resumeWarning = if (historySaved) completed.resumeWarning else "ذخیرهٔ سابقهٔ ویدئو ممکن نشد.")
                     }
                     finalized = true
@@ -337,32 +447,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 // Completion already consumed the checkpoint and released the lease.
                 if (finalized) throw error
                 // Returning from IO to a cancelled context can skip the terminal state update.
-                withContext(NonCancellable) {
-                    val saveSucceeded = withContext(Dispatchers.IO) {
-                        val last = mutableState.value.checkpoint
-                        if (discardOnStop) resumeStore.clear()
-                        else if (durableResume && last != null) resumeStore.save(position(last))
-                        else true
-                    }
-                    if (discardOnStop) {
-                        withContext(Dispatchers.IO) { resumeStore.clear() }
-                        releasePersistableReadPermission(selectedUri)
-                        selectedUri = null
-                        selectedFingerprint = null
-                        durableResume = false
-                    }
-                    mutableState.value = if (discardOnStop) {
-                        clearInProcessRecognition()
-                        VideoImportOwnership.release(importOwner)
-                        VideoImportState()
-                    } else {
-                        mutableState.value.copy(
-                            decodeStatus = DecodeStatus.PAUSED,
-                            resumeWarning = if (saveSucceeded) mutableState.value.resumeWarning
-                                else resumeSaveFailureWarning(),
-                        )
-                    }
-                }
+                settleInterruptedRun()
                 throw error
             } catch (_: SourceChangedException) {
                 reportDecodeError("محتوای فایل تغییر کرده است؛ دوباره آن را انتخاب کنید.")
@@ -371,8 +456,12 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     mutableState.value = mutableState.value.copy(decodeStatus = DecodeStatus.PAUSED,
                         error = "مدل قبلی در دسترس نیست. پس از نصب همان مدل، دوباره ادامه دهید.")
                 } else reportDecodeError("مدل محلی باز نشد یا در دسترس نیست؛ پس از بررسی مدل، برای شروع از ابتدا فایل ویدئو را دوباره انتخاب کنید.")
+            } catch (_: VideoRecognitionRecoveryException) {
+                settleInterruptedRun("بازیابی وضعیت تشخیص ممکن نشد. فضای دستگاه را بررسی کنید و دوباره ادامه دهید.")
             } catch (_: EvidenceSpaceException) {
-                reportDecodeError("فضای کافی برای ذخیرهٔ تصاویر وجود ندارد. فضای دستگاه را آزاد کنید.")
+                // Storage pressure is recoverable. Keep the URI, lease, session and
+                // last safe frame; replay only the failed/incomplete frame on resume.
+                settleInterruptedRun("فضای کافی برای ذخیرهٔ تصاویر وجود ندارد. فضای دستگاه را آزاد کنید و ادامه دهید.")
             } catch (_: IOException) {
                 reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
             } catch (_: SecurityException) {
@@ -474,6 +563,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun clearInProcessRecognition() {
         plateSession = null
+        recognitionRecovery = null
         inProcessMode = VideoRecognitionMode.NOT_STARTED
         inProcessOptions = null
     }
@@ -561,7 +651,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     requireSameSource(saved.fingerprint, fingerprint(saved.uri))
                     val metadata = reader.read(saved.uri)
                     val recovered = saved.recognition?.let { state ->
-                        val database = com.example.iranplatereader.core.database.PlateReaderDatabase.create(getApplication<Application>())
+                        val database = services.openDatabase(getApplication<Application>())
                         try {
                             PlateSession.restoreVideo(database, saved.uri.toString(), state)
                         } finally {
