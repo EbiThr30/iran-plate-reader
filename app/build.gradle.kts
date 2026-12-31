@@ -17,7 +17,7 @@ val modelDistributionNotice = providers.gradleProperty("lpiPublicModelNotice").o
 // LICENSE_DECISION is PENDING. Reject optional staging before any model input is read.
 val modelRightsReviewed = false
 check(modelRightsReviewed || (approvedModelFile == null && modelDistributionNotice == null)) {
-    "Model staging blocked: model/data rights review pending"
+    "Model staging blocked: model/data rights not reviewed; no approved model with public notice supplied"
 }
 val debugModelAssets = layout.buildDirectory.dir("generated/lpi-model/debugAssets")
 val pinnedModelSha256 = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
