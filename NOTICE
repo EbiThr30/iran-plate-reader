@@ -1,0 +1,13 @@
+# Third-party notices
+
+Audit code, model weights, datasets and fonts separately (see [docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md)).
+
+No model weights or datasets are bundled yet. The app build resolves AndroidX Compose, Activity, Navigation, Lifecycle and CameraX libraries from Google's Maven repository; JUnit is test-only. The CameraX 1.6.2 direct artifacts declare Apache License 2.0. Review their transitive dependencies and include applicable notices in release artifacts during P12.
+
+Vazirmatn Regular and Bold: Copyright 2015 The Vazirmatn Project Authors.
+Licensed under the SIL Open Font License 1.1. The complete copyright and license
+text is bundled at `app/src/main/assets/licenses/vazirmatn-ofl.txt`. Source:
+https://github.com/rastikerdar/vazirmatn at commit
+`6e553e33489a8f9dfaccc76860a2e3f3c1e66de7`; font files are unmodified.
+
+Planned entries: Gradle/Android/Kotlin dependencies (P0 step 0.4), model weights and datasets (P4+).

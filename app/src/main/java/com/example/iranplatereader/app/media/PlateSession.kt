@@ -1,0 +1,243 @@
+package com.example.iranplatereader.app.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import androidx.room.withTransaction
+import com.example.iranplatereader.core.database.*
+import com.example.iranplatereader.core.model.SourceKind
+import com.example.iranplatereader.core.model.NormalizedEvidenceBox
+import java.io.Closeable
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.*
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+
+/** One serial session per input. Match by recent geometry, never just text. */
+internal class PlateSession(private val kind: SourceKind, private val locator: String? = null) {
+    private val project = UUID.randomUUID().toString()
+    private val now = Instant.now()
+    private class Active(
+        val id: String, val result: String, var last: Long, var best: Reading, var box: Hit,
+        var bestQuality: Double,
+    )
+    private val active = mutableListOf<Active>()
+    var count = 0
+        private set
+
+    suspend fun record(
+        db: PlateReaderDatabase,
+        store: EvidenceStore,
+        bitmap: Bitmap,
+        ticks: Long,
+        reading: Reading,
+        evidenceSource: (() -> Bitmap)? = null,
+    ) {
+        val b = reading.box
+        active.removeAll { ticks - it.last > 1_500_000L || ticks < it.last }
+        val candidates = active.filter { ticks > it.last && it.box.overlaps(b) &&
+            (!reading.valid || !it.best.valid || it.best.text.zip(reading.text).count { (a,b) -> a != b } <= 1) }
+        val previous = candidates.singleOrNull()
+        val track = previous?.id ?: UUID.randomUUID().toString()
+        val result = previous?.result ?: UUID.randomUUID().toString()
+        val observation = UUID.randomUUID().toString()
+        val status = "needs_review"
+        val score = reading.confidence.toDouble()
+        val text = reading.text
+        suspend fun append() {
+            val old = db.vehicleTrackDao().findById(track)
+            db.vehicleTrackDao().upsert(VehicleTrackEntity(track,project,old?.firstSeenTicks ?: ticks,
+                ticks,1,1_000_000,(old?.observationCount ?: 0) + 1))
+            db.plateObservationDao().upsert(PlateObservationEntity(observation,track,ticks,
+                1,1_000_000,text,text.takeIf { reading.valid },score,status))
+        }
+        val quality = reading.qualityOnInput(bitmap)
+        if (previous != null && (!reading.isPreferredEvidence(previous.best, quality, previous.bestQuality) ||
+            db.plateEntryDao().getByVehicleResult(result).any { it.reviewStatus != "needs_review" })) {
+            db.withTransaction { append() }
+            previous.last = ticks
+            previous.box = b
+            return
+        }
+        val source = if (kind == SourceKind.VIDEO_FILE) evidenceSource?.invoke() ?: bitmap else bitmap
+        val bounds = scaledEvidenceBounds(b, bitmap.width, bitmap.height, source.width, source.height)
+        val normalized = bounds.normalized(source.width, source.height)
+        val crop = Bitmap.createBitmap(source, bounds.left, bounds.top, bounds.width, bounds.height)
+        try {
+            val evidenceFrame = markedEvidenceFrame(source, bounds)
+            try {
+                val name = (if (kind == SourceKind.VIDEO_FILE) "ویدئو " else "دوربین ") + now
+                // Complete the paired files and DB transaction together even if the UI leaves.
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val superseded = previous?.let { db.vehicleResultDao().findById(result) }
+                    val frameId = store.save(evidenceFrame)
+                    try {
+                        val cropId = store.save(crop)
+                        try {
+                            var frozen = false
+                            db.withTransaction {
+                                if (previous != null && db.plateEntryDao().getByVehicleResult(result)
+                                        .any { it.reviewStatus != "needs_review" }) {
+                                    append()
+                                    frozen = true
+                                    return@withTransaction
+                                }
+                                if (count == 0) {
+                                    db.projectDao().insert(ProjectEntity(project,name,now.epochSecond,now.nano,
+                                        kind.name,locator,1,1_000_000))
+                                    db.batchDao().upsert(BatchEntity(project,name,project,now.epochSecond,now.nano))
+                                }
+                                append()
+                                db.vehicleResultDao().upsert(VehicleResultEntity(result,track,observation,
+                                    text,text.takeIf { reading.valid },text.takeIf { reading.valid },score,status,null,null,
+                                    frameImageId=frameId.toString(),cropImageId=cropId.toString(),
+                                    bboxX1=normalized.x1,bboxY1=normalized.y1,
+                                    bboxX2=normalized.x2,bboxY2=normalized.y2))
+                                if (previous == null) db.plateEntryDao().upsert(PlateEntryEntity(UUID.randomUUID().toString(),project,track,result))
+                            }
+                            if (frozen) {
+                                // The operator decided while we encoded. Retain the old pair and decision.
+                                runCatching { store.delete(cropId) }
+                                runCatching { store.delete(frameId) }
+                                previous!!.last = ticks
+                                previous.box = b
+                                return@withContext
+                            }
+                        } catch (e: Exception) {
+                            store.delete(cropId)
+                            throw e
+                        }
+                    } catch (e: Exception) {
+                        store.delete(frameId)
+                        throw e
+                    }
+                    if (previous == null) {
+                        active += Active(track,result,ticks,reading,b,quality)
+                        count++
+                    } else {
+                        for (id in listOfNotNull(superseded?.frameImageId, superseded?.cropImageId)) {
+                            try {
+                                store.delete(com.example.iranplatereader.core.export.EvidenceImageId(UUID.fromString(id)))
+                            } catch (_: java.io.IOException) { /* committed replacement remains valid */ }
+                        }
+                        previous.best = reading
+                        previous.bestQuality = quality
+                        previous.last = ticks
+                        previous.box = b
+                    }
+                }
+            } finally {
+                if (evidenceFrame !== source) evidenceFrame.recycle()
+            }
+        } finally {
+            if (crop !== source) crop.recycle()
+        }
+    }
+}
+
+internal class PlateProcessor(
+    context: Context,
+    private val session: PlateSession,
+    private val sampleIntervalUs: Long = VideoSampling.STANDARD.intervalUs,
+) : Closeable {
+    private val store = EvidenceStore(context)
+    private val db = PlateReaderDatabase.create(context.applicationContext)
+    private val model = try {
+        LocalModel.open(context)
+    } catch (failure: Throwable) {
+        try {
+            db.close()
+        } catch (closeFailure: Throwable) {
+            failure.addSuppressed(closeFailure)
+        }
+        throw failure
+    }
+    private var last: Long? = null
+    fun due(timeUs: Long) = videoSampleDue(last, timeUs, sampleIntervalUs)
+    suspend fun process(bitmap: Bitmap, timeUs: Long, renderEvidence: (() -> Bitmap)? = null): Int {
+        last = timeUs
+        var higherResolution: Bitmap? = null
+        val evidenceSource = renderEvidence?.let { render ->
+            { higherResolution ?: render().also { higherResolution = it } }
+        }
+        try {
+            for (r in model.predict(bitmap, keepUnreadable = renderEvidence != null)) {
+                currentCoroutineContext().ensureActive()
+                session.record(db, store, bitmap, timeUs, r, evidenceSource)
+            }
+            return session.count
+        } finally {
+            higherResolution?.takeUnless { it === bitmap }?.recycle()
+        }
+    }
+    override fun close() {
+        try { model.close() } finally { db.close() }
+    }
+}
+
+
+/** Plate-box confidence alone must not replace a more informative OCR observation. */
+internal fun Reading.hasBetterEvidenceThan(other: Reading): Boolean {
+    fun rank(reading: Reading): Int = when {
+        reading.text.isBlank() -> 0
+        reading.valid -> 2
+        else -> 1
+    }
+    val candidate = rank(this)
+    val incumbent = rank(other)
+    return candidate > incumbent || (candidate == incumbent && confidence > other.confidence)
+}
+
+internal data class EvidenceBounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val width: Int get() = right - left
+    val height: Int get() = bottom - top
+
+    fun normalized(frameWidth: Int, frameHeight: Int): NormalizedEvidenceBox {
+        require(frameWidth > 0 && frameHeight > 0)
+        return NormalizedEvidenceBox(left.toDouble() / frameWidth, top.toDouble() / frameHeight,
+            right.toDouble() / frameWidth, bottom.toDouble() / frameHeight)
+    }
+}
+
+internal fun scaledEvidenceBounds(
+    box: Hit,
+    inputWidth: Int,
+    inputHeight: Int,
+    outputWidth: Int,
+    outputHeight: Int,
+): EvidenceBounds {
+    require(inputWidth > 0 && inputHeight > 0 && outputWidth > 0 && outputHeight > 0)
+    val sx = outputWidth.toDouble() / inputWidth
+    val sy = outputHeight.toDouble() / inputHeight
+    val left = floor((box.x - box.w / 2.0) * sx).toInt().coerceIn(0, outputWidth - 1)
+    val top = floor((box.y - box.h / 2.0) * sy).toInt().coerceIn(0, outputHeight - 1)
+    val right = ceil((box.x + box.w / 2.0) * sx).toInt().coerceIn(left + 1, outputWidth)
+    val bottom = ceil((box.y + box.h / 2.0) * sy).toInt().coerceIn(top + 1, outputHeight)
+    return EvidenceBounds(left, top, right, bottom)
+}
+
+/** The outlined scene is a derivative; the source and plate crop are never drawn on. */
+internal fun markedEvidenceFrame(source: Bitmap, bounds: EvidenceBounds): Bitmap {
+    val marked = checkNotNull(source.copy(Bitmap.Config.ARGB_8888, true))
+    try {
+        val canvas = Canvas(marked)
+        val line = max(2f, max(marked.width, marked.height) / 320f)
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        fun outline(color: Int, width: Float) {
+            pen.color = color
+            pen.strokeWidth = width
+            canvas.drawRect(bounds.left.toFloat(), bounds.top.toFloat(),
+                bounds.right.toFloat(), bounds.bottom.toFloat(), pen)
+        }
+        outline(Color.BLACK, line * 2f)
+        outline(Color.rgb(0, 230, 118), line)
+        return marked
+    } catch (failure: Throwable) {
+        marked.recycle()
+        throw failure
+    }
+}

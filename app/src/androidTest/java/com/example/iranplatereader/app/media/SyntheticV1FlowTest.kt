@@ -1,0 +1,199 @@
+package com.example.iranplatereader.app.media
+
+import android.os.Debug
+import android.os.SystemClock
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
+import com.example.iranplatereader.app.ui.export.writeBatch
+import com.example.iranplatereader.core.database.PlateReaderDatabase
+import com.example.iranplatereader.core.export.EvidenceImageId
+import com.example.iranplatereader.core.model.SourceKind
+import java.io.File
+import java.util.UUID
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * One test-only fake outcome flows from actual Android media decode to
+ * paired evidence, manual review and export file readback. The fake is not
+ * an inference model, and no fake code is included in the installed app.
+ */
+@RunWith(AndroidJUnit4::class)
+class SyntheticV1FlowTest {
+    private fun fakeReading(index: Long): Reading? {
+        // Only two opaque synthetic outcomes; intentionally not a real plate.
+        if (index !in 0L..1L) return null
+        return Reading(Hit(0, .8f, 160f, 90f, 50f, 24f), "SYNTHETIC", .4f, valid = false)
+    }
+
+    @Test fun decodedSyntheticFixtureFlowsThroughManualReviewAndLocalExport() =
+        withSyntheticVideo("synthetic-abstract-moving-markers.mp4") { context, uri ->
+            runBlocking {
+                val store = EvidenceStore(context)
+                val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+                val files = mutableListOf<File>()
+                try {
+                    val metadata = VideoMetadataReader(context).read(uri)
+                    val session = PlateSession(SourceKind.VIDEO_FILE, "content://synthetic/test")
+                    val summary = VideoFrameDecoder(context).decode(uri) { image, checkpoint ->
+                        fakeReading(checkpoint.frameIndex)?.let { reading ->
+                            val frame = videoFramePreview(image, metadata.rotationDegrees)
+                            try { session.record(db, store, frame, checkpoint.presentationTimeUs, reading) }
+                            finally { frame.recycle() }
+                        }
+                    }
+                    assertEquals(80L, summary.frameCount)
+                    assertEquals(1, session.count)
+                    val batch = db.batchDao().getAll().single()
+                    val repository = RoomBatchRepository(db, store)
+                    val pending = repository.load(batch.id).records.single()
+                    assertEquals("needs_review", pending.entry.reviewStatus)
+                    assertNull(pending.plate)
+                    val ids = setOf(pending.entry.id)
+                    var opened = false
+                    assertTrue(runCatching {
+                        writeBatch(db, batch.id, "zip", store, ids) {
+                            opened = true; error("pending output must not open")
+                        }
+                    }.isFailure)
+                    assertFalse(opened)
+
+                    // Explicit manual correction and independently selected metadata.
+                    repository.savePlateReviewed(pending, "TEST-CORRECTED")
+                    repository.addViolation("synthetic test title")
+                    val type = db.violationTypeDao().getAll().single()
+                    val edited = repository.load(batch.id).records.single()
+                    repository.setReviewedOverrides(batch.id, ids, listOf(edited),
+                        type.id, null, "synthetic manual address")
+                    val ready = repository.load(batch.id).records.single()
+                    repository.decideReviewed(ready, true)
+                    val approved = repository.load(batch.id).records.single()
+                    assertEquals("human_confirmed", approved.entry.reviewStatus)
+                    assertEquals("TEST-CORRECTED", approved.plate)
+
+                    for (format in listOf("csv", "xlsx", "zip")) {
+                        val file = File.createTempFile("lpi-synthetic-check-", ".$format", context.cacheDir)
+                        files += file
+                        assertEquals(1, writeBatch(db, batch.id, format, store, ids, listOf(approved)) {
+                            file.outputStream()
+                        })
+                        assertTrue(file.length() > 0)
+                        when (format) {
+                            "csv" -> assertTrue(file.readText().contains("TEST-CORRECTED"))
+                            "xlsx" -> ZipFile(file).use { zip ->
+                                val names = zip.entries().asSequence().map { it.name }.toList()
+                                assertTrue("xl/worksheets/sheet1.xml" in names)
+                                assertEquals(2, names.count { it.startsWith("xl/media/") })
+                            }
+                            "zip" -> ZipFile(file).use { zip ->
+                                val names = zip.entries().asSequence().map { it.name }.toList()
+                                assertEquals(2, names.count { it.endsWith(".jpg") })
+                                val workbook = checkNotNull(zip.getEntry("PlateReport/report.xlsx"))
+                                ZipInputStream(zip.getInputStream(workbook)).use { xlsx ->
+                                    val inner = generateSequence { xlsx.nextEntry?.name }.toList()
+                                    assertTrue("xl/worksheets/sheet1.xml" in inner)
+                                    assertEquals(2, inner.count { it.startsWith("xl/media/") })
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    files.forEach { it.delete() }
+                    for (batch in db.batchDao().getAll()) {
+                        for (record in RoomBatchRepository(db).load(batch.id).records) {
+                            for (id in listOfNotNull(record.result?.frameImageId, record.result?.cropImageId)) {
+                                store.delete(EvidenceImageId(UUID.fromString(id)))
+                            }
+                        }
+                    }
+                    db.close()
+                }
+            }
+        }
+
+    /**
+     * Decoder stress only: generated blank H.264, no inference or device budget claim.
+     * Interrupt the decoder after 300 delivered frames, persist its checkpoint,
+     * and recreate the decoder. This tests decoder resume, not Android process death
+     * or recognition/session-state recovery.
+     */
+    @Test fun streamsTenMinuteBlankFixtureWithoutRetainingFrames() =
+        withSyntheticVideo("synthetic-10min-blank.mp4") { context, uri ->
+            runBlocking {
+                val checkpointFile = File.createTempFile("lpi-decoder-checkpoint-", ".txt", context.cacheDir)
+                val report = File(context.filesDir, "synthetic-benchmarks/decoder-ten-minute.json")
+                try {
+                    // A stale successful report must not survive a failed rerun.
+                    if (report.exists()) assertTrue(report.delete())
+                    var count = 0L
+                    var previous = Long.MIN_VALUE
+                    var sampledPeakPssKiB = 0
+                    var pssSamples = 0
+                    fun samplePss() {
+                        val memory = Debug.MemoryInfo()
+                        Debug.getMemoryInfo(memory)
+                        sampledPeakPssKiB = maxOf(sampledPeakPssKiB, memory.totalPss)
+                        pssSamples++
+                    }
+                    fun accept(checkpoint: DecodeCheckpoint) {
+                        assertEquals(count, checkpoint.frameIndex)
+                        assertEquals(count * 100_000L, checkpoint.presentationTimeUs)
+                        assertTrue(checkpoint.presentationTimeUs > previous)
+                        previous = checkpoint.presentationTimeUs
+                        count++
+                        if (count % 100L == 0L) samplePss()
+                    }
+                    samplePss()
+                    val startedNs = SystemClock.elapsedRealtimeNanos()
+                    val interrupted = runCatching {
+                        VideoFrameDecoder(context).decode(uri) { _, checkpoint ->
+                            accept(checkpoint)
+                            if (count == 300L) {
+                                checkpointFile.writeText("${checkpoint.frameIndex}\n${checkpoint.presentationTimeUs}\n")
+                                throw CancellationException("Synthetic decoder interruption")
+                            }
+                        }
+                    }
+                    assertTrue(interrupted.exceptionOrNull() is CancellationException)
+                    assertEquals(300L, count)
+                    val persisted = checkpointFile.readLines().map(String::toLong)
+                    assertEquals(2, persisted.size)
+                    val checkpoint = DecodeCheckpoint(persisted[0], persisted[1])
+                    assertEquals(299L, checkpoint.frameIndex)
+                    val result = VideoFrameDecoder(context).decode(uri, checkpoint) { _, next ->
+                        accept(next)
+                    }
+                    val elapsedNs = SystemClock.elapsedRealtimeNanos() - startedNs
+                    samplePss()
+                    assertEquals(6000L, count)
+                    assertEquals(5700L, result.frameCount)
+                    assertEquals(5999L, result.lastCheckpoint?.frameIndex)
+                    assertTrue(elapsedNs > 0 && sampledPeakPssKiB > 0)
+                    assertTrue(report.parentFile!!.isDirectory || report.parentFile!!.mkdirs())
+                    report.writeText(JSONObject()
+                        .put("scope", "synthetic blank video, Android instrumentation; decoder only")
+                        .put("elapsed_ms", elapsedNs / 1_000_000.0)
+                        .put("delivered_media_frames", count)
+                        .put("elapsed_ms_per_delivered_media_frame", elapsedNs / 1_000_000.0 / count)
+                        .put("replayed_checkpoint_frames", 300)
+                        .put("resumed_delivered_frames", result.frameCount)
+                        .put("app_process_sampled_peak_pss_kib", sampledPeakPssKiB)
+                        .put("pss_samples", pssSamples)
+                        .put("pss_sample_every_delivered_frames", 100)
+                        .put("process_death_recovery", "NOT MEASURED")
+                        .put("inference_ms_per_frame", "NOT MEASURED")
+                        .put("physical_phone_peak_ram", "NOT MEASURED")
+                        .toString(2))
+                } finally {
+                    assertTrue(checkpointFile.delete())
+                }
+            }
+        }
+}

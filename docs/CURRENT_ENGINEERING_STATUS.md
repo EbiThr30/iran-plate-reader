@@ -1,0 +1,40 @@
+# Current engineering status — 2026-12-30
+
+**Scope:** offline, model-blocked Android V1 engineering candidate, not a production release or verified real recognizer. This page supersedes older status assertions, while preserving historical revisions.
+
+## Verified code and artifacts
+
+| Evidence | Result |
+|---|---|
+| Combined tested source | `4be31339e68895a9d26b02e9431b0a1d2808dd81` |
+| Integration merge | `74da8da087225e3f0b97459ab9e261c1d113e8a0` (PRs [#1](https://github.com/EbiThr30/iran-plate-reader/pull/1) and [#2](https://github.com/EbiThr30/iran-plate-reader/pull/2), identical Git tree `eee7f71a878c814df0e873edd05cff33c17906c0`) |
+| [Exact combined Android CI 52756884558](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558) | All four jobs green; 272 unit tests (0 skips/errors/failures), 51 Python tests, 44 actual synthetic emulator tests, 24 actual screenshot captures, build/schema/Lint passed. |
+| [Emulator-verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558/artifacts/18243164303) | Raw APK SHA-256 `651b2b4b62e657859a96b179904824513eeb2604090a741ca02e037c372cba10`; matching host and emulator logs. |
+| [24 actual screenshot ZIP](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884558/artifacts/18244950823) | Captured by CI; all 24 PNG hashes and 320×640 dimensions verified against manifest and visuals independently reviewed. Compact screens require scrolling. |
+| [Exact merge host CI 52759336262](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52759336262) | 272 unit and 51 Python passed; emulator skipped at merge SHA. Independently rebuilt artifact is NOT the previously emulator-verified binary; use the artifact above. |
+| [Gate CI 52756884579](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52756884579) and [52759336171](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52759336171) | Reported BLOCKED; actual model execution SKIPPED. Not model-smoke or accuracy success. |
+
+Decoder-only synthetic blank-clip timing: 6000 delivered frames (300 replayed, 5700 resumed), 15,259.189404 ms total, 2.543198234 ms/media frame, sampled application PSS peak 79,449 KiB (62 samples). These figures are from an emulator and do not measure inference, physical phone memory or actual process-death recovery.
+
+## Current scope and limits
+
+- Local explicit file selection and preview, disabled unavailable-model states, local manual review and existing user-selected output safeguards.
+- UI work is additive presentation and error/cancellation feedback. No model activation, recognition improvement, network sources, GPS collection, background collection, automatic enforcement or external sending.
+- The [model/data decision](LICENSE_DECISION.md) is **PENDING**, enforced in picker/staging/runtime. Actual recognition accuracy, inference speed and physical-phone acceptance are **NOT MEASURED**.
+- The [phone-test checklist](PHONE_TEST.md) is the owner acceptance procedure for the restricted debug candidate, using only controlled synthetic input.
+- Historical Kilo and old branches were reviewed, not merged wholesale. [Integration record](COMBINED_UI_INTEGRATION.md), [next actions](NEXT_ACTION.md), [historical branch task disposition](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/KILO_TASK_DISPOSITION.md), [maintainability architecture](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/MAINTAINER_ARCHITECTURE.md).
+
+## Promotion — COMPLETE
+
+[PR #3](https://github.com/EbiThr30/iran-plate-reader/pull/3) merged the tested application tree into main at `1b2be71188eebddfacacb3caca9169879c4e9f88` (zero file differences from the combined tested source). [PR #4](https://github.com/EbiThr30/iran-plate-reader/pull/4) added six Markdown-only changes at `ddd6442b9e4465d718b2d6af1d5d2649a44e3edd`. [Main code host CI 52761581333](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52761581333) and [main documentation-merge host CI 52761669276](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52761669276) both passed 272 unit tests (zero skips/errors/failures), 51 Python tests, build/schema/Lint; emulator skipped on both main runs. [Main gate validation 52761581056](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52761581056) and [runtime 52761581059](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52761581059) reported BLOCKED, actual validation/execution SKIPPED. Later host rebuild APKs differ in hash from the independently emulator-tested artifact above. This final two-document handoff update does not change the application tree or claim a fresh build.
+
+**Handoff:** Do not redo the closed merge. Start future bounded engineering work from current main and verify the exact source SHA. Owner physical-phone acceptance and model/data decision remain outstanding; no production approval or actual recognition claim.
+
+
+## 2026-12-31 engineering handoff — PR #15
+
+The phone-feedback engineering candidate `d8ce125542a403d61be6a59c94abaf8fffdba54b` passed all four jobs in [52841204760](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52841204760): 273 JVM tests (0 skipped/errors/failures), 58 Python tooling tests, 45 actual emulator tests and 24 actual screenshots. [Verified debug artifact](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52841204760/artifacts/18278872567), raw APK SHA-256 `bdf4975b75f00c24e63b952b1591c83201980f4c376068133b6287cb3a2b5702`; [screenshots](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52841204760/artifacts/18277688725). Independently checked downloaded APK hash and archive CRC, and reviewed all 24 captures. This artifact belongs to the old exact tested candidate, not any subsequent SHA.
+
+At reconciliation, main `d8919d8043efc1239ffcb1fc2ff0817c65f0d343` had six documentation-only changes since the previous base. [Main CI 52850576042](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52850576042) passed host jobs, emulator SKIPPED. PR #15 incorporates PR #14; do not merge #14 separately. See [engineering plan](ENGINEERING_FACTORY_PLAN.md) and [PR #15](https://github.com/EbiThr30/iran-plate-reader/pull/15) for the reconciled candidate and its exact-source final CI evidence; a fresh complete run is required. PR #13 is a separate historical documentation draft; consolidate only unique truthful evidence, not duplicate old instructions.
+
+Owner risk acceptance is documented as SIGNED for personal use only, not a publisher license or clearance. Upstream weight/data rights NOT VERIFIED. Technical model/runtime gate remains BLOCKED; no real inference or identifiers. Physical Samsung S21 acceptance, actual process death recovery, physical device RAM and recognition accuracy remain NOT MEASURED. The corrected [phone checklist](PHONE_TEST.md) specifies nonidentifying decode-only testing. No production readiness claim.

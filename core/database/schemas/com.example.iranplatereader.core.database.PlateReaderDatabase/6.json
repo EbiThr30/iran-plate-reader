@@ -1,0 +1,896 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 6,
+    "identityHash": "70dca8afddbb1ce13b8ed30296cc7f7f",
+    "entities": [
+      {
+        "tableName": "projects",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `created_at_seconds` INTEGER NOT NULL, `created_at_nanos` INTEGER NOT NULL, `source_kind` TEXT NOT NULL, `source_locator` TEXT, `timebase_numerator` INTEGER NOT NULL, `timebase_denominator` INTEGER NOT NULL, `source_metadata_fields` TEXT NOT NULL DEFAULT '', `source_wall_clock_seconds` INTEGER, `source_wall_clock_nanos` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtSeconds",
+            "columnName": "created_at_seconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtNanos",
+            "columnName": "created_at_nanos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceKind",
+            "columnName": "source_kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceLocator",
+            "columnName": "source_locator",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "timebaseNumerator",
+            "columnName": "timebase_numerator",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timebaseDenominator",
+            "columnName": "timebase_denominator",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceMetadataFields",
+            "columnName": "source_metadata_fields",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "sourceWallClockSeconds",
+            "columnName": "source_wall_clock_seconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sourceWallClockNanos",
+            "columnName": "source_wall_clock_nanos",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "vehicle_tracks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `project_id` TEXT NOT NULL, `first_seen_ticks` INTEGER NOT NULL, `last_seen_ticks` INTEGER NOT NULL, `timebase_numerator` INTEGER NOT NULL, `timebase_denominator` INTEGER NOT NULL, `observation_count` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`project_id`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "projectId",
+            "columnName": "project_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstSeenTicks",
+            "columnName": "first_seen_ticks",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSeenTicks",
+            "columnName": "last_seen_ticks",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timebaseNumerator",
+            "columnName": "timebase_numerator",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timebaseDenominator",
+            "columnName": "timebase_denominator",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observationCount",
+            "columnName": "observation_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_vehicle_tracks_project_id",
+            "unique": false,
+            "columnNames": [
+              "project_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_vehicle_tracks_project_id` ON `${TABLE_NAME}` (`project_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "projects",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "project_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "plate_observations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `track_id` TEXT NOT NULL, `timestamp_ticks` INTEGER NOT NULL, `timebase_numerator` INTEGER NOT NULL, `timebase_denominator` INTEGER NOT NULL, `raw_ocr_text` TEXT NOT NULL, `normalized_ocr_text` TEXT, `confidence` REAL NOT NULL, `status` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`track_id`) REFERENCES `vehicle_tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trackId",
+            "columnName": "track_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampTicks",
+            "columnName": "timestamp_ticks",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timebaseNumerator",
+            "columnName": "timebase_numerator",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timebaseDenominator",
+            "columnName": "timebase_denominator",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rawOcrText",
+            "columnName": "raw_ocr_text",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "normalizedOcrText",
+            "columnName": "normalized_ocr_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_plate_observations_track_id_timestamp_ticks",
+            "unique": false,
+            "columnNames": [
+              "track_id",
+              "timestamp_ticks"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_plate_observations_track_id_timestamp_ticks` ON `${TABLE_NAME}` (`track_id`, `timestamp_ticks`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "vehicle_tracks",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "track_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "vehicle_results",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `track_id` TEXT NOT NULL, `selected_observation_id` TEXT, `original_ocr_text` TEXT, `normalized_ocr_text` TEXT, `plate_text` TEXT, `confidence` REAL, `status` TEXT NOT NULL, `reviewed_at_seconds` INTEGER, `reviewed_at_nanos` INTEGER, `violation` TEXT, `address` TEXT, `gps_lat` REAL, `gps_lon` REAL, `frameImageId` TEXT, `cropImageId` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`track_id`) REFERENCES `vehicle_tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`selected_observation_id`) REFERENCES `plate_observations`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trackId",
+            "columnName": "track_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "selectedObservationId",
+            "columnName": "selected_observation_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "originalOcrText",
+            "columnName": "original_ocr_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "normalizedOcrText",
+            "columnName": "normalized_ocr_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "plateText",
+            "columnName": "plate_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reviewedAtSeconds",
+            "columnName": "reviewed_at_seconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "reviewedAtNanos",
+            "columnName": "reviewed_at_nanos",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "violation",
+            "columnName": "violation",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "address",
+            "columnName": "address",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "gps_lat",
+            "columnName": "gps_lat",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "gps_lon",
+            "columnName": "gps_lon",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "frameImageId",
+            "columnName": "frameImageId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cropImageId",
+            "columnName": "cropImageId",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_vehicle_results_track_id",
+            "unique": false,
+            "columnNames": [
+              "track_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_vehicle_results_track_id` ON `${TABLE_NAME}` (`track_id`)"
+          },
+          {
+            "name": "index_vehicle_results_selected_observation_id",
+            "unique": false,
+            "columnNames": [
+              "selected_observation_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_vehicle_results_selected_observation_id` ON `${TABLE_NAME}` (`selected_observation_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "vehicle_tracks",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "track_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "plate_observations",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "selected_observation_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "export_jobs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `project_id` TEXT NOT NULL, `format` TEXT NOT NULL, `status` TEXT NOT NULL, `created_at_seconds` INTEGER NOT NULL, `created_at_nanos` INTEGER NOT NULL, `destination_uri` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`project_id`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "projectId",
+            "columnName": "project_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "format",
+            "columnName": "format",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtSeconds",
+            "columnName": "created_at_seconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtNanos",
+            "columnName": "created_at_nanos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "destinationUri",
+            "columnName": "destination_uri",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_export_jobs_project_id",
+            "unique": false,
+            "columnNames": [
+              "project_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_export_jobs_project_id` ON `${TABLE_NAME}` (`project_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "projects",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "project_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "violation_types",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `code` TEXT NOT NULL, `label` TEXT NOT NULL, `is_active` INTEGER NOT NULL DEFAULT 1, `sort_order` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "code",
+            "columnName": "code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isActive",
+            "columnName": "is_active",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_violation_types_code",
+            "unique": true,
+            "columnNames": [
+              "code"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_violation_types_code` ON `${TABLE_NAME}` (`code`)"
+          }
+        ]
+      },
+      {
+        "tableName": "address_presets",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `label` TEXT NOT NULL, `address` TEXT NOT NULL, `is_active` INTEGER NOT NULL DEFAULT 1, `sort_order` INTEGER NOT NULL DEFAULT 0, `gps_lat` REAL, `gps_lon` REAL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "address",
+            "columnName": "address",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isActive",
+            "columnName": "is_active",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "gpsLat",
+            "columnName": "gps_lat",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "gpsLon",
+            "columnName": "gps_lon",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_address_presets_label",
+            "unique": false,
+            "columnNames": [
+              "label"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_address_presets_label` ON `${TABLE_NAME}` (`label`)"
+          }
+        ]
+      },
+      {
+        "tableName": "batches",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `project_id` TEXT NOT NULL, `created_at_seconds` INTEGER NOT NULL, `created_at_nanos` INTEGER NOT NULL, `default_violation_type_id` TEXT, `default_address_preset_id` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`project_id`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`default_violation_type_id`) REFERENCES `violation_types`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`default_address_preset_id`) REFERENCES `address_presets`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "projectId",
+            "columnName": "project_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtSeconds",
+            "columnName": "created_at_seconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtNanos",
+            "columnName": "created_at_nanos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultViolationTypeId",
+            "columnName": "default_violation_type_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "defaultAddressPresetId",
+            "columnName": "default_address_preset_id",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_batches_project_id",
+            "unique": false,
+            "columnNames": [
+              "project_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_batches_project_id` ON `${TABLE_NAME}` (`project_id`)"
+          },
+          {
+            "name": "index_batches_default_violation_type_id",
+            "unique": false,
+            "columnNames": [
+              "default_violation_type_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_batches_default_violation_type_id` ON `${TABLE_NAME}` (`default_violation_type_id`)"
+          },
+          {
+            "name": "index_batches_default_address_preset_id",
+            "unique": false,
+            "columnNames": [
+              "default_address_preset_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_batches_default_address_preset_id` ON `${TABLE_NAME}` (`default_address_preset_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "projects",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "project_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "violation_types",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "default_violation_type_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "address_presets",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "default_address_preset_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "plate_entries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `batch_id` TEXT NOT NULL, `track_id` TEXT NOT NULL, `vehicle_result_id` TEXT, `manual_plate_text` TEXT, `violation_type_id` TEXT, `address_preset_id` TEXT, `address_override` TEXT, `gps_lat` REAL, `gps_lon` REAL, `review_status` TEXT NOT NULL DEFAULT 'needs_review', `reviewed_at_seconds` INTEGER, `reviewed_at_nanos` INTEGER, PRIMARY KEY(`id`), FOREIGN KEY(`batch_id`) REFERENCES `batches`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`track_id`) REFERENCES `vehicle_tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`vehicle_result_id`) REFERENCES `vehicle_results`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`violation_type_id`) REFERENCES `violation_types`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`address_preset_id`) REFERENCES `address_presets`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "batchId",
+            "columnName": "batch_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trackId",
+            "columnName": "track_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleResultId",
+            "columnName": "vehicle_result_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "manualPlateText",
+            "columnName": "manual_plate_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "violationTypeId",
+            "columnName": "violation_type_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "addressPresetId",
+            "columnName": "address_preset_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "addressOverride",
+            "columnName": "address_override",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "gpsLat",
+            "columnName": "gps_lat",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "gpsLon",
+            "columnName": "gps_lon",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "reviewStatus",
+            "columnName": "review_status",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'needs_review'"
+          },
+          {
+            "fieldPath": "reviewedAtSeconds",
+            "columnName": "reviewed_at_seconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "reviewedAtNanos",
+            "columnName": "reviewed_at_nanos",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_plate_entries_batch_id_track_id",
+            "unique": true,
+            "columnNames": [
+              "batch_id",
+              "track_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_plate_entries_batch_id_track_id` ON `${TABLE_NAME}` (`batch_id`, `track_id`)"
+          },
+          {
+            "name": "index_plate_entries_track_id",
+            "unique": false,
+            "columnNames": [
+              "track_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_plate_entries_track_id` ON `${TABLE_NAME}` (`track_id`)"
+          },
+          {
+            "name": "index_plate_entries_vehicle_result_id",
+            "unique": false,
+            "columnNames": [
+              "vehicle_result_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_plate_entries_vehicle_result_id` ON `${TABLE_NAME}` (`vehicle_result_id`)"
+          },
+          {
+            "name": "index_plate_entries_violation_type_id",
+            "unique": false,
+            "columnNames": [
+              "violation_type_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_plate_entries_violation_type_id` ON `${TABLE_NAME}` (`violation_type_id`)"
+          },
+          {
+            "name": "index_plate_entries_address_preset_id",
+            "unique": false,
+            "columnNames": [
+              "address_preset_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_plate_entries_address_preset_id` ON `${TABLE_NAME}` (`address_preset_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "batches",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "batch_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "vehicle_tracks",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "track_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "vehicle_results",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "vehicle_result_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "violation_types",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "violation_type_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "address_presets",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "address_preset_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '70dca8afddbb1ce13b8ed30296cc7f7f')"
+    ]
+  }
+}

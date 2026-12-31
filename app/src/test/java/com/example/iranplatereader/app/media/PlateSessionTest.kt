@@ -1,0 +1,312 @@
+package com.example.iranplatereader.app.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
+import com.example.iranplatereader.app.ui.export.writeBatch
+import com.example.iranplatereader.core.database.PlateReaderDatabase
+import com.example.iranplatereader.core.export.EvidenceImageSource
+import com.example.iranplatereader.core.model.SourceKind
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipInputStream
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PlateSessionTest {
+    @Test fun savesOnceAndExportsCorrectionsWithEvidence() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = EvidenceStore(context)
+        val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+        try {
+            withContext(Dispatchers.IO) {
+                val bitmap = Bitmap.createBitmap(320,200,Bitmap.Config.ARGB_8888)
+                val session = PlateSession(SourceKind.VIDEO_FILE, "content://synthetic/video")
+                val reading = Reading(Hit(0,.9f,160f,100f,160f,36f),"12ب34567",.83f)
+                repeat(2) { session.record(db,store,bitmap,it.toLong(),reading) }
+                assertEquals(1,session.count)
+                val batch = db.batchDao().getAll().single()
+                val track = db.vehicleTrackDao().getByProject(batch.projectId).single()
+                assertEquals(2,track.observationCount)
+                assertEquals(2,db.plateObservationDao().countByTrack(track.id))
+                val entry = db.plateEntryDao().getByBatch(batch.id).single()
+                assertEquals("needs_review",entry.reviewStatus)
+                val repository = RoomBatchRepository(db, store)
+                repository.savePlate(entry.id,"12ب34568")
+                repository.addViolation("synthetic violation")
+                repository.addAddress("synthetic inherited address")
+                val v = db.violationTypeDao().getAll().single().id
+                val a = db.addressPresetDao().getAll().single().id
+                repository.setDefaults(batch.id, v, a)
+                assertTrue(runCatching { repository.decide(entry.id,true) }.isFailure)
+                assertTrue(runCatching { repository.setOverrides(batch.id, setOf(entry.id), v, a, null) }.isFailure)
+                repository.setOverrides(batch.id, setOf(entry.id), v, null, "synthetic manual address")
+                repository.decide(entry.id,true)
+                for (format in listOf("csv","xlsx","zip")) {
+                    val bytes = ByteArrayOutputStream()
+                    assertEquals(1,writeBatch(db,batch.id,format,store,setOf(entry.id)) { bytes })
+                    assertTrue(bytes.size() > 0)
+                    if (format == "csv") {
+                        assertTrue(bytes.toString("UTF-8").contains("12ب34568"))
+                    } else {
+                        ZipInputStream(bytes.toByteArray().inputStream()).use { input ->
+                            val names = mutableListOf<String>()
+                            while (true) {
+                                val name = input.nextEntry?.name ?: break
+                                names.add(name)
+                                if (name == "PlateReport/report.xlsx") {
+                                    ZipInputStream(input.readBytes().inputStream()).use { sheet ->
+                                        val media = generateSequence { sheet.nextEntry?.name }
+                                            .filter { it.startsWith("xl/media/") }.toList()
+                                        assertEquals(2,media.size)
+                                    }
+                                }
+                            }
+                            if (format == "zip") assertTrue("PlateReport/report.xlsx" in names)
+                            if (format == "zip") assertEquals(2,names.count { it.endsWith(".jpg") })
+                            else {
+                                assertTrue("xl/worksheets/sheet1.xml" in names)
+                                assertEquals(2, names.count { it.startsWith("xl/media/") })
+                            }
+                        }
+                    }
+                }
+                val distant = Reading(reading.box.copy(y=25f),reading.text,.85f)
+                session.record(db,store,bitmap,500_000L,distant)
+                assertEquals(2,session.count)
+                val selected = ByteArrayOutputStream()
+                assertEquals(1,writeBatch(db,batch.id,"csv",store,setOf(entry.id)) { selected })
+                assertTrue(selected.toString("UTF-8").contains("12ب34568"))
+                val pending = db.plateEntryDao().getByBatch(batch.id).single { it.id != entry.id }
+                for (format in listOf("csv", "xlsx", "zip")) {
+                    for (ids in listOf(emptySet(), setOf(pending.id), setOf(entry.id, pending.id), setOf("stale"))) {
+                        var opened = false
+                        assertTrue(runCatching {
+                            writeBatch(db, batch.id, format, store, ids) {
+                                opened = true
+                                ByteArrayOutputStream()
+                            }
+                        }.isFailure)
+                        assertFalse(opened)
+                    }
+                    var opened = false
+                    assertTrue(runCatching {
+                        writeBatch(db, batch.id, format, EvidenceImageSource { null }, setOf(entry.id)) {
+                            opened = true
+                            ByteArrayOutputStream()
+                        }
+                    }.isFailure)
+                    assertFalse(opened)
+                }
+                val approvedResult = requireNotNull(db.vehicleResultDao().findById(requireNotNull(entry.vehicleResultId)))
+                val otherResult = requireNotNull(db.vehicleResultDao().findById(requireNotNull(pending.vehicleResultId)))
+                assertTrue(runCatching {
+                    db.vehicleResultDao().upsert(approvedResult.copy(selectedObservationId = otherResult.selectedObservationId))
+                }.isFailure)
+                assertEquals(approvedResult.selectedObservationId, db.vehicleResultDao().findById(approvedResult.id)?.selectedObservationId)
+                repository.setOverrides(batch.id, setOf(entry.id), null, null, "synthetic replacement", changeViolation = false)
+                val updated = repository.load(batch.id).records.single { it.entry.id == entry.id }
+                assertEquals("needs_review",updated.entry.reviewStatus)
+                assertEquals("synthetic violation",updated.violation)
+                assertEquals("synthetic replacement",updated.address)
+                assertTrue(runCatching { writeBatch(db,batch.id,"zip",store,setOf(entry.id)) { error("must not open") } }.isFailure)
+            }
+        } finally { db.close() }
+    }
+
+    @Test fun splitsTrackAfterOnePointFiveSecondGap() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = EvidenceStore(context)
+        val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+        try {
+            withContext(Dispatchers.IO) {
+                val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                val session = PlateSession(SourceKind.LIVE_CAMERA)
+                val reading = Reading(Hit(0, .9f, 160f, 100f, 160f, 36f), "12ب34567", .83f)
+                session.record(db, store, bitmap, 0, reading)
+                assertEquals(1, session.count)
+                session.record(db, store, bitmap, 1_500_001, reading)
+                assertEquals(2, session.count)
+                val projectId = db.batchDao().getAll().single().projectId
+                val tracks = db.vehicleTrackDao().getByProject(projectId)
+                assertEquals(2, tracks.size)
+                assertEquals(2, tracks.sumOf { it.observationCount })
+                assertEquals(2, tracks.sumOf { db.plateObservationDao().countByTrack(it.id) })
+            }
+        } finally { db.close() }
+    }
+
+    @Test fun matchesOnceAtExactlyOnePointFiveSeconds() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = EvidenceStore(context)
+        val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+        try {
+            withContext(Dispatchers.IO) {
+                val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                val session = PlateSession(SourceKind.LIVE_CAMERA)
+                val reading = Reading(Hit(0, .9f, 160f, 100f, 160f, 36f), "12ب34567", .83f)
+                session.record(db, store, bitmap, 0, reading)
+                assertEquals(1, session.count)
+                session.record(db, store, bitmap, 1_500_000, reading)
+                assertEquals(1, session.count)
+                val projectId = db.batchDao().getAll().single().projectId
+                val tracks = db.vehicleTrackDao().getByProject(projectId)
+                assertEquals(1, tracks.size)
+                assertEquals(2, tracks.single().observationCount)
+                assertEquals(2, db.plateObservationDao().countByTrack(tracks.single().id))
+            }
+        } finally { db.close() }
+    }
+
+    private fun <T> withSession(block: suspend (PlateSession, PlateReaderDatabase, EvidenceStore, Bitmap) -> T): T =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = EvidenceStore(context)
+            val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+            try {
+                withContext(Dispatchers.IO) {
+                    val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+                    val session = PlateSession(SourceKind.LIVE_CAMERA)
+                    block(session, db, store, bitmap)
+                }
+            } finally { db.close() }
+        }
+
+    @Test fun sameTextAtDistantBoxesCreatesSeparateTracks() = withSession { session, db, store, bitmap ->
+        val close = Hit(0, .9f, 160f, 100f, 160f, 36f)   // y 82..118
+        val far = close.copy(y = 170f)                   // y 152..188, no overlap
+        session.record(db, store, bitmap, 0, Reading(close, "12ب34567", .83f))
+        session.record(db, store, bitmap, 100_000L, Reading(far, "12ب34567", .83f))
+        assertEquals(2, session.count)
+        val projectId = db.batchDao().getAll().single().projectId
+        assertEquals(2, db.vehicleTrackDao().getByProject(projectId).size)
+        assertEquals(2, db.vehicleTrackDao().getByProject(projectId).sumOf { it.observationCount })
+    }
+
+    @Test fun twoCandidatesNearCrossingAreNotSilentlyMerged() = withSession { session, db, store, bitmap ->
+        val left = Hit(0, .9f, 80f, 100f, 60f, 36f)     // x 50..110
+        val right = Hit(0, .9f, 240f, 100f, 60f, 36f)    // x 210..270
+        val middle = Hit(0, .9f, 160f, 100f, 120f, 36f)  // x 100..220, overlaps both
+        session.record(db, store, bitmap, 0, Reading(left, "12ب34567", .83f))
+        session.record(db, store, bitmap, 100_000L, Reading(right, "12ب34567", .83f))
+        assertEquals(2, session.count)
+        session.record(db, store, bitmap, 200_000L, Reading(middle, "12ب34567", .83f))
+        assertEquals(3, session.count)
+        val projectId = db.batchDao().getAll().single().projectId
+        assertEquals(3, db.vehicleTrackDao().getByProject(projectId).size)
+    }
+
+    @Test fun equalTimestampsCreateSeparateTrack() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .83f))
+        session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .83f))
+        assertEquals(2, session.count)
+        val projectId = db.batchDao().getAll().single().projectId
+        assertEquals(2, db.vehicleTrackDao().getByProject(projectId).size)
+    }
+
+    @Test fun backwardTimestampDoesNotMergeOldTrack() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 500_000L, Reading(box, "12ب34567", .83f))
+        session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .83f))
+        assertEquals(2, session.count)
+        val projectId = db.batchDao().getAll().single().projectId
+        assertEquals(2, db.vehicleTrackDao().getByProject(projectId).size)
+    }
+
+    @Test fun manualCorrectionSurvivesStrongerObservation() = withSession { session, db, store, bitmap ->
+        val repo = RoomBatchRepository(db, store)
+        repo.addViolation("تجاوز سرعت")
+        repo.addAddress("تهران، آزادي")
+        val violation = db.violationTypeDao().getAll().single()
+        val address = db.addressPresetDao().getAll().single()
+
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+        val batch = db.batchDao().getAll().single()
+        val entry = db.plateEntryDao().getByBatch(batch.id).single()
+        val entryId = entry.id
+        val batchId = batch.id
+
+        repo.savePlate(entryId, "12ب34568")
+        repo.setOverrides(batchId, setOf(entryId), violation.id, address.id, null)
+        repo.decide(entryId, true)
+        val before = requireNotNull(repo.load(batchId).records.single().result)
+
+        session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .95f))
+
+        val snapshot = repo.load(batchId)
+        val record = snapshot.records.single()
+        assertEquals("12ب34568", record.plate)
+        assertEquals("human_confirmed", record.entry.reviewStatus)
+        assertEquals(before.selectedObservationId, record.result?.selectedObservationId)
+        assertEquals(before.frameImageId, record.result?.frameImageId)
+        assertEquals(before.cropImageId, record.result?.cropImageId)
+        assertEquals("تجاوز سرعت", record.violation)
+        assertEquals("تهران، آزادي", record.address)
+    }
+
+    @Test fun staleReviewedPairCannotBeApprovedAndFreshPairCan() = withSession { session, db, store, bitmap ->
+        val repo = RoomBatchRepository(db, store)
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "TEST", .6f, valid = false))
+        val batch = db.batchDao().getAll().single()
+        val entry = db.plateEntryDao().getByBatch(batch.id).single()
+        repo.addViolation("synthetic title")
+        val v = db.violationTypeDao().getAll().single()
+        repo.setOverrides(batch.id, setOf(entry.id), v.id, null, "synthetic address")
+        val before = repo.load(batch.id).records.single()
+        session.record(db, store, bitmap, 100_000L, Reading(box, "TEST", .9f, valid = false))
+        val fresh = repo.load(batch.id).records.single()
+        assertNotEquals(before.result?.selectedObservationId, fresh.result?.selectedObservationId)
+        assertTrue(runCatching { repo.decideReviewed(before, true) }.isFailure)
+        assertEquals("needs_review", db.plateEntryDao().findById(entry.id)?.reviewStatus)
+        assertNull(db.plateEntryDao().findById(entry.id)?.reviewedAtSeconds)
+        repo.savePlateReviewed(fresh, "TEST-CORRECTED")
+        val corrected = repo.load(batch.id).records.single()
+        repo.decideReviewed(corrected, true)
+        assertEquals("human_confirmed", db.plateEntryDao().findById(entry.id)?.reviewStatus)
+    }
+
+    @Test fun staleBulkSelectionRollsBackAllRows() = withSession { session, db, store, bitmap ->
+        val repo = RoomBatchRepository(db, store)
+        val a = Hit(0, .9f, 80f, 100f, 60f, 36f)
+        val b = a.copy(x = 240f)
+        session.record(db, store, bitmap, 0, Reading(a, "TEST-A", .8f, valid = false))
+        session.record(db, store, bitmap, 100_000L, Reading(b, "TEST-B", .8f, valid = false))
+        val batch = db.batchDao().getAll().single()
+        val expected = repo.load(batch.id).records
+        assertEquals(2, expected.size)
+        val changed = expected.first()
+        repo.setOverrides(batch.id, setOf(changed.entry.id), null, null, "changed", changeViolation = false)
+        val ids = expected.map { it.entry.id }.toSet()
+        assertTrue(runCatching {
+            repo.setReviewedOverrides(batch.id, ids, expected, null, null, "must not apply", changeViolation = false)
+        }.isFailure)
+        val records = repo.load(batch.id).records
+        assertEquals("changed", records.single { it.entry.id == changed.entry.id }.address)
+        assertNull(records.single { it.entry.id != changed.entry.id }.address)
+    }
+
+    // Reconciled from Kilo's C06/DATA regression idea; no model or real plate needed.
+    @Test fun unreadableObservationRetainsRawTextWithoutInventedNormalizedText() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "SYNTHETIC-UNKNOWN", .5f, valid = false))
+        val batch = db.batchDao().getAll().single()
+        val entry = db.plateEntryDao().getByBatch(batch.id).single()
+        val result = requireNotNull(db.vehicleResultDao().findById(entry.vehicleResultId!!))
+        assertEquals("SYNTHETIC-UNKNOWN", result.originalOcrText)
+        assertNull(result.normalizedOcrText)
+        assertNull(result.plateText)
+        assertEquals("needs_review", entry.reviewStatus)
+    }
+}

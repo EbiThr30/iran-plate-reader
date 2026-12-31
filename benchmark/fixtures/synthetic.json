@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "samples": [
+    {
+      "id": "synthetic-1",
+      "latency_ms": 10,
+      "ground_truth": [
+        {"class": "vehicle", "bbox": [0, 0, 100, 100]},
+        {"class": "plate", "bbox": [10, 10, 30, 20], "text": "۱۲ب۳۴"}
+      ],
+      "predictions": [
+        {"class": "vehicle", "bbox": [0, 0, 100, 100], "score": 0.9},
+        {"class": "plate", "bbox": [10, 10, 30, 20], "score": 0.8, "text": "12ب34"},
+        {"class": "plate", "bbox": [50, 50, 60, 60], "score": 0.7, "text": "X"}
+      ]
+    },
+    {
+      "id": "synthetic-2",
+      "latency_ms": 20,
+      "ground_truth": [
+        {"class": "plate", "bbox": [1, 1, 11, 6], "text": "AB"}
+      ],
+      "predictions": []
+    }
+  ]
+}

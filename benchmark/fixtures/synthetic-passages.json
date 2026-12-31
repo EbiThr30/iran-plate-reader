@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "passages": [
+    {"id": "p1", "condition": "day"},
+    {"id": "p2", "condition": "day"},
+    {"id": "p3", "condition": "dim"},
+    {"id": "p4", "condition": "occluded"}
+  ],
+  "cards": [
+    {"passage_id": "p1", "exact_match": true},
+    {"passage_id": "p2", "exact_match": true},
+    {"passage_id": "p2", "exact_match": false},
+    {"passage_id": "p3", "exact_match": false},
+    {"passage_id": null, "exact_match": false}
+  ]
+}
