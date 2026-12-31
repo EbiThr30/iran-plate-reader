@@ -18,6 +18,8 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.UiController
 import androidx.test.espresso.ViewAction
 import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.espresso.matcher.RootMatchers.isDialog
@@ -129,6 +131,26 @@ class DemoNavigationTest {
             }
         })
         onView(withText(android.R.string.ok)).inRoot(isDialog()).perform(click())
+    }
+
+    @Test
+    fun openTimePickerIsDismissedOnRecreationWithoutPersistingUnconfirmedTime() {
+        val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(compose.activity))
+        navigate("SETTINGS")
+        compose.onNodeWithTag("dark-start").performScrollTo().performClick()
+        onView(isAssignableFrom(TimePicker::class.java)).inRoot(isDialog()).check(matches(isDisplayed()))
+        // Rotate/recreate while the native picker still owns the foreground window.
+        compose.activityRule.scenario.recreate()
+        assertNull(repository.load().darkStart)
+        // The new activity must be able to open the focused picker and save a choice.
+        compose.onNodeWithTag("dark-start").performScrollTo().performClick()
+        setDialogTime(21, 15)
+        val selected = "شروع حالت تیره: %02d:%02d".format(21, 15)
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasText(selected)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("dark-start").assertTextContains(selected)
+        assertEquals(21 * 60 + 15, repository.load().darkStart)
     }
 
     @Test

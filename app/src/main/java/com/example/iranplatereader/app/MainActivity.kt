@@ -701,6 +701,12 @@ private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (The
     val context = LocalContext.current
     val pickerTheme = nativeTimePickerTheme(MaterialTheme.colorScheme.background.luminance() < 0.5f)
     var scheduleError by rememberSaveable { mutableStateOf<String?>(null) }
+    // Native dialogs own a separate window. Keep at most one for this settings
+    // composition and release it when navigation or recreation disposes the UI.
+    var activePicker by remember(context) { mutableStateOf<TimePickerDialog?>(null) }
+    DisposableEffect(context) {
+        onDispose { activePicker?.dismiss() }
+    }
     if (saving) Text("در حال ذخیره تنظیمات…")
     val modes = listOf(
         ThemeMode.SYSTEM to "پیروی از سیستم",
@@ -749,9 +755,10 @@ private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (The
     }
     Text("زمان‌بندی روشنایی", style = MaterialTheme.typography.titleSmall)
     fun chooseTime(dark: Boolean) {
+        if (activePicker?.isShowing == true) return
         val now = Calendar.getInstance()
         val stored = if (dark) settings.darkStart else settings.lightStart
-        TimePickerDialog(
+        val dialog = TimePickerDialog(
             context,
             pickerTheme,
             { _, hour, minute ->
@@ -767,7 +774,12 @@ private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (The
             stored?.div(60) ?: now.get(Calendar.HOUR_OF_DAY),
             stored?.rem(60) ?: now.get(Calendar.MINUTE),
             true,
-        ).show()
+        )
+        dialog.setOnDismissListener {
+            if (activePicker === dialog) activePicker = null
+        }
+        activePicker = dialog
+        dialog.show()
     }
     OutlinedButton(onClick = { chooseTime(true) }, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("dark-start"), shape = RoundedCornerShape(12.dp)) { Text("شروع حالت تیره: ${formatTime(settings.darkStart)}") }
     OutlinedButton(onClick = { chooseTime(false) }, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("light-start"), shape = RoundedCornerShape(12.dp)) { Text("شروع حالت روشن: ${formatTime(settings.lightStart)}") }
