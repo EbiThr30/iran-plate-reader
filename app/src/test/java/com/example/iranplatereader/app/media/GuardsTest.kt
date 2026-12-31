@@ -17,7 +17,7 @@ class GuardsTest {
     private fun repoRoot(): File = File("../..").canonicalFile
 
     private fun filesWithExtensions(root: File, extensions: Set<String>): List<File> =
-        if (root.exists()) root.walkTopDown().filter { it.isFile && it.extension.toLowerCase() in extensions }.toList() else emptyList()
+        if (root.exists()) root.walkTopDown().filter { it.isFile && it.extension.lowercase() in extensions }.toList() else emptyList()
 
     @Test
     fun manifestDeclaresNoNetworkOrLocationAndDisablesBackup() {

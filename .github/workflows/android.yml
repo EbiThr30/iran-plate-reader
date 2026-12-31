@@ -102,7 +102,7 @@ jobs:
           print(totals)
           assert totals["tests"] > 0 and all(totals[k] == 0 for k in ("skipped","failures","errors")), totals
           for name in ("IranianYoloTest","PlateSessionTest","ModelTensorContractTest",
-                       "FrameEvidenceQualityTest","FrameEvidenceSelectionTest","OpaquePassageRegressionTest",
+                       "PipelineFrameProcessorTest","FrameEvidenceSelectionTest","OpaquePassageRegressionTest",
                        "CameraPreviewStatusTest","DomainMappersTest","ZipExporterTest"):
               tests = [t for s in suites if s.get("name","").endswith(name) for t in s.findall("testcase")]
               print(name, len(tests))
