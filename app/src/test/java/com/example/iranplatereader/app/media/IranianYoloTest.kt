@@ -23,7 +23,7 @@ class IranianYoloTest {
         assertEquals(.91f, result.confidence, 0f)
         tensor[4][8] = .1f
         tensor[4][9] = Float.NaN
-        assertTrue(IranianYolo.decode(tensor).isEmpty())
+        assertThrows(IllegalStateException::class.java) { IranianYolo.decode(tensor) }
     }
 
     @Test fun rejectsIncompleteUnsupportedAndMisplacedGlyphs() {
@@ -37,7 +37,7 @@ class IranianYoloTest {
         assertTrue(IranianYolo.read(glyphs + plate.copy(y=300f)).isEmpty())
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test(expected = IllegalStateException::class)
     fun refusesOtherModelShapes() { IranianYolo.decode(arrayOf(FloatArray(10))) }
 
     @Test fun letterboxRoundTripStaysWithinOnePixel() {

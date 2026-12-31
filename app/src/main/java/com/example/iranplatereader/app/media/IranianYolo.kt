@@ -54,7 +54,6 @@ internal object IranianYolo {
         "vav", "he", "ye", "ze", "taxi", "disabled", "police", "D", "S", "protocol",
     )
     private const val labels = "0123456789ابپتثجدسشصطظعفقکگلمنوهیز"
-    private const val CLASS_COUNT = 41
     internal fun className(label: Int): String? = classNames.getOrNull(label)
     internal fun glyphForClass(label: Int): Char? = labels.getOrNull(label - 1)
     internal fun rawTokenForClass(label: Int): String? = when (label) {
@@ -62,7 +61,7 @@ internal object IranianYolo {
         // Metadata identifies these special classes, but does not define a
         // Persian character or an authoritative plate-format grammar for them.
         // Preserve the actual class name as raw review text; never mark it valid.
-        in 35 until CLASS_COUNT -> className(label)?.let { "[$it]" }
+        in 35 until MODEL_CLASS_COUNT -> className(label)?.let { "[$it]" }
         else -> null
     }
     private val parser = ConfigurablePlateParser()
@@ -71,14 +70,13 @@ internal object IranianYolo {
         readKept(detections(out), keepUnreadable)
 
     fun detections(out: Array<FloatArray>): List<Hit> {
-        require(out.size == 4 + CLASS_COUNT && out.all { it.size == 8400 })
+        validateRawModelOutput(out)
         val hits = mutableListOf<Hit>()
-        candidate@ for (i in out[0].indices) {
-            for (row in 4 until out.size) if (!out[row][i].isFinite()) continue@candidate
+        for (i in out[0].indices) {
             var best = 4
             for (row in 5 until out.size) if (out[row][i] > out[best][i]) best = row
             val score = out[best][i]
-            if (score !in .45f..1f) continue
+            if (score !in MODEL_DETECTION_THRESHOLD..1f) continue
             val hit = Hit(best-4, score, out[0][i], out[1][i], out[2][i], out[3][i])
             if (hit.x !in 0f..640f || hit.y !in 0f..640f || hit.w !in 1f..640f || hit.h !in 1f..640f) continue
             hits += hit
@@ -89,7 +87,7 @@ internal object IranianYolo {
             if (hit.label != 0) {
                 var rival = -1
                 for (row in 5 until out.size) {
-                    if (row == best || out[row][i] !in .45f..1f) continue
+                    if (row == best || out[row][i] !in MODEL_DETECTION_THRESHOLD..1f) continue
                     if (rival < 0 || out[row][i] > out[rival][i]) rival = row
                 }
                 if (rival >= 0) hits += hit.copy(label = rival - 4, score = out[rival][i])

@@ -39,6 +39,9 @@ class LocalModelStatusPresentationTest {
             compose.onNodeWithText("آمادهٔ تشخیص").assertDoesNotExist()
             if (state != LocalModelStatus.RUNTIME_VERIFIED) {
                 compose.onNodeWithText("اجرای مدل تأیید شد").assertDoesNotExist()
+            } else {
+                compose.onNodeWithText("ابعاد و مقادیر خروجی خام بررسی شدند", substring = true).assertExists()
+                compose.onNodeWithText("دقت خواندن پلاک را تأیید نمی‌کند", substring = true).assertExists()
             }
         }
         compose.runOnIdle { busy.value = true }

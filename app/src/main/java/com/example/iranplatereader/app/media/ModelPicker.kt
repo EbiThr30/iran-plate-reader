@@ -44,7 +44,7 @@ internal fun ModelPicker(
         installing -> "بررسی مدل…"
         localArtifactInvalid -> "فایل قبلی معتبر نیست؛ می‌توانید فایل آفلاین مجاز و مطابق قرارداد را انتخاب کنید."
         runtimeFailed -> "برای تلاش دوباره می‌توانید فایل مدل را جایگزین کنید."
-        installed -> "فایل مدل موجود است. با شروع پردازش، تصویر فریم و پلاک روی دستگاه ذخیره می‌شود."
+        installed -> "فایل مدل پیدا شده است؛ وجود فایل به معنی تأیید اجرا یا دقت نیست. وضعیت مدل آفلاین را بررسی کنید."
         else -> "بدون مدل فقط پیش‌نمایش فعال است. برای تشخیص، فایل iran_lpr_yolov8_640.onnx را انتخاب کنید."
     })
     if (!installed || localArtifactInvalid || runtimeFailed) OutlinedButton(enabled = !busy && !installing,

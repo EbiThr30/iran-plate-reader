@@ -117,7 +117,7 @@ internal object LocalModel {
     private fun blankFrameProbe(file: File) {
         val blank = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
         try {
-            Engine(file).use { check(it.predict(blank, keepUnreadable = true).isEmpty()) }
+            Engine(file).use { it.probeBlank(blank) }
         } finally {
             blank.recycle()
         }
@@ -254,10 +254,25 @@ internal class Engine(file: File) : Closeable {
         }
     }
 
+    /** The installation/runtime probe inspects raw scores, not filtered OCR readings. */
+    fun probeBlank(image: Bitmap) = runInference(image, letterboxFor(image.width, image.height)) { rows, _ ->
+        verifyBlankModelOutput(rows)
+    }
+
     private fun detections(
         image: Bitmap, lb: Letterbox, view: RetryView? = null,
         referenceWidth: Int = image.width, referenceHeight: Int = image.height,
-    ): List<Hit> {
+    ): List<Hit> = runInference(image, lb, view, referenceWidth, referenceHeight) { rows, bounds ->
+        IranianYolo.detections(rows).filter {
+            it.x in bounds.left..bounds.right && it.y in bounds.top..bounds.bottom
+        }
+    }
+
+    private fun <T> runInference(
+        image: Bitmap, lb: Letterbox, view: RetryView? = null,
+        referenceWidth: Int = image.width, referenceHeight: Int = image.height,
+        consume: (Array<FloatArray>, RectF) -> T,
+    ): T {
         val canvas = Canvas(canvasImage)
         canvas.drawColor(Color.rgb(114,114,114))
         val raster = lb.rasterBounds(referenceWidth, referenceHeight)
@@ -288,11 +303,8 @@ internal class Engine(file: File) : Closeable {
         }
         OnnxTensor.createTensor(env, FloatBuffer.wrap(channels), longArrayOf(1,3,640,640)).use { input ->
             session.run(mapOf(session.inputNames.single() to input)).use { outputs ->
-                @Suppress("UNCHECKED_CAST")
-                val rows = (outputs[0].value as Array<Array<FloatArray>>).single()
-                return IranianYolo.detections(rows).filter {
-                    it.x in bounds.left..bounds.right && it.y in bounds.top..bounds.bottom
-                }
+                check(outputs.size() == 1) { "Invalid runtime model output count" }
+                return consume(modelOutputRows(outputs[0].value), bounds)
             }
         }
     }

@@ -80,7 +80,7 @@ def main():
         kotlin = args.kotlin_classpath
         jar = directory / "probe.jar"
         sources = sorted((ROOT / "core/model/src/main/kotlin").rglob("*.kt")) + sorted((ROOT / "core/ocr/src/main/kotlin").rglob("*.kt"))
-        sources += [letterbox, MEDIA / "IranianYolo.kt", MEDIA / "RetryContrast.kt", ROOT / "tools/HostOcrRetryProbe.kt"]
+        sources += [letterbox, MEDIA / "IranianYolo.kt", MEDIA / "ModelTensorContract.kt", MEDIA / "RetryContrast.kt", ROOT / "tools/HostOcrRetryProbe.kt"]
         subprocess.run(["java", "-cp", kotlin, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-cp", kotlin,
                         "-d", str(jar), *map(str, sources)], check=True)
         for width, background in [(280, 114), (140, 255), (190, 255), (140, 30), (190, 30)]:

@@ -106,6 +106,24 @@ class LocalModelTest {
         assertEquals(before, modelDir.list()?.toSet().orEmpty())
     }
 
+    @Test fun nonFiniteBlankOutputFailsRuntimeStatusAndPreservesPreviousModel() {
+        val malformed = Array(MODEL_OUTPUT_ROWS) { FloatArray(MODEL_OUTPUT_ANCHORS) }
+        malformed[0][8399] = Float.POSITIVE_INFINITY
+        val probe = { verifyBlankModelOutput(malformed) }
+        assertEquals(LocalModelStatus.RUNTIME_FAILED,
+            LocalModel.probeStatus(LocalModelStatus.LOCAL_HASH_MATCH, probe))
+        val prior = "opaque-existing-placeholder".toByteArray()
+        modelFile.writeBytes(prior)
+        val synthBytes = "test-model-bytes".toByteArray()
+        val before = modelDir.list()?.toSet().orEmpty()
+        assertThrows(IllegalStateException::class.java) {
+            LocalModel.installStream(context, { ByteArrayInputStream(synthBytes) },
+                { probe() }, sha256Hex(synthBytes))
+        }
+        assertArrayEquals(prior, modelFile.readBytes())
+        assertEquals(before, modelDir.list()?.toSet().orEmpty())
+    }
+
     @Test fun validDigestSwapsInFileAndClearsPrior() {
         val prior = "opaque-existing-placeholder".toByteArray()
         modelFile.writeBytes(prior)

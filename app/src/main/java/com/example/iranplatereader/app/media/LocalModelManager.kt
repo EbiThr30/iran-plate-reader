@@ -66,7 +66,7 @@ internal fun LocalModelStatusContent(busy: Boolean, status: LocalModelStatus?) {
         LocalModelStatus.LOCAL_INVALID -> Triple("فایل نامعتبر", "فایل محلی با قرارداد مدل مطابقت ندارد؛ پیش از پردازش بررسی لازم است.", OperationalStatusTone.ERROR)
         LocalModelStatus.BUNDLED_UNVERIFIED -> Triple("فایل بررسی‌نشده", "فایل همراه برنامه موجود است؛ اینجا بایت‌ها و استنتاج بررسی نشده‌اند.", OperationalStatusTone.ATTENTION)
         LocalModelStatus.ABSENT -> Triple("فقط پیش‌نمایش", "فایل مدل در دسترس نیست؛ فقط مشاهدهٔ فریم‌ها ممکن است.", OperationalStatusTone.ATTENTION)
-        LocalModelStatus.RUNTIME_VERIFIED -> Triple("اجرای مدل تأیید شد", "مدل روی یک فریم خالی اجرا شد. برای آزمون خواندن پلاک، دوربین را از نو شروع کنید یا یک ویدئوی آزمایشی انتخاب کنید.", OperationalStatusTone.NEUTRAL)
+        LocalModelStatus.RUNTIME_VERIFIED -> Triple("اجرای مدل تأیید شد", "مدل روی یک فریم خالی اجرا شد؛ ابعاد و مقادیر خروجی خام بررسی شدند و هیچ امتیازی به آستانهٔ تشخیص نرسید. این آزمون، دقت خواندن پلاک را تأیید نمی‌کند.", OperationalStatusTone.NEUTRAL)
         LocalModelStatus.RUNTIME_FAILED -> Triple("اجرای مدل ناموفق بود", "فایل پیدا شد ولی آزمون اجرا روی این دستگاه موفق نبود. فایل مدل و سازگاری دستگاه را بررسی کنید.", OperationalStatusTone.ERROR)
     }
     OperationalStatusPanel(title, detail, modifier = Modifier.testTag("model_status"),
