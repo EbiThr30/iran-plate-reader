@@ -14,7 +14,7 @@ import time
 from check_android_model import ROOT, LABEL_MANIFEST, PIN, label_manifest_names, require
 
 
-def synthetic_tiles(font):
+def synthetic_tiles(font, width=280, background=(114, 114, 114)):
     from PIL import Image, ImageDraw, ImageFont
     def tile(text):
         image = Image.new("RGB", (480, 108), "white")
@@ -34,11 +34,12 @@ def synthetic_tiles(font):
         region = ImageFont.truetype(font, 48)
         for i, char in enumerate(text[6:]):
             draw.text((411 + i * 40, 70), char.translate(digits), font=region, fill="black", anchor="mm")
-        return image.resize((280, 63))
+        return image.resize((width, round(width * 108 / 480)))
     # Artificial graphics, not actual vehicle plate pictures or a training set.
-    canvas = Image.new("RGB", (640, 640), (114, 114, 114))
-    canvas.paste(tile("12ب34567"), (26, 155))
-    canvas.paste(tile("89ی12345"), (332, 320))
+    canvas = Image.new("RGB", (640, 640), background)
+    positions = ((26, 155), (332, 320)) if width == 280 else ((135, 150), (360, 340))
+    canvas.paste(tile("12ب34567"), positions[0])
+    canvas.paste(tile("89ی12345"), positions[1])
     return canvas
 
 
@@ -83,8 +84,12 @@ def main():
     for label, brightness in [("black", 0), ("gray", 114 / 255), ("white", 1)]:
         probe(label, np.full((1, 3, 640, 640), brightness, dtype=np.float32), blank=True)
     if args.synthetic_tiles:
-        image = np.asarray(synthetic_tiles(str(args.synthetic_tiles)), dtype=np.float32).transpose(2, 0, 1)[None] / 255
-        probe("two synthetic tiles", image)
+        # Different apparent sizes and backgrounds expose sensitivity; do not
+        # filter the report to the examples that produce plate detections.
+        for width, background in [(280, 114), (140, 255), (190, 255), (140, 30), (190, 30)]:
+            canvas = synthetic_tiles(str(args.synthetic_tiles), width, (background,) * 3)
+            image = np.asarray(canvas, dtype=np.float32).transpose(2, 0, 1)[None] / 255
+            probe(f"two synthetic tiles width={width}, bg={background}", image)
     print("Compatibility is not end-to-end OCR accuracy or physical Android-device verification.")
 
 
