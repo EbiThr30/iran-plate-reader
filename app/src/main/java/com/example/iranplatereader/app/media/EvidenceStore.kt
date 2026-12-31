@@ -45,6 +45,9 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
     // Test seam: pause after a successful publication but before the ID reaches the caller.
     internal var afterPublicationForTest: (suspend () -> Unit)? = null
 
+    /** Synthetic-space injection only; production checks the destination filesystem. */
+    internal var storageSpaceForTest: (() -> EvidenceStorageSpace)? = null
+
     internal fun failOnSave(number: Int) {
         failOnSaveNumber = number
         saveCount = 0
@@ -65,19 +68,9 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
                     }
                     require(!bitmap.isRecycled) { "Cannot save a recycled bitmap" }
                     currentCoroutineContext().ensureActive()
-                    if ((!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) ||
-                        !Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-                        throw IOException("Cannot create private evidence directory")
-                    }
-                    val key = directory.toPath().toAbsolutePath().normalize()
-                    if (key !in sweptDirectories) {
-                        EvidenceFileOperations.removeAbandonedTemps(key)
-                        sweptDirectories.add(key)
-                    }
-                    // Preserve existing records instead of evicting evidence on a low-space device.
-                    if (directory.usableSpace < STORAGE_RESERVE + ZipExportLimits.MAX_IMAGE_BYTES) {
-                        throw EvidenceSpaceException()
-                    }
+                    val key = prepareEvidenceDirectory()
+                    // Check each JPEG independently; free space can change after the pair preflight.
+                    requireStorageSpace(1)
                     val temporary = File.createTempFile("pending-", ".jpg.tmp", directory)
                     try {
                         FileOutputStream(temporary).use { output ->
@@ -128,6 +121,25 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
             }
             throw failure
         }
+    }
+
+    /** Caller holds the common writer lock. Only abandoned app-owned temp files may be removed. */
+    private fun prepareEvidenceDirectory(): Path {
+        if ((!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) ||
+            !Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("Cannot create private evidence directory")
+        }
+        val key = directory.toPath().toAbsolutePath().normalize()
+        if (key !in sweptDirectories) {
+            EvidenceFileOperations.removeAbandonedTemps(key)
+            sweptDirectories.add(key)
+        }
+        return key
+    }
+
+    private fun requireStorageSpace(images: Int) {
+        val space = storageSpaceForTest?.invoke() ?: EvidenceStorageSpace(directory.totalSpace, directory.usableSpace)
+        if (!EvidenceStoragePolicy.canWrite(space.totalBytes, space.usableBytes, images)) throw EvidenceSpaceException()
     }
 
     /** Publish before the Room transaction. Only a committed observation can resolve the pair.
@@ -185,6 +197,11 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
     ): T = publicationLock.withLock {
         val journal = journalDirectory(db)
         if (journal != null) recoverPendingLocked(db, journal)
+        // A complete pair must fit before creating its journal or its first JPEG.
+        writerLock.withLock {
+            prepareEvidenceDirectory()
+            requireStorageSpace(2)
+        }
         val pair = PendingPair(UUID.fromString(observation), UUID.fromString(track), ticks,
             EvidenceImageId(UUID.randomUUID()), EvidenceImageId(UUID.randomUUID()))
         // An existing ID is not ours to reserve, regardless of how it was created.
@@ -348,7 +365,6 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
 
     private companion object {
         const val PAIR_BYTES = 4 * 16 + 8
-        const val STORAGE_RESERVE = 64L * 1024 * 1024
         val exportEvidenceLock = Mutex()
         // The manifest has one application process. Keep a single writer lock across store instances.
         val publicationLock = Mutex()
