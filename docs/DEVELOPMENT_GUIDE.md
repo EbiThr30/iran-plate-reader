@@ -30,8 +30,7 @@ and test documents as implementation changes.
   not perform recognition. Foundation modules provide contracts,
   Room schema/DAOs/migration, incremental media interfaces, an offline
   synthetic-tested evaluation harness, export writers, draft parser and fusion.
-  There is still no usable plate reader: real detection/OCR and the connected
-  persistence, review and export workflow are not implemented.
+The app can run a user-provided model when it is installed and SHA-256 verified, but no model is bundled and real accuracy is NOT MEASURED. The connected persistence, review and export workflow remains incomplete.
 - Previous emulator results conflict with a locally saved XML report; neither
   establishes acceptance of the current revision. See [TEST_REPORT.md](../TEST_REPORT.md).
 - `minSdk = 29` and `applicationId = com.example.iranplatereader` are provisional.
@@ -99,4 +98,4 @@ product is not complete until P12 acceptance criteria in `SPEC_v1.1.md` are met:
 working end-to-end video-to-reviewed-results-to-export flow, validated and
 appropriately licensed models/data, tested retention behavior, QA on at least two
 real devices, release/privacy/license documentation, and a release candidate.
-The P4 model GO/NO-GO gate and unresolved user decisions remain mandatory.
+The P4 process gate is satisfied for the owner-activated personal/non-commercial candidate under signed risk acceptance; accuracy, latency, RAM and public/commercial distribution remain unmeasured or unauthorized. Keep the gate definition for any future public or commercial scope.

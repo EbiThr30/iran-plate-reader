@@ -41,5 +41,4 @@ claim that any of them passed.
 
 ## Recognition gate
 
-No real recognition claims are accepted until P4 is GO. On NO-GO the app must
-remain in a clearly labeled demo-recognition state.
+The owner risk acceptance makes P4 GO for personal, non-commercial use on the owner's own devices. Real recognition claims still require measurement; any claim beyond that scope must remain clearly labeled as unverified or demo-only.

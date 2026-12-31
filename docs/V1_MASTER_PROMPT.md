@@ -1,5 +1,11 @@
 # LPI V1 master implementation prompt (scope freeze)
 
+> **Historical scope-freeze prompt.** Current status (2026-12-31): owner risk
+> acceptance is SIGNED for personal, non-commercial use; the app is
+> owner-enabled with a user-installed, SHA-pinned model and no bundled weights.
+> Real accuracy, latency and RAM are NOT MEASURED. This prompt is not current
+> authorization and must not be used to bypass the current decision record.
+
 You are the sole implementation coordinator for EbiThr30/iran-plate-reader.
 Deliver verified, installable Android debug APKs and exact source commits,
 not just a proposal. Report to the owner in Persian. Use a dedicated checkout,

@@ -1,5 +1,9 @@
 ﻿# Kilo model integration audit
 
+> Current status: owner-enabled personal/non-commercial inference with a
+> user-installed, SHA-256-pinned model. No weights are bundled. Real inference,
+> accuracy, latency and RAM are NOT MEASURED. See `MODEL_GATE_DECISION.md`.
+
 ## Current model path
 - Expected artifact: iran_lpr_yolov8_640.onnx, SHA-256 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd (LocalModel.kt DIGEST).
 - Storage: Context.noBackupFilesDir/iran-640.onnx (user-selected, never bundled in APK).
@@ -23,8 +27,8 @@
 ## Owner decision and gate inventory
 - MODEL_RIGHTS_REVIEWED: LocalModel.kt:26 false -> true (owner risk acceptance, 2026-12-31)
 - activationAllowed: LocalModel.kt:27-28 removed DEBUG condition; now equals MODEL_RIGHTS_REVIEWED
-- inspectLocalArtifact release block: LocalModel.kt:42 removed (no longer returns LICENSE_PENDING_* when gate enabled)
-- ModelPicker debug block: ModelPicker.kt:18-21 removed
-- RELEASE_BLOCKED enum: LocalModelManager.kt removed; presentation test updated
+- inspectLocalArtifact pending branch: removed in the owner-enabled path; it now returns ABSENT when activation is not allowed
+- ModelPicker disabled/pending block: removed; the picker is available under the owner authorization
+- Release block enum: removed in the owner-enabled path (historical inventory item; no longer present)
 - Owner risk acceptance: personal on-device use; upstream publisher license NOT asserted.
 - Real on-device inference: NOT MEASURED in CI; deferred to local owner verification.

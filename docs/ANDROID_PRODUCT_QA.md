@@ -1,5 +1,12 @@
 # Android product team QA — frozen offline V1
 
+> **Superseded for current status:** owner risk acceptance was signed 2026-12-31
+> for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This product-branch record preserves the
+> pre-activation state. See `LICENSE_DECISION.md`, `MODEL_GATE_DECISION.md` and
+> `CURRENT_ENGINEERING_STATUS.md`.
+
 Starting integration revision: 721afe328ec4f6064798299af68abab7e578bd3f.
 Product branch: team/android-product. Model/benchmark ownership is separate.
 No main update, force-push, model activation, network/location collection or
@@ -25,13 +32,12 @@ passed; SDK/ADB/KVM unavailable locally. New Android changes require hosted CI.
 | Full frame and crop preview | Private bounded decode, normalized geometry, disk reopen and synthetic ZIP checks. Missing/corrupt evidence not usable. |
 | Report selected-only CSV/XLSX/ZIP | ZipExporterTest, StagedFileExportTest, SyntheticV1FlowTest, PlateSessionTest. No implicit all selection. Staging capped; partial provider failure cannot guarantee rollback. |
 | Settings and about | ThemeSettingsTest, DemoNavigationTest, OperationalScreensAuditTest; session-only video settings; catalog manual only. |
-| Model, unsupported capabilities | PENDING gate, truthful status, no picker/runtime or external source. No new model changes. |
+| Model, unsupported capabilities | Owner-enabled personal/non-commercial path; truthful status, user-installed SHA-verified model, no bundled weights; accuracy NOT MEASURED. No new model changes. |
 | Physical phone and release | NOT MEASURED; phone plan in PHONE_TEST.md; debug candidate only. |
 
 ## Verified-by-code defects / targeted improvements (new CI required)
 
-- Installation README contradicted the pending model gate; replace with
-  truthful debug/decoder-only instructions.
+- Installation README contradicted the pre-activation model-gate wording; current docs describe owner-enabled personal use with a user-installed, SHA-verified model and no bundled weights.
 - CI emulator gate had no independent product branch path. Allow only the
   named product branch with the existing explicit smoke-commit marker; keep
   all host prerequisites and existing branch conditions.
@@ -45,7 +51,7 @@ passed; SDK/ADB/KVM unavailable locally. New Android changes require hosted CI.
 - Malformed saved theme strings/types could throw on startup; safe in-memory
   fallback without rewriting preferences on read. Explicit save repairs known
   keys only. Pure and Robolectric persistence regressions.
-- Input card now explicitly describes model blocking, not merely missing file.
+- Input card now explicitly describes the owner-enabled model status and SHA requirement, not merely a missing file.
 - Review status selected state, headings and status announcements are exposed
   through accessibility semantics. Existing operational route tests are
   strengthened; stress tests use synthetic 200% local font-scale/viewport,

@@ -1,5 +1,12 @@
 # A-DEPS: static dependency and asset audit
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This audit preserves the pre-activation
+> inspection. See `LICENSE_DECISION.md`, `MODEL_GATE_DECISION.md` and
+> `CURRENT_ENGINEERING_STATUS.md`.
+
 Scope: worktree `wp/a-deps`, baseline `959169950242650b681e873b099ffb711c70f4de`.
 Static inspection only; no Gradle execution, downloads, external queries or
 independent license, vulnerability or stable-release verification. This is
@@ -48,15 +55,14 @@ contain only empty `.gitkeep` files. `app/src/main/assets` contains the font
 license notice, not weights. No `.onnx`, `.pt`, `.pth`, `.tflite`, `.pb` or
 `.safetensors` files were found in this worktree. This extension check is not
 proof that no model can exist in another format or outside the worktree.
-`docs/MODEL_GATE_DECISION.md` records NO-GO; `docs/MODEL_CARD.md` says no
-model has been selected or evaluated.
+`docs/MODEL_GATE_DECISION.md` records the pre-activation gate; `docs/MODEL_CARD.md` says no model was selected or evaluated.
 
 **Unresolved.** The previous `docs/LICENSE_AUDIT.md` screening marks
-candidate weights unknown/NO-GO and identifies missing per-checkpoint license,
-provenance and training-data rights. No weight was downloaded, inspected,
-verified, or cleared here. Code or runtime licensing does not grant weight
-rights; exact artifact, hash, commercial and redistribution rights and
-conversion terms remain to be established before use.
+candidate weights unknown / not verified for rights and identifies missing
+per-checkpoint license, provenance and training-data rights. No weight was
+downloaded, inspected, verified, or cleared here. Code or runtime licensing
+does not grant weight rights; exact artifact, hash, commercial and redistribution
+rights and conversion terms remain to be established before use.
 
 ## Datasets
 
@@ -67,11 +73,12 @@ license audit records synthetic fixtures as metric-arithmetic tests rather
 than real model evaluation.
 
 **Unresolved.** The prior audit marks candidate training/evaluation data,
-including Hezar and IR-LPR data, unknown/NO-GO for permissions and commercial
-rights. Capture permissions, privacy/legal basis, redistribution, provenance,
-training and held-out evaluation rights must be independently established
-for each selected dataset; an empty manifest does not prove that no private
-or external data exists. No dataset was downloaded or independently audited.
+including Hezar and IR-LPR data, unknown / not verified for rights for
+permissions and commercial rights. Capture permissions, privacy/legal basis,
+redistribution, provenance, training and held-out evaluation rights must be
+independently established for each selected dataset; an empty manifest does not
+prove that no private or external data exists. No dataset was downloaded or
+independently audited.
 
 ## Fonts
 

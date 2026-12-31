@@ -41,9 +41,8 @@ internal object LocalModel {
     fun inspectLocalArtifact(context: Context): LocalModelStatus {
         val artifact = file(context)
         if (!activationAllowed) {
-            // File presence is not approval; do not read/hash/open any model bytes while PENDING.
-            return if (artifact.isFile || hasBundledFile(context)) LocalModelStatus.LICENSE_PENDING_FILE_PRESENT
-            else LocalModelStatus.LICENSE_PENDING_ABSENT
+            // The owner is the only authority for activation; without it no model is exposed.
+            return LocalModelStatus.ABSENT
         }
         if (artifact.isFile) {
             return if (runCatching { verifyModelDigest(artifact, DIGEST) }.getOrDefault(false))

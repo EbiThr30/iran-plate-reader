@@ -35,7 +35,7 @@ P0 Repo structure + docs + build
 P1 Persian RTL UI (mock data)
 P2 Video import + decoder
 P3 Data collection & labeling
-P4 Model evaluation + license audit + conversion feasibility  -> GO/NO-GO GATE
+P4 Model evaluation + license audit + conversion feasibility  -> GATE DECISION
 P5 Vehicle detection + tracking
 P6 Plate detector integration
 P7 Persian OCR + plate-type parser
@@ -49,9 +49,9 @@ FLOWCHART 1 — ROADMAP AND GATES (Mermaid)
 flowchart TD
   P0[P0 Structure+Build] --> P1[P1 UI mock] --> P2[P2 Decoder]
   P2 --> P3[P3 Data collection] --> P4[P4 Model eval + license + conversion test]
-  P4 --> G{GO / NO-GO}
-  G -- NO-GO --> FB[Fallback plan: other licensed model or train own on permitted data] --> P4
-  G -- GO --> P5[P5 Vehicle detect + track] --> P6[P6 Plate detector]
+  P4 --> G{Gate decision}
+  G -- not authorized / wider scope --> FB[Fallback plan: other licensed model or train own on permitted data] --> P4
+  G -- GO for owner personal/non-commercial scope --> P5[P5 Vehicle detect + track] --> P6[P6 Plate detector]
   P6 --> P7[P7 OCR + parser] --> P8[P8 Fusion + best frame]
   P8 --> P9[P9 Room + review UI] --> P10[P10 Export] --> P11[P11 QA devices] --> P12[P12 Release]
   (After EVERY phase: build + tests + report + STOP for client approval.)
@@ -129,7 +129,7 @@ P4 — Model evaluation + licenses + conversion feasibility (Python, outside And
      latency, failure cases, broken down by condition. -> MODEL_CARD.md.
  4.3 Conversion feasibility: export to ONNX/TFLite and compare with reference on golden
      images (decoded strings AND logits, documented tolerance; CRNN/CTC decoding checked).
- 4.4 Write GO/NO-GO recommendation and, if needed, a fallback plan. Do NOT choose
+ 4.4 Write a gate recommendation (authorized or not authorized) and, if needed, a fallback plan. Do NOT choose
      accuracy targets yourself; propose a draft range for client approval. STOP at gate.
 
 P5 — Vehicle detection + tracking (after GO). VehicleDetector and Tracker interfaces

@@ -10,6 +10,7 @@ on:
       - 'gradle/libs.versions.toml'
       - 'app/src/main/java/com/example/iranplatereader/app/media/**'
       - 'app/src/androidTest/java/com/example/iranplatereader/app/media/ModelRuntimeTest.kt'
+  pull_request:
 permissions: {}
 jobs:
   report-gate:

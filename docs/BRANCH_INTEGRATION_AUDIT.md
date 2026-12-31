@@ -1,5 +1,12 @@
 # All-branch integration audit — 2026-12-30
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This audit preserves the pre-activation
+> branch-divergence record. See `MODEL_GATE_DECISION.md` and
+> `CURRENT_ENGINEERING_STATUS.md`.
+
 Audited repository EbiThr30/iran-plate-reader. Snapshot comparison point:
 `team/android-product@192b96b951233cf66d6564c5901bef9e43d07d35`.
 These are Git graph counts, not percentages of work. No branch deletion,
@@ -25,15 +32,15 @@ ancestors; merging their older snapshots would undo newer fixes.
 ## Divergent histories
 
 - Dot: exact CI 52740831387 passed 261 host tests, 41 synthetic device
-  tests and produced 20 screenshots. Branch base is older than the current
+  tests and produced 20 screenshots. Branch base is older than the pre-activation
   enforced model/license gate, so its earlier LocalModelManager/ModelPicker
-  code must not replace the PENDING behavior. Existing current selected
+  code must not replace the pre-activation pending behavior. Existing current selected
   approved-export notice remains. Keep only reviewed safe accessibility and
   screenshot quality ideas, not extra source/camera/model functionality.
   Adapted the bounded 8-second pre/post app-foreground capture guard, display-only
   bidi isolation of existing time labels, and existing processing option accessibility
   semantics. Test bounds use DpRect edge subtraction as verified in Dot CI; retain
-  the product branch model block and export restrictions unchanged.
+  the pre-activation product branch model block and export restrictions unchanged.
 - Kilo: e74a041 frame/crop mapper is superseded by current paired-ID/bbox
   mapping and synthetic tests. Cancellation/read and staged-output safety
   are superseded by bounded private staging/selected export guards. Do not
@@ -44,7 +51,9 @@ ancestors; merging their older snapshots would undo newer fixes.
 
 ## Integration rule
 
-Preserve current product privacy/integrity fixes and offline model block.
+Preserve current product privacy/integrity fixes and offline model availability
+policy (superseded for owner personal use by the signed 2026-12-31 risk
+acceptance; the model is still user-installed, not bundled).
 Keep actual phone/model acceptance NOT MEASURED; all screen/export testing
 uses abstract non-identifying fixtures. Any accepted adaptations require
 focused commits, host CI and synthetic emulator execution at the exact

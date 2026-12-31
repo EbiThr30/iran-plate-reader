@@ -6,7 +6,7 @@ For exact immutable source, CI counts, artifacts and decoder-only measurements, 
 |---|---|---|
 | Build, schema, Lint and host tests | PASS | Exact combined CI 52756884558; 272 unit tests and 51 Python tests. |
 | UI and navigation, Persian RTL, theme, accessible controls | PASS — synthetic emulator | 44 emulator tests; 24 actual captures. Physical device and full assistive-technology acceptance unmeasured. |
-| Local input/error/cancellation and preview | PASS — synthetic | Existing explicit source selection and decoder tests; only preview/decoder on this blocked-model build. |
+| Local input/error/cancellation and preview | PASS — synthetic | Existing explicit source selection and decoder tests; preview/decoder before model activation, with the current owner-enabled user-installed path. |
 | Manual local review and persistence | PASS — synthetic | Existing integrity, migration and invalid-state regression coverage. Actual process death and phone persistence unmeasured. |
 | Existing local selected output | PASS — synthetic | Existing selected-only safeguards and destination cancel/error tests. Actual phone document providers unmeasured. |
 | Model/data gate | ENABLED (owner risk acceptance) | `MODEL_RIGHTS_REVIEWED=true` (LocalModel.kt:26); weights user-installed, SHA-256 pinned, all guards intact; upstream publisher license NOT asserted. |

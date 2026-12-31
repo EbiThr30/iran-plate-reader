@@ -87,7 +87,7 @@ class LocalModelTest {
         assertArrayEquals(synthBytes, modelFile.readBytes())
     }
 
-    @Test fun pendingGateStatesAreReservedAndNotReturnedWithGateEnabled() {
+    @Test fun gateEnabledReportsAbsentOrInvalidWithoutPendingStates() {
         cleanupModel()
         assertFalse(LocalModel.installed(context))
         assertEquals(LocalModelStatus.ABSENT, LocalModel.inspectLocalArtifact(context))

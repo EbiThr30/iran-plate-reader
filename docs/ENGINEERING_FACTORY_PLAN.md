@@ -1,6 +1,12 @@
 # LPI — engineering factory plan (bounded V1)
 Updated: 2026-12-31 (Asia/Tehran). Status below is evidence-based, not a production or model acceptance claim.
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This plan preserves the pre-activation
+> gap ledger. See `MODEL_GATE_DECISION.md` and `CURRENT_ENGINEERING_STATUS.md`.
+
 ## 0. Baseline / integration
 - Verified remote main: `849af969f6c66008f594411b79144cd635fbfb11`. No direct main writes, force-pushes or historical re-merges in this lane.
 - Reuse the independent integration branch `dot/phone-accessibility-polish-20261231` (PR #15) rather than create a redundant branch: it descends from exact PR #14 `791264c2633377e141d9e4f68397b4dc93f944d0` and that main. PR #13 is a separate documentation task; do not overwrite it. PR #14 remains separately reviewable but is already an ancestor of #15.

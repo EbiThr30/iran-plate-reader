@@ -91,8 +91,10 @@ model definitions and temporary-file cleanup without creating models using
 4. Review the diff yourself.
 5. Commit only approved changes.
 6. Continue when requested and when prerequisites are met; do not bypass the
-   P4 GO/NO-GO gate or unresolved decisions.
+   P4 gate or unresolved decisions. The P4 gate is now GO for the owner's
+   personal, non-commercial scope under signed risk acceptance; accuracy,
+   latency and RAM are NOT MEASURED, and public/commercial use remains unauthorized.
 
 The script does not approve a phase and does not move to P5 after P4. P4 must
-produce evidence and remain a GO/NO-GO decision; P11 requires real devices.
+produce evidence and record the gate decision; P11 requires real devices.
 

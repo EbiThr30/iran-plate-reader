@@ -1,13 +1,10 @@
 # Model card
 
-Status: stub. Filled in P4 (evaluation) with detector, OCR and end-to-end results broken down by condition. Candidate-repo README claims are never used as product accuracy.
+Status: owner-enabled candidate; real evaluation is NOT MEASURED. Filled in P4 (evaluation) with detector, OCR and end-to-end results broken down by condition. Candidate-repo README claims are never used as product accuracy.
 
-## Track D evaluation status — 2026-12-19
+## Track D evaluation status — 2026-12-31
 
-**BLOCKED: no permissioned real evaluation sample exists.** No model has been
-selected, loaded, converted, benchmarked, or approved for release. No detector,
-OCR, end-to-end accuracy, latency, or condition breakdown is available.
-Synthetic fixture output is a harness smoke test, not model performance.
+**Owner risk acceptance is SIGNED for personal, non-commercial use on the owner's own devices. The model can run when a user-installed file matches the pinned SHA-256; no model is bundled in the APK.** A permissioned real evaluation sample still does not exist in this workspace, so real detector/OCR/end-to-end accuracy, latency and condition breakdowns are **NOT MEASURED**. No model has been loaded or benchmarked here. Synthetic fixture output is a harness smoke test, not model performance.
 Candidate licensing and unresolved provenance are tracked in
 [LICENSE_AUDIT.md](LICENSE_AUDIT.md).
 

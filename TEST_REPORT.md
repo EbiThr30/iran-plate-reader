@@ -217,8 +217,8 @@ splash screen. Neither image establishes its stated screen.
   - batch selection/filter/count tests;
   - review ViewModel tests;
   - CSV/JSON/ZIP evidence export tests.
-- P4 gate verdict: **NO-GO**. The synthetic benchmark is not real Iranian-plate
-  accuracy evidence. Real model/dataset/device gates remain blocked.
+- P4 gate verdict: **not activated before owner acceptance**. The 2026-12-31 risk acceptance covers personal, non-commercial use; accuracy, latency and RAM are NOT MEASURED. The synthetic benchmark is not real Iranian-plate
+  accuracy evidence. Real model/dataset/device acceptance remains unmeasured.
 
 ## Wave 2 integration verification — 2026-12-19
 

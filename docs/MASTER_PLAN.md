@@ -22,7 +22,7 @@ exclusive paths and tests; high-risk work receives independent review.
 | W4 PIPELINE/WIRING | `feature/processing/` and assigned feature packages | W2/W3 | Synthetic import-to-review-to-export integration, never real recognition |
 | W4 E2E | Assigned test paths | Pipeline, UI and emulator lock | Execute full workflow and inspect exported data, no assertion retries |
 | W5 SHOWCASE | Integrator: `screenshots/demo/`, `docs/DEMO.md`, report | W4, stable emulator | Inspect every capture; record walkthrough; accurately report unavailable checks |
-| W6 recognition | Documentation only | Authorized data and model gate | NO-GO remains until separate validated licensing, data and device evidence |
+| W6 recognition | Documentation only | Authorized data and model gate | Not authorized for a wider scope until separate validated licensing, data and device evidence; owner risk acceptance covers personal/non-commercial use |
 
 Each package must state its exact owned paths, interfaces, tests, acceptance,
 risks, and dependencies in its dispatch brief. A row is not a completion claim.

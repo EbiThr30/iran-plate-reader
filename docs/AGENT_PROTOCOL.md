@@ -1,7 +1,7 @@
 # Agent and integration protocol
 
 The current demo work uses SPEC v1.1 and the master-orchestrator request.
-Real recognition remains NO-GO; synthetic output must be visibly labelled.
+Real recognition is enabled for the owner's personal, non-commercial devices under signed risk acceptance, but accuracy is NOT MEASURED; synthetic output must be visibly labelled and never presented as real accuracy.
 
 ## Ownership
 

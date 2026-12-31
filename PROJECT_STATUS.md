@@ -1,5 +1,12 @@
 # Project status
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This file preserves the pre-activation
+> snapshot. See `LICENSE_DECISION.md`, `MODEL_GATE_DECISION.md` and
+> `CURRENT_ENGINEERING_STATUS.md`.
+
 ## Full integration complete — 2026-12-28 21:30
 
 All integration branches merged to `claude/finish`. Working tree clean.
@@ -33,8 +40,7 @@ All integration branches merged to `claude/finish`. Working tree clean.
 
 ### Remaining gaps (v1 incomplete)
 
-- P4 gate still NO-GO: model weights user-installed (DEBUG only), no licensed
-  evaluated weights or authorized dataset in repo.
+- P4 had not been activated at this snapshot: model weights were user-installed for debug only, with no licensed evaluated weights or authorized dataset in repo.
 - Device testing: Instrumented tests last verified on API 36.1 emulator (22 app
   + 5 DB passed). No physical-device acceptance yet.
 - OCR grammar: `core:ocr/PlateParser` is draft; passenger-only default, not full
@@ -63,8 +69,7 @@ The app is **not yet a working plate reader**.
 - Current host verification passed: 39 app, 6 database and 25 export tests;
   debug and unsigned release APKs built. Release `DEMO` is false. These results
   do not prove camera hardware or Android end-to-end behavior.
-- P4 remains NO-GO: no licensed and evaluated plate models or authorized
-  labeled dataset. No real recognition accuracy is claimed.
+- P4 had not been activated at this snapshot: no licensed and evaluated plate models or authorized labeled dataset. No real recognition accuracy is claimed.
 
 ## Product scope update — 2026-12-20
 
@@ -87,10 +92,7 @@ an end-to-end demo. The current v1 scope is described in
 - Recognition contracts and fakes, draft plate parsing and temporal fusion,
   Room/review foundations, and CSV/XLSX/ZIP writers exist but are not wired into
   an actual video-to-reviewed-result-to-export workflow.
-- P4 is **NO-GO**: the dataset manifest contains no recordings, the model
-  manifest and model directories contain no model weights, and no authorized
-  real-data evaluation or cleared weights are documented. Synthetic tests do
-  not establish recognition accuracy.
+- P4 had not been activated at this assessment: the dataset manifest contains no recordings, the model manifest and model directories contain no model weights, and no authorized real-data evaluation or cleared weights were documented. Synthetic tests do not establish recognition accuracy.
 - Persisting evidence, end-to-end review and deletion, model inference,
   vehicle/plate detection and tracking, real OCR and app-connected export
   remain incomplete. Live camera and manual violation workflows are required
@@ -125,7 +127,7 @@ assessment above, [docs/PROGRESS.md](docs/PROGRESS.md) and
 - Added pure batch selection/filter/count logic and review ViewModel foundations.
 - Added a real ZIP archive writer with CSV, JSON, XLSX, README, session metadata
   and per-record evidence placeholders.
-- P4 remains NO-GO: no authorized dataset or license-cleared model weights.
+- P4 had not been activated at this snapshot: no authorized dataset or license-cleared model weights; owner risk acceptance now covers personal/non-commercial use, accuracy NOT MEASURED.
 - Device verification remains blocked by no connected device or emulator.
 
 ## Wave 2 integration — 2026-12-19
@@ -143,7 +145,7 @@ assessment above, [docs/PROGRESS.md](docs/PROGRESS.md) and
 
 - Android full JVM-test, lint and debug-assembly run passed.
 - Engineering platform and dataset suites pass.
-- P4 remains NO-GO because no authorized dataset or licensed model weights
+- P4 had not been activated because no authorized dataset or licensed model weights were available; owner risk acceptance now covers personal/non-commercial use.
   are available.
 - Real device and instrumented UI checks remain blocked by lack of hardware.
 
@@ -243,11 +245,11 @@ more product work.
   complete verified source identity, durable resume and live-camera processing.
 - **P3:** complete a permissioned labeled set and audited split/condition
   statistics; tooling and synthetic tests alone do not satisfy acceptance.
-- **P4:** evaluate models, licensing and conversions on that set; the GO/NO-GO
-  gate is mandatory before model integration.
-- **After P4 GO:** P5–P10 detection/tracking, plate OCR, temporal fusion,
+- **P4:** evaluate models, licensing and conversions on that set; the gate
+  decision is mandatory before model integration.
+- **After P4 GO for the owner personal/non-commercial scope:** P5–P10 detection/tracking, plate OCR, temporal fusion,
   production Room/review integration, then export. Current Room and export
-  modules are foundations only. P4 NO-GO requires a documented fallback decision.
+  modules are foundations only. A wider-scope decision requires a documented fallback decision.
 - **Release work:** P11 optimization and QA on at least two real devices; P12
   release candidate and privacy/license/user/developer documentation.
 

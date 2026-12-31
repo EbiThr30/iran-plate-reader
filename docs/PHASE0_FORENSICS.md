@@ -1,5 +1,12 @@
 # Phase 0 — Repository Forensics & Baseline
 
+> **Historical phase record.** Current status (2026-12-31): owner risk
+> acceptance is SIGNED for personal, non-commercial use; the app is
+> owner-enabled with a user-installed, SHA-pinned model and no bundled weights.
+> Real accuracy, latency and RAM are NOT MEASURED. This forensics report
+> preserves the pre-activation baseline. See `LICENSE_DECISION.md`,
+> `MODEL_GATE_DECISION.md` and `CURRENT_ENGINEERING_STATUS.md`.
+
 **Date:** 2026-12-28 · **Branch:** `claude/finish` · **Commit:** `90a5128` (= `origin/main`, consolidated merge)
 **Auditor:** Orchestrator (single agent; reviewer subagent not yet spawned — Phase 0 gate first)
 
@@ -43,9 +50,9 @@ Earlier up-to-date run also passed. No device/emulator attached (`adb` not exerc
 | Persian plate-type grammar / N-best parser | PARTIAL | `core:ocr/PlateParser` draft; passenger-only default; not wired to app OCR path |
 | Temporal fusion / best-evidence selection | PARTIAL | `core:fusion` + `PlateSession` best-reading heuristic; not full spec fusion |
 | `RecognitionPipeline` + adapter contracts | DEAD CODE | referenced only by two unused ViewModels |
-| Measured accuracy (P2/P3) | **BLOCKED** | no `data/eval/` labeled data |
-| Model license / commercial rights | **BLOCKED** | YOLOv8 weights license unresolved; debug-only gate |
-| Physical device testing | **BLOCKED** | no device attached |
+| Measured accuracy (P2/P3) | NOT MEASURED | no `data/eval/` labeled data |
+| Model license / commercial rights | Owner risk acceptance SIGNED for personal/non-commercial scope; upstream weight/data rights NOT VERIFIED; accuracy NOT MEASURED | YOLOv8 publisher metadata is not clearance; the activated candidate is risk-accepted, not license-cleared |
+| Physical device testing | NOT MEASURED | no device attached |
 
 ## 4. Dead / duplicate code (removal candidates — rule 4)
 
@@ -57,7 +64,7 @@ Earlier up-to-date run also passed. No device/emulator attached (`adb` not exerc
 
 ## 5. Top risks (ranked)
 
-1. **Model gate NO-GO + debug-only inference** — `LocalModel.installed` requires `BuildConfig.DEBUG`; release APK cannot recognize at all, and weight license is unresolved. Blocks any production claim.
+1. **Pre-activation model gate + debug-only inference** — before the 2026-12-31 owner risk acceptance, `LocalModel.installed` required `BuildConfig.DEBUG`; release could not recognize and weight rights were unresolved. The owner risk acceptance now covers personal, non-commercial use; accuracy remains NOT MEASURED.
 2. **No labeled eval data** — `data/eval/` absent; accuracy unmeasurable (P2/P3/P4 blocked).
 3. **No vehicle detection/tracking** — spec requires per-vehicle tracks; current model yields plate/glyph boxes only.
 4. **Two parallel recognition stacks** — dead `RecognitionPipeline` path risks confusion; must remove or wire, not leave ambiguous.

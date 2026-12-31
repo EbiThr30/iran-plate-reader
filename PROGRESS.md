@@ -1,5 +1,7 @@
 # توسعه Iranian Plate Reader
 
+> **وضعیت فعلی / current status:** پذیرش ریسک مالک ۲۰۲۶-۱۲-۳۱ برای استفادهٔ شخصی و غیرتجاری امضا شد. اپ با مدل کاربر‌نصب‌شده و هش SHA-256 بررسی‌شده فعال است و وزنی در APK بسته‌بندی نشده. دقت، تأخیر و حافظه واقعی NOT MEASURED است. این گزارش پیش از فعال‌سازی را حفظ می‌کند. See `LICENSE_DECISION.md` and `CURRENT_ENGINEERING_STATUS.md`.
+
 ## 2026-12-29 — Kilo B03 coordinate conversion (kilo/continuous-dev @ b46b022)
 
 - B03 verified: extracted pure letterbox helpers `letterboxFor`/`modelToImage` into `app/media/LocalModel.kt`; `predict` refactored to them with identical math. Added 3 tests to `app/media/IranianYoloTest.kt`: round-trip within 1 px for portrait/landscape/wide, positive in-bounds crop, padding-only box maps out of image bounds. `:\:app:testDebugUnitTest --tests "*IranianYoloTest"` → tests=6, failures=0 (XML verified).
@@ -69,7 +71,7 @@ installation steps, data handling and remaining limits.
 - Export UI با ZIP/CSV/XLSX formats
 
 **بلاک‌شده (نیاز به مالک پروژه):**
-- مدل‌های واقعی ONNX (P4 = NO-GO: لایسنس/داده مجاز ندارد)
+- مدل‌های واقعی ONNX (P4 pre-activation (no license-cleared weights; accuracy NOT MEASURED))
 - اتصال Room با pipeline results (نیاز به adapter layer برای ذخیره detections)
 - Export واقعی با evidence images (placeholder implementation)
 - Device testing با phone واقعی
@@ -94,7 +96,7 @@ installation steps, data handling and remaining limits.
 - EvidenceStore برای ذخیره تصاویر
 
 **بلاک‌شده:**
-- مدل‌های واقعی ONNX (P4 = NO-GO: لایسنس/داده مجاز ندارد)
+- مدل‌های واقعی ONNX (P4 pre-activation (no license-cleared weights; accuracy NOT MEASURED))
 - Room integration برای pipeline results (نیاز به adapter layer)
 - Export UI wiring (نیاز به SAF document picker)
 
@@ -110,7 +112,7 @@ installation steps, data handling and remaining limits.
 - `:app:testDebugUnitTest` now passes fully: `EvidenceStoreTest.oversizedAndCancelledWritesLeaveNoEvidenceFiles` was fixed by preserving the bounded-stream `IOException` inside `BoundedOutputStream` (`failure` field) and by calling `ensureActive()` before/around compression so job cancellation wins over late encoder errors.
 - Full `./gradlew test --offline --no-daemon` passes locally (re-verified after fix).
 - GitHub Actions `build-test-lint` was failing at Android SDK setup; `sdkmanager` arguments in `.github/workflows/android.yml` were corrected to `"platforms;android-37" "build-tools;36.0.0"` (commit `3000958`), and a debug-APK upload-artifact step was added (commit `bed289c`). Verification pending on the next CI run.
-- `docs/claude/01.md`–`10.md` phase guides were created (commit `35e2293`) covering baseline, evidence fix, CI repair, license/model gate, ONNX conversion, video, camera, fusion, review/export and device QA. Phases 04+ are blocked on the P4 model gate (NO-GO: no license-cleared weights or authorized evaluation data).
+- `docs/claude/01.md`–`10.md` phase guides were created (commit `35e2293`) covering baseline, evidence fix, CI repair, license/model gate, ONNX conversion, video, camera, fusion, review/export and device QA. Phases 04+ were gated before owner activation; the 2026-12-31 risk acceptance covers personal/non-commercial use, while accuracy remains NOT MEASURED.
 - `docs/claude/01.md`–`10.md` phase guides now exist (created 2026-12-28, commit `35e2293`); they encode the same order requested in the master prompt.
 
 ## تاریخچهٔ کار
@@ -155,7 +157,7 @@ installation steps, data handling and remaining limits.
 **نقص‌های کلیدی:**
 - هیچ مدل recognition واقعی
 - Pipeline بدون adapter
-- P4 gate = NO-GO
+- P4 pre-activation; owner risk acceptance signed 2026-12-31 for personal/non-commercial use; accuracy NOT MEASURED
 
 ---
 

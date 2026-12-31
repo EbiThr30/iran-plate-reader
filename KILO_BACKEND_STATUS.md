@@ -1,5 +1,7 @@
 # KILO_BACKEND_STATUS — وضعیت Backend
 
+> **وضعیت فعلی / current status:** پذیرش ریسک مالک ۲۰۲۶-۱۲-۳۱ برای استفادهٔ شخصی و غیرتجاری امضا شد. اپ با مدل کاربر‌نصب‌شده و هش SHA-256 بررسی‌شده فعال است و وزنی در APK بسته‌بندی نشده. دقت، تأخیر و حافظه واقعی NOT MEASURED است. این سند پیش از فعال‌سازی را حفظ می‌کند. See `LICENSE_DECISION.md` and `CURRENT_ENGINEERING_STATUS.md`.
+
 ## شاخه و HEAD
 - شاخه: kilo/continuous-dev
 - HEAD: 4df3b1f
@@ -53,11 +55,11 @@ D07: size boundaries/missing image/failed-write partially covered; cancellation 
 
 ## دسترسی مدل
 - Pinned digest: 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd
-- Release recognition gated (LocalModel.installed = DEBUG && file exists)
+- Release recognition enabled under the 2026-12-31 owner risk acceptance for personal, non-commercial use on the owner's own devices; model is user-installed, SHA-pinned, not bundled.
 - No model bundled in APK
 
 ## مسدودکننده‌های انتشار Recognition
-- P4 model gate: NO-GO (no licensed weights)
+- P4 activation: owner risk acceptance SIGNED 2026-12-31 for personal/non-commercial use; accuracy NOT MEASURED. Public/commercial release remains unauthorized.
 - Device testing requires physical phone
 - External camera: not implemented
 

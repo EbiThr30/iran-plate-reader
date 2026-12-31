@@ -1,5 +1,12 @@
 # Completion Status — claude/finish
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This branch record preserves the
+> pre-activation phase status. See `MODEL_GATE_DECISION.md` and
+> `CURRENT_ENGINEERING_STATUS.md`.
+
 **Date:** 2026-12-28
 **Branch:** `claude/finish` (25 commits ahead of `origin/main`)
 **Base:** `origin/codex/plate-integration` @ `61caf0e`

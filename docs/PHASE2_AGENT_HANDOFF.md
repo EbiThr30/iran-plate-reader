@@ -1,5 +1,11 @@
 # LPI Android phase 2 — implementation coordinator handoff
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This handoff preserves the pre-activation
+> scope. See `LICENSE_DECISION.md` and `CURRENT_ENGINEERING_STATUS.md`.
+
 The coordinator builds and integrates the verified candidate based on the all-in-one cards tree
 (`844fb8c911391f036889453b640368450a5a759c`; published predecessor
 `4cc6f91707945c5af490545a81d154d951ba973a`).

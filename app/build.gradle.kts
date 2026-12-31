@@ -18,7 +18,7 @@ val modelDistributionNotice = providers.gradleProperty("lpiPublicModelNotice").o
 // This opens the repository gate; it does not assert any upstream publisher license.
 val modelRightsReviewed = true
 check(modelRightsReviewed || (approvedModelFile == null && modelDistributionNotice == null)) {
-    "Model staging blocked: model/data rights review pending"
+    "Model staging requires the owner-reviewed rights record and a documented distribution notice"
 }
 // Validation only: never copy a model into generated assets or an APK. The runtime model is
 // user-selected and installed into private no-backup storage by LocalModel.install().

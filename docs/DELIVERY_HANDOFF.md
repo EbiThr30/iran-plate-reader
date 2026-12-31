@@ -23,7 +23,7 @@ To complete:
 |---|---|---|---|---|
 | Rights gate | MODEL_RIGHTS_REVIEWED | app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt:26 | `false` | `true` |
 | Activation gate | activationAllowed | app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt:27-28 | `BuildConfig.DEBUG && false` | `MODEL_RIGHTS_REVIEWED` (same path Debug+Release) |
-| Release block enum | RELEASE_BLOCKED | app/src/main/java/com/example/iranplatereader/app/media/LocalModelManager.kt:20 | Present in enum | Removed |
+| Release block enum | Release block enum | app/src/main/java/com/example/iranplatereader/app/media/LocalModelManager.kt:20 | Present before owner activation | Removed |
 | SHA-256 digest | DIGEST | app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt:19 | `548116b7...` (unchanged) | `548116b7...` (unchanged) |
 | Blank-frame probe | blankFrameProbe | app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt:74 | Present (unchanged) | Present (unchanged) |
 | Private storage | noBackupFilesDir | app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt:33 | Present (unchanged) | Present (unchanged) |

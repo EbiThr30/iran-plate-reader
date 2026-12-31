@@ -8,7 +8,7 @@
 
 ## Technical gate: PASS
 - Evidence: app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt (DIGEST, writePinnedModel, verifyModelDigest, requireActivationAllowed, inspectLocalArtifact).
-- Model file absence: handled (LICENSE_PENDING_ABSENT / ABSENT / LOCAL_INVALID).
+- Model file absence: handled (ABSENT / LOCAL_INVALID); no model asset is bundled.
 - SHA check: implemented (verifyModelDigest); invalid digest rejected before replacing existing file.
 - Blank-frame probe: executed on install; failure rejects install and preserves existing file.
 - Runtime compatibility: ONNX Runtime session + tensor contract (ModelTensorContract.kt).

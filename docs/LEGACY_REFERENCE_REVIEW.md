@@ -1,5 +1,11 @@
 # Legacy system reference review
 
+> Current status: owner risk acceptance is SIGNED 2026-12-31 for personal,
+> non-commercial use; the app is owner-enabled with a user-installed,
+> SHA-pinned model and no bundled weights. Real accuracy, latency and RAM are
+> NOT MEASURED. This legacy review remains reference-only and does not authorize
+> new scope.
+
 Status: **reference observations; some requirements are still unresolved**.
 The user wants the new project to cover the previous system as well as the
 existing requirements. Agreed changes to the earlier exclusions are recorded in

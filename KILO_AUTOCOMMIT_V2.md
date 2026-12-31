@@ -1,5 +1,10 @@
 # پلاک‌خوان ایران | Kilo Auto Free — نسخهٔ اصلاح‌شده V2
 
+> **Current status:** owner risk acceptance is SIGNED 2026-12-31 for personal,
+> non-commercial use; the app is owner-enabled with a user-installed,
+> SHA-pinned model and no bundled weights. Real accuracy, latency and RAM are
+> NOT MEASURED. This V2 plan preserves the pre-activation ledger.
+
 **مبنای بررسی GitHub:** ۲۹ دسامبر ۲۰۲۶، `main@90a512818be63dffc22f4d3ae087578c02a5c18b`. این شناسه ٝقط شاهد بازبینی است؛ پیش از شروع با وضعیت محلی و آخرین `origin/main` تطبیق بده.
 
 **مقصد** — با گوشی، ویدئوی ذخیره‌شده یا دوربین خارجی سازگار، برای هر عبور قابل‌تٝکیک یک رکورد قابل‌بازبینی بگیر. بهترین تصویر صحنه و برش همان پلاک، متن اصلاح‌شده، نوع تخلٝ و آدرس را در یک ٝایل تحویل بده. پردازش روی اندروید و بدون اینترنت انجام شود. تصمیم دربارهٔ تخلٝ با کاربر است.
@@ -330,7 +335,7 @@ Run a fresh authorized video and phone-camera capture through real review, corre
 
 ### R02 | R01,E06 | OWNER | پذیرش نهایی
 
-Require evidence for all required tickets, supported external device list, approved accuracy and performance targets, model and distribution rights, documented operator review and explicit release approval. If any gate is missing report NO-GO and the exact missing evidence. This ticket produces a decision report only. Signing, enabling inference in Release and publishing require a separate owner instruction.
+Require evidence for all required tickets, supported external device list, approved accuracy and performance targets, model and distribution rights, documented operator review and explicit release approval. If any gate is missing, record that the scope is not authorized and the exact missing evidence. This ticket produces a decision report only. Signing, publishing and public/commercial inference require separate owner authorization; personal Release inference is enabled under the signed 2026-12-31 risk acceptance.
 
 ## Phone checklist | آزمایش با گوشی
 

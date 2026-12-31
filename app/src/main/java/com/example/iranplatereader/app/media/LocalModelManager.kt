@@ -18,7 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal enum class LocalModelStatus {
-    LICENSE_PENDING_ABSENT, LICENSE_PENDING_FILE_PRESENT, LOCAL_HASH_MATCH, LOCAL_INVALID, BUNDLED_UNVERIFIED, ABSENT,
+    LOCAL_HASH_MATCH, LOCAL_INVALID, BUNDLED_UNVERIFIED, ABSENT,
 }
 
 @Composable
@@ -57,8 +57,6 @@ internal fun LocalModelStatusContent(busy: Boolean, status: LocalModelStatus?) {
         Triple("پردازش فعال", "پردازش فعال است؛ بررسی فایل فعلاً انجام نمی‌شود.", OperationalStatusTone.ATTENTION)
     } else when (status) {
         null -> Triple("بررسی فایل", "در حال بررسی فایل محلی…", OperationalStatusTone.NEUTRAL)
-        LocalModelStatus.LICENSE_PENDING_ABSENT -> Triple("مجوز در انتظار بررسی", "مجوز مدل در انتظار بررسی است؛ فایل مدل در دسترس نیست و تشخیص غیرفعال است.", OperationalStatusTone.ATTENTION)
-        LocalModelStatus.LICENSE_PENDING_FILE_PRESENT -> Triple("فایل موجود، غیرفعال", "مجوز مدل در انتظار بررسی است؛ فایل موجود فعال نیست و بایت‌ها یا استنتاج بررسی نشده‌اند.", OperationalStatusTone.ATTENTION)
         LocalModelStatus.LOCAL_HASH_MATCH -> Triple("تطابق هش فایل", "هش فایل محلی مطابق قرارداد است؛ سازگاری و دقت واقعی هنوز باید آزموده شود.", OperationalStatusTone.NEUTRAL)
         LocalModelStatus.LOCAL_INVALID -> Triple("فایل نامعتبر", "فایل محلی با قرارداد مدل مطابقت ندارد؛ پیش از پردازش بررسی لازم است.", OperationalStatusTone.ERROR)
         LocalModelStatus.BUNDLED_UNVERIFIED -> Triple("فایل بررسی‌نشده", "فایل همراه برنامه موجود است؛ اینجا بایت‌ها و استنتاج بررسی نشده‌اند.", OperationalStatusTone.ATTENTION)

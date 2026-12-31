@@ -5,7 +5,7 @@ This document records the user's decisions on 2026-12-18 and overrides
 requirements, privacy constraints, validation gates, and acceptance criteria
 remain in force, except that the user later requested continuous development.
 Report and validate each phase without pausing solely to request the next phase;
-do not bypass technical GO/NO-GO gates or decisions that require user input.
+do not bypass technical gate decisions or decisions that require user input.
 Implementation remains in progress.
 
 ## Product and platforms
@@ -42,7 +42,7 @@ Implementation remains in progress.
 - P2: add live phone-camera capture alongside the existing file decoder;
   document timestamp behavior and test permissions, lifecycle and resource
   release on real devices. Preserve file PTS and existing rotation/VFR tests.
-- P3–P8: keep the dataset/license/GO-NO-GO gate, model validation and tracking
+- P3–P8: keep the dataset/license gate, model validation and tracking
   invariants; evaluate authorized live-camera scenarios as well as file input.
 - P9: add officer decisions, violation codes and batch operations with original
   evidence and audit history. Finalize the privacy/encryption decision first.

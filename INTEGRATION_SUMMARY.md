@@ -1,5 +1,12 @@
 # Pipeline Integration Summary
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This summary preserves the pre-activation
+> integration record. See `MODEL_GATE_DECISION.md` and
+> `CURRENT_ENGINEERING_STATUS.md`.
+
 **Date:** 2026-12-28  
 **Branch:** `claude/finish`  
 **Status:** ✅ All tests pass. Build verified end-to-end.
@@ -80,11 +87,11 @@ BUILD SUCCESSFUL in 12s
 
 ## What remains for v1
 
-1. **P4 Gate (blocker for release)**
+1. **P4 had not been activated at this snapshot (blocker for release at that time)**
    - No licensed, evaluated plate model weights in repo
    - No authorized labeled dataset
-   - Current model is user-installed at runtime (DEBUG only)
-   - → Manual review required; NO automatic accuracy claims
+   - Model was user-installed at runtime for debug only
+   - → Manual review required; no automatic accuracy claims
 
 2. **Device acceptance**
    - Last verified on API 36.1 emulator (22 app + 5 DB tests passed)

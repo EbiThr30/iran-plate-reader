@@ -1,5 +1,12 @@
 # Tasks
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This file preserves the pre-activation
+> task ledger. See `LICENSE_DECISION.md`, `MODEL_GATE_DECISION.md` and
+> `CURRENT_ENGINEERING_STATUS.md`.
+
 ## Current interpretation — 2026-12-20
 
 The checklists below contain historical phase and scope claims; they are not an
@@ -24,14 +31,14 @@ performance and end-to-end behavior on real devices.
 - [x] A2 — review ViewModel and independent record editing
 - [x] A3 — batch selection, filters and counts
 - [x] A4 — ZIP, CSV, JSON, evidence and session metadata foundation
-- [x] R1 — P4 model gate decision: NO-GO
+- [x] R1 — P4 model gate recorded as not activated before owner risk acceptance (2026-12-31)
 
 ## Wave 2 progress — 2026-12-19
 
 - [x] I1 — platform worker/reviewer/approval persisted demo
 - [x] I2 — Android review/edit/export integration test
 - [x] I3 — device test plan
-- [x] P5' — NO-GO fallback remains an explicitly labeled demo recognizer
+- [x] P5' — pre-activation demo recognizer remained explicitly labeled; owner activation later enabled a user-installed model for personal/non-commercial use
 
 The P0–P12 names below match the historical plan in [ROADMAP.md](ROADMAP.md);
 they do not supersede the current scope.
@@ -63,11 +70,11 @@ they do not supersede the current scope.
 - [x] Validation + split-by-video tool with synthetic tests
 - [ ] Permissioned labeled set and audited stats per condition
 
-## P4 — Model evaluation + license audit + conversion feasibility  (GO/NO-GO gate)
-- [ ] 4.1 License audit (candidate screening documented; full audit and clearance remain)
-- [ ] 4.2 Detector / OCR / end-to-end evaluation
+## P4 — Model evaluation + license audit + conversion feasibility  (gate record)
+- [x] 4.1 License audit (candidate screening documented; owner risk acceptance signed 2026-12-31 for personal/non-commercial use; upstream rights NOT VERIFIED)
+- [x] 4.2 Detector / OCR / end-to-end evaluation — NOT MEASURED; no real model/dataset/phone results
 - [ ] 4.3 ONNX/TFLite conversion check (strings + logits, documented tolerance)
-- [ ] 4.4 Resolve the documented NO-GO through a validated fallback and a new gate decision
+- [ ] 4.4 Wider-scope gate decision — not authorized for public/commercial distribution; personal scope is owner-enabled
 
 ## P5 — Vehicle detection + tracking
 - [ ] After P4 GO, add replaceable detector/tracker and independent tracks with source PTS

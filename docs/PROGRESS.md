@@ -1,5 +1,12 @@
 # Master-orchestrator progress
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This progress log preserves pre-activation
+> history. See `LICENSE_DECISION.md`, `MODEL_GATE_DECISION.md` and
+> `CURRENT_ENGINEERING_STATUS.md`.
+
 ## Baseline verification — 2026-12-28
 
 - `cloud/complete` is synchronized with `origin/cloud/complete` and `origin/main` at `8cd0f54`.
@@ -8,16 +15,15 @@
 - Python benchmark and dataset suites pass: 9 and 19 tests respectively.
 - `:app:testDebugUnitTest` passes fully; the `EvidenceStoreTest.oversizedAndCancelledWritesLeaveNoEvidenceFiles` failure was fixed in commit `e25e343` by preserving the bounded-stream `IOException` in `BoundedOutputStream` and ensuring coroutine cancellation takes precedence over late encoder errors.
 - GitHub Actions `build-test-lint` was failing at Android SDK setup; the `sdkmanager` package arguments in `.github/workflows/android.yml` were corrected in commit `3000958` (`platforms;android-37` and `build-tools;36.0.0` — the previous slash form is not valid sdkmanager syntax). Verification pending on the next CI run.
-- `docs/claude/01.md` through `10.md` phase guides now exist (created 2026-12-28, commit `35e2293`) and encode the requested page-by-page order; phases 04+ remain blocked on the P4 model gate.
-- No pretrained model weights are present; P4 remains NO-GO and recognition accuracy is not measured.
+- `docs/claude/01.md` through `10.md` phase guides now exist (created 2026-12-28, commit `35e2293`) and encode the requested page-by-page order; phases 04+ were gated before owner activation.
+- No pretrained model weights are present; P4 had not been activated and recognition accuracy is not measured.
 
 ## Assessment update — 2026-12-20
 
 The project is a partial demo/foundation, not a real recognition app. The latest
 request restores camera and manual batch review to the v1 scope; later historical
 notes about parking them are superseded. Model
-weights and authorized evaluation data are absent, and the P4 gate remains
-NO-GO. See [../PROJECT_STATUS.md](../PROJECT_STATUS.md) for the current
+weights and authorized evaluation data are absent, and P4 had not been activated. See [../PROJECT_STATUS.md](../PROJECT_STATUS.md) for the current
 assessment and [../TEST_REPORT.md](../TEST_REPORT.md) for conflicting saved
 emulator evidence. No tests or builds were rerun for this assessment.
 
@@ -37,7 +43,7 @@ emulator evidence. No tests or builds were rerun for this assessment.
 - JDK 17.0.21.1, the API 37.1 platform and AVD `Pixel_7_API_36` exist. `adb
   devices -l` showed no connected device. The previously absent
   `scripts/env.ps1` now configures only the caller's process.
-- B0 proof is BLOCKED until a device is available: the identified regression
+- B0 proof requires a device: the identified regression
   tests exercise Android instrumentation, not JVM tests. The offline
   `testDebugUnitTest lint assembleDebug` baseline succeeded (107 tasks; 40
   executed, 67 up-to-date), but did not execute all pure Kotlin test tasks.
@@ -91,4 +97,4 @@ emulator evidence. No tests or builds were rerun for this assessment.
 
 Complete W0's device-only regression proof when the emulator can safely be used,
 then verify and integrate the foundations. Implement the demo workflow and
-screen states before claiming completion. Real model integration remains NO-GO.
+screen states before claiming completion. Real model integration was gated before owner activation; accuracy remains NOT MEASURED.

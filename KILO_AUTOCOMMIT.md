@@ -1,5 +1,11 @@
 # پلاک‌خوان ایران | نقشهٔ اجرای پیوسته در Kilo
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This plan preserves the pre-activation
+> ledger. See `LICENSE_DECISION.md` and `CURRENT_ENGINEERING_STATUS.md`.
+
 **مقصد** — با گوشی، ویدئوی ذخیره‌شده یا دوربین خارجی سازگار، برای هر عبور قابل‌تفکیک یک رکورد قابل‌بازبینی بگیر. بهترین تصویر صحنه و برش همان پلاک، متن اصلاح‌شده، نوع تخلف و آدرس را در یک فایل تحویل بده. پردازش روی اندروید و بدون اینترنت انجام شود. تصمیم دربارهٔ تخلف با کاربر است.
 
 ## راه‌اندازی یک‌باره در ویندوز
@@ -308,7 +314,7 @@ Run a fresh authorized video and phone-camera capture through real review, corre
 
 ### R02 | R01,E06 | OWNER | پذیرش نهایی
 
-Require evidence for all required tickets, supported external device list, approved accuracy and performance targets, model and distribution rights, documented operator review and explicit release approval. If any gate is missing report NO-GO and the exact missing evidence. This ticket produces a decision report only. Signing, enabling inference in Release and publishing require a separate owner instruction.
+Require evidence for all required tickets, supported external device list, approved accuracy and performance targets, model and distribution rights, documented operator review and explicit release approval. If any gate is missing, record that the scope is not authorized and the exact missing evidence. This ticket produces a decision report only. Signing, publishing and public/commercial inference require separate owner authorization; personal Release inference is enabled under the signed 2026-12-31 risk acceptance.
 
 ## Phone checklist | آزمایش با گوشی
 

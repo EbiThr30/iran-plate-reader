@@ -1,5 +1,12 @@
 # Agent handoff
 
+> **Superseded for current status:** owner risk acceptance was signed
+> 2026-12-31 for personal, non-commercial use. The app is owner-enabled with a
+> user-installed, SHA-pinned model and no bundled weights; real accuracy,
+> latency and RAM are NOT MEASURED. This handoff preserves the pre-activation
+> state. See `LICENSE_DECISION.md`, `MODEL_GATE_DECISION.md` and
+> `CURRENT_ENGINEERING_STATUS.md`.
+
 ## Current handoff — 2026-12-20
 
 Read [PROJECT_STATUS.md](PROJECT_STATUS.md), [docs/PROGRESS.md](docs/PROGRESS.md),
@@ -7,12 +14,13 @@ Read [PROJECT_STATUS.md](PROJECT_STATUS.md), [docs/PROGRESS.md](docs/PROGRESS.md
 and [TEST_REPORT.md](TEST_REPORT.md) first. The historical handoffs below are
 not the current status where they conflict with these documents.
 
-The app remains a mock/foundation prototype: no real model weights or
-permissioned evaluation dataset are present, P4 remains NO-GO, and recognition,
-persistent review/evidence and real UI export are not connected. Draft OCR
-parsing, fusion, Room/review and tabular/ZIP writers are foundations, not
-completed product workflows. The latest user request requires camera and video
-sources and manual violation/batch review for v1; see the scope register.
+The app was a mock/foundation prototype at the time of this handoff: no real
+model weights or permissioned evaluation dataset were present, P4 had not been
+activated, and recognition, persistent review/evidence and real UI export were
+not connected. Draft OCR parsing, fusion, Room/review and tabular/ZIP writers
+are foundations, not completed product workflows. The latest user request
+requires camera and video sources and manual violation/batch review for v1; see
+the scope register.
 
 The saved emulator XML and historical 15/21 result conflict and cannot be
 attributed confidently to the current revision. Rerun device tests rather than
@@ -33,7 +41,7 @@ claiming success or failure for the current build. No tests were run in the
 - **Dependencies:** Compose UI/Material3, Activity Compose, Navigation Compose 2.10.2, Lifecycle ViewModel 2.11.0, CameraX 1.6.2, JUnit 4.13.2; AndroidX test runner, extension and Compose UI test dependencies were added for P1. ONNX Runtime is pinned but not integrated.
 - **Known Issues:** lint has 0 errors, 14 app warnings and 7 `core:database` warnings; AGP legacy-DSL/Kotlin compatibility deprecations remain. No Android emulator or device was available to execute instrumented tests or visually validate the UI. CI has not run on GitHub.
 - **Tests Performed:** debug app and Android-test APKs built; 44 JVM tests and 8 synthetic benchmark tests passed. The synthetic evaluator smoke test is not model evaluation. Instrumented tests were compiled, not executed. Exact commands/results are in [TEST_REPORT.md](TEST_REPORT.md).
-- **Next Tasks:** stop at the current wave boundary. Device/emulator tests remain outstanding, including UI navigation/theme persistence and Room migration. Do not start another wave until directed; do not bypass P4's GO/NO-GO gate. Android is first, eventual Windows/Linux, offline-first; external cameras are deferred.
+- **Next Tasks:** stop at the current wave boundary. Device/emulator tests remain outstanding, including UI navigation/theme persistence and Room migration. Do not start another wave until directed; do not bypass the P4 gate; the owner risk acceptance covers personal/non-commercial use only. Android is first, eventual Windows/Linux, offline-first; external cameras are deferred.
 - **Files Created/Modified:** Earlier P1/P2/P3 files remain; the current wave adds `core/model`, `core/common`, `core/database`, `core/media`, `core/export`, `benchmark`, schema snapshots and related tests/docs. See [CHANGELOG.md](CHANGELOG.md).
 - **Acceptance Criteria (P1):** demo screens, theme and tests exist; UI navigation and actual Android preference persistence require device execution. P1 is not yet declared complete.
 
@@ -41,7 +49,7 @@ claiming success or failure for the current build. No tests were run in the
 
 - Wave 1 implementation now includes domain contracts/fakes, approval, review,
   batch and ZIP foundations.
-- P4 gate document exists with verdict NO-GO.
+- P4 gate document was recorded before activation; owner risk acceptance now covers personal/non-commercial use, accuracy NOT MEASURED.
 - Android focused Gradle suite passes.
 - Engineering platform suite passes 95 tests with 1 skipped.
 - Wave 2 integration tests pass for platform approval flow and Android
@@ -77,7 +85,7 @@ Current unresolved decisions and risks:
 - The ADR-0003 retention/encryption recommendation is not approved; decide before P9.
 - Accuracy, latency, and peak-RAM targets are not set; baseline and agree before
   using them as acceptance thresholds.
-- P4's model, data, license, and conversion evaluation is a mandatory GO/NO-GO gate.
+- P4's model, data, license, and conversion evaluation was a mandatory gate before activation; the 2026-12-31 owner risk acceptance now covers personal, non-commercial use, while accuracy, latency and RAM remain NOT MEASURED.
 - Migration and UI instrumented tests have not run; CI has not run on GitHub.
   Benchmark tests use synthetic data only; no model evaluation or license
   clearance has been established.

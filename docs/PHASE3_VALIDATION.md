@@ -1,5 +1,11 @@
 # Phase 3 validation handoff (offline Android)
 
+> **Historical validation record.** Current status (2026-12-31): owner risk
+> acceptance is SIGNED for personal, non-commercial use; the app is
+> owner-enabled with a user-installed, SHA-pinned model and no bundled weights.
+> Real accuracy, latency and RAM are NOT MEASURED. See `LICENSE_DECISION.md`
+> and `CURRENT_ENGINEERING_STATUS.md`.
+
 Base: `17828b12a0912b882ae550d9ed747441b779b2b7`.
 Its main CI [run](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52622437487)
 passed 213 unit tests, APK build, instrumented-test APK compilation and lint.
@@ -39,8 +45,9 @@ It did **not** execute device tests.
 - [HezarAI dataset metadata](https://huggingface.co/api/datasets/hezarai/persian-license-plate-v1)
   did not declare a license in the inspected repository fields.
 - No real street video, weights, images or plate identifiers were downloaded,
-  processed, tested or committed. Existing model gate remains NO-GO for real
-  activation and distribution; source permissions and device evaluation
+  processed, tested or committed. Owner risk acceptance now covers personal,
+  non-commercial use; real accuracy remains NOT MEASURED and public/commercial
+  distribution is not authorized. Source permissions and device evaluation
   cannot be replaced by synthetic clips.
 
 ## UI parity observations

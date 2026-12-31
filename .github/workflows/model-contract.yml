@@ -11,6 +11,7 @@ on:
       - 'app/src/main/java/com/example/iranplatereader/app/media/ModelSnapshot.kt'
       - 'app/src/main/java/com/example/iranplatereader/app/media/ModelTensorContract.kt'
       - 'app/src/main/java/com/example/iranplatereader/app/media/IranianYolo.kt'
+  pull_request:
 permissions: {}
 jobs:
   report-gate:

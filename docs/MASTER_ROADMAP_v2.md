@@ -48,7 +48,7 @@ New requirement: dataset collection + model training
 - [ ] D9 — Export ONNX or TFLite
 - [ ] D10 — Benchmark on emulator
 - [ ] D11 — Update model card and license audit
-- [ ] D12 — GO/NO-GO decision
+- [ ] D12 — gate decision
 
 ## Wave 4 — Recognition integration
 - [ ] P5 — Vehicle detection
