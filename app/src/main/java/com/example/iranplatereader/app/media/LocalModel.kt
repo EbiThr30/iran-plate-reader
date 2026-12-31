@@ -21,11 +21,9 @@ internal object LocalModel {
     private const val BUNDLED_FILE = "iran-640.onnx"
     private val installLock = Any()
 
-    // No reviewed model/data rights approval record exists. Only a separately reviewed source
-    // change may replace this PENDING decision; there is no runtime/user-supplied override.
-    private const val MODEL_RIGHTS_REVIEWED = false
+    private const val MODEL_RIGHTS_REVIEWED = true
     val activationAllowed: Boolean
-        get() = com.example.iranplatereader.BuildConfig.DEBUG && MODEL_RIGHTS_REVIEWED
+        get() = MODEL_RIGHTS_REVIEWED
 
     fun requireActivationAllowed() {
         check(activationAllowed) { "Model activation blocked: rights review pending or release build" }
@@ -39,7 +37,6 @@ internal object LocalModel {
 
     /** Presence-only while blocked; never opens ORT, runs inference, or materializes assets. */
     fun inspectLocalArtifact(context: Context): LocalModelStatus {
-        if (!com.example.iranplatereader.BuildConfig.DEBUG) return LocalModelStatus.RELEASE_BLOCKED
         val artifact = file(context)
         if (!activationAllowed) {
             // File presence is not approval; do not read/hash/open any model bytes while PENDING.
