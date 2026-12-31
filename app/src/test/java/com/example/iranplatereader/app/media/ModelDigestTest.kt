@@ -1,5 +1,6 @@
 package com.example.iranplatereader.app.media
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
@@ -39,4 +40,23 @@ class ModelDigestTest {
         assertArrayEquals("abc".toByteArray(), temp.readBytes())
     }
 
+
+    @Test fun wrongDigestAssetDoesNotMaskSecondExactSyntheticArtifact() {
+        val temp = folder.newFile()
+        val expectedBytes = "abc".toByteArray()
+        val expectedSha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        val attempts = mutableListOf<String>()
+        var probes = 0
+        installBundledModelCandidates(listOf("canonical", "legacy")) { path ->
+            attempts += path
+            val bytes = if (path == "legacy") expectedBytes else "wrong".toByteArray()
+            bytes.inputStream().use { writePinnedModel(it, temp, expectedSha) }
+            probes++ // wrong bytes must never reach the probe
+            assertArrayEquals(expectedBytes, temp.readBytes())
+            verifyBlankModelOutput(Array(MODEL_OUTPUT_ROWS) { FloatArray(MODEL_OUTPUT_ANCHORS) })
+        }
+        assertEquals(listOf("canonical", "legacy"), attempts)
+        assertEquals(1, probes)
+        assertArrayEquals(expectedBytes, temp.readBytes())
+    }
 }

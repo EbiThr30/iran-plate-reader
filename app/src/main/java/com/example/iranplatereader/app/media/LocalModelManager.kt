@@ -17,10 +17,6 @@ import com.example.iranplatereader.app.ui.system.OperationalStatusTone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal enum class LocalModelStatus {
-    LOCAL_HASH_MATCH, LOCAL_INVALID, BUNDLED_UNVERIFIED, ABSENT, RUNTIME_VERIFIED, RUNTIME_FAILED,
-}
-
 @Composable
 internal fun LocalModelManager(busy: Boolean) {
     val context = LocalContext.current.applicationContext
@@ -42,6 +38,7 @@ internal fun LocalModelManager(busy: Boolean) {
             busy = busy || status == null,
             localArtifactInvalid = status == LocalModelStatus.LOCAL_INVALID,
             runtimeFailed = status == LocalModelStatus.RUNTIME_FAILED,
+            modelStatus = status,
             onInstalled = { status = LocalModelStatus.RUNTIME_VERIFIED },
         )
         OperationalStatusPanel(
@@ -63,7 +60,7 @@ internal fun LocalModelStatusContent(busy: Boolean, status: LocalModelStatus?) {
     } else when (status) {
         null -> Triple("بررسی فایل", "در حال بررسی فایل محلی…", OperationalStatusTone.NEUTRAL)
         LocalModelStatus.LOCAL_HASH_MATCH -> Triple("تطابق هش فایل", "هش فایل محلی مطابق قرارداد است؛ سازگاری و دقت واقعی هنوز باید آزموده شود.", OperationalStatusTone.NEUTRAL)
-        LocalModelStatus.LOCAL_INVALID -> Triple("فایل نامعتبر", "فایل محلی با قرارداد مدل مطابقت ندارد؛ پیش از پردازش بررسی لازم است.", OperationalStatusTone.ERROR)
+        LocalModelStatus.LOCAL_INVALID -> Triple("فایل نامعتبر", "فایل مدل در دسترس با قرارداد مطابقت ندارد؛ پیش از پردازش بررسی لازم است.", OperationalStatusTone.ERROR)
         LocalModelStatus.BUNDLED_UNVERIFIED -> Triple("فایل بررسی‌نشده", "فایل همراه برنامه موجود است؛ اینجا بایت‌ها و استنتاج بررسی نشده‌اند.", OperationalStatusTone.ATTENTION)
         LocalModelStatus.ABSENT -> Triple("فقط پیش‌نمایش", "فایل مدل در دسترس نیست؛ فقط مشاهدهٔ فریم‌ها ممکن است.", OperationalStatusTone.ATTENTION)
         LocalModelStatus.RUNTIME_VERIFIED -> Triple("اجرای مدل تأیید شد", "مدل روی یک فریم خالی اجرا شد؛ ابعاد و مقادیر خروجی خام بررسی شدند و هیچ امتیازی به آستانهٔ تشخیص نرسید. این آزمون، دقت خواندن پلاک را تأیید نمی‌کند.", OperationalStatusTone.NEUTRAL)

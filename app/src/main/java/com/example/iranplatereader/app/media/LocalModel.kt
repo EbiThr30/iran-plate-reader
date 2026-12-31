@@ -34,20 +34,22 @@ internal object LocalModel {
     private fun file(context: Context) = File(context.noBackupFilesDir, BUNDLED_FILE)
 
     // Support both owner asset layouts. AssetManager paths are relative, never "/file".
-    private fun bundledPath(context: Context): String? {
-        if (!activationAllowed) return null
-        return try {
-            ownerAssetPath { context.assets.list(it).orEmpty().toList() }
-        } catch (_: java.io.IOException) { null }
+    private fun bundledPaths(context: Context): List<String> {
+        if (!activationAllowed) return emptyList()
+        // An unavailable listing for one supported root must not hide another root.
+        return ownerAssetPaths { root ->
+            try { context.assets.list(root).orEmpty().toList() } catch (_: java.io.IOException) { emptyList() }
+        }
     }
 
-    internal fun ownerAssetPath(list: (String) -> List<String>): String? = when {
-        BUNDLED_FILE in list(BUNDLED_ROOT) -> "$BUNDLED_ROOT/$BUNDLED_FILE"
-        OWNER_FILE in list("") -> OWNER_FILE
-        else -> null
+    internal fun ownerAssetPaths(list: (String) -> List<String>): List<String> = buildList {
+        if (BUNDLED_FILE in list(BUNDLED_ROOT)) add("$BUNDLED_ROOT/$BUNDLED_FILE")
+        if (OWNER_FILE in list("")) add(OWNER_FILE)
     }
 
-    fun bundled(context: Context): Boolean = bundledPath(context) != null
+    internal fun ownerAssetPath(list: (String) -> List<String>): String? = ownerAssetPaths(list).firstOrNull()
+
+    fun bundled(context: Context): Boolean = bundledPaths(context).isNotEmpty()
 
     /** Inspects presence and SHA pin; never opens ORT while activation is not allowed. */
     fun inspectLocalArtifact(context: Context): LocalModelStatus {
@@ -56,12 +58,10 @@ internal object LocalModel {
             // The owner is the only authority for activation; without it no model is exposed.
             return LocalModelStatus.ABSENT
         }
-        if (artifact.isFile) {
-            return if (runCatching { verifyModelDigest(artifact, DIGEST) }.getOrDefault(false))
-                LocalModelStatus.LOCAL_HASH_MATCH
-            else LocalModelStatus.LOCAL_INVALID
-        }
-        return if (bundled(context)) LocalModelStatus.BUNDLED_UNVERIFIED else LocalModelStatus.ABSENT
+        val localPresent = artifact.isFile
+        val localMatches = localPresent && runCatching { verifyModelDigest(artifact, DIGEST) }.getOrDefault(false)
+        // A corrupt installed file must not mask a separate bundled candidate.
+        return modelArtifactStatus(localPresent, localMatches, !localMatches && bundled(context))
     }
 
     fun installed(context: Context) = activationAllowed &&
@@ -86,6 +86,8 @@ internal object LocalModel {
             LocalModelStatus.RUNTIME_VERIFIED
         } catch (cancelled: java.util.concurrent.CancellationException) {
             throw cancelled
+        } catch (_: RejectedModelArtifactException) {
+            LocalModelStatus.LOCAL_INVALID
         } catch (_: Exception) {
             LocalModelStatus.RUNTIME_FAILED
         } catch (_: LinkageError) {
@@ -94,8 +96,9 @@ internal object LocalModel {
     }
 
     private fun installBundled(context: Context) {
-        val path = requireNotNull(bundledPath(context)) { "Invalid or missing local model" }
-        materialize(context, { context.assets.open(path) }, ::blankFrameProbe, DIGEST)
+        installBundledModelCandidates(bundledPaths(context)) { path ->
+            materialize(context, { context.assets.open(path) }, ::blankFrameProbe, DIGEST)
+        }
     }
 
     /** Internal test seam: same install logic with a caller-supplied digest and probe. */
@@ -133,7 +136,12 @@ internal object LocalModel {
         val target = file(context)
         val temp = File.createTempFile("onnx", ".tmp", context.noBackupFilesDir)
         try {
-            open().use { writePinnedModel(it, temp, expectedDigest) }
+            try {
+                open().use { writePinnedModel(it, temp, expectedDigest) }
+            } catch (failure: java.io.IOException) {
+                // Only a copy failure is eligible for trying a second bundled asset.
+                throw ModelArtifactCopyException(failure)
+            }
             probe(temp)
             Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally {
@@ -145,7 +153,7 @@ internal object LocalModel {
         requireActivationAllowed()
         val artifact = file(context)
         try {
-            if (!verifyModelDigest(artifact, DIGEST)) installBundled(context)
+            if (inspectLocalArtifact(context) != LocalModelStatus.LOCAL_HASH_MATCH) installBundled(context)
             Engine(artifact)
         } catch (error: LinkageError) {
             // Camera and video sessions both handle failed model initialization as an exception.
@@ -165,13 +173,13 @@ internal fun writePinnedModel(input: InputStream, temp: File, expected: String) 
             val count = input.read(buffer)
             if (count < 0) break
             total += count
-            require(total <= MAX_MODEL_STREAM_BYTES) { "Model exceeds the size limit" }
+            if (total > MAX_MODEL_STREAM_BYTES) throw RejectedModelArtifactException("Model exceeds the size limit")
             digest.update(buffer, 0, count)
             output.write(buffer, 0, count)
         }
     }
-    require(total > 0 && digest.digest().joinToString("") { "%02x".format(it) } == expected) {
-        "Invalid local model digest"
+    if (total <= 0 || digest.digest().joinToString("") { "%02x".format(it) } != expected) {
+        throw RejectedModelArtifactException("Invalid local model digest")
     }
 }
 

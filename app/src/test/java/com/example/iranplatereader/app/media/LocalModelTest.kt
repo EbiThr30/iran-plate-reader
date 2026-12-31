@@ -31,6 +31,9 @@ class LocalModelTest {
         assertEquals("lpi-model/iran-640.onnx", LocalModel.ownerAssetPath {
             if (it.isEmpty()) listOf(owner) else listOf("iran-640.onnx")
         })
+        assertEquals(listOf("lpi-model/iran-640.onnx", owner), LocalModel.ownerAssetPaths {
+            if (it.isEmpty()) listOf(owner) else listOf("iran-640.onnx")
+        })
     }
 
     @Test fun runtimeRequiresAnActualProbeAndReportsNativeFailures() {
@@ -135,6 +138,72 @@ class LocalModelTest {
             { }, expectedDigest = synthDigest,
         )
         assertArrayEquals(synthBytes, modelFile.readBytes())
+    }
+
+    @Test fun invalidFirstBundledBytesCannotMaskSecondExactCandidate() {
+        val prior = "opaque-existing-placeholder".toByteArray()
+        modelFile.writeBytes(prior)
+        val good = "synthetic-exact-candidate".toByteArray()
+        val expected = sha256Hex(good)
+        val paths = listOf("canonical", "legacy")
+        val attempted = mutableListOf<String>()
+        var probes = 0
+        val result = LocalModel.probeStatus(modelArtifactStatus(true, false, true)) {
+            installBundledModelCandidates(paths) { path ->
+                attempted += path
+                val bytes = if (path == "legacy") good else "wrong bytes".toByteArray()
+                LocalModel.installStream(context, { ByteArrayInputStream(bytes) }, { candidate ->
+                    probes++
+                    assertArrayEquals(good, candidate.readBytes())
+                    assertArrayEquals(prior, modelFile.readBytes()) // old file stays until probe succeeds
+                    verifyBlankModelOutput(Array(MODEL_OUTPUT_ROWS) { FloatArray(MODEL_OUTPUT_ANCHORS) })
+                }, expected)
+            }
+        }
+        assertEquals(LocalModelStatus.RUNTIME_VERIFIED, result)
+        assertEquals(paths, attempted)
+        assertEquals(1, probes)
+        assertArrayEquals(good, modelFile.readBytes())
+        assertFalse(modelDir.list().orEmpty().any { it.endsWith(".tmp") })
+    }
+
+    @Test fun invalidBundledCandidatesNeverProbeOrReplacePriorArtifact() {
+        val prior = "opaque-existing-placeholder".toByteArray()
+        modelFile.writeBytes(prior)
+        val good = "synthetic-exact-candidate".toByteArray()
+        val expected = sha256Hex(good)
+        var attempts = 0
+        val result = LocalModel.probeStatus(modelArtifactStatus(true, false, true)) {
+            installBundledModelCandidates(listOf("canonical", "legacy")) {
+                attempts++
+                LocalModel.installStream(context, { ByteArrayInputStream("wrong bytes".toByteArray()) },
+                    { fail("wrong digest must never reach runtime probe") }, expected)
+            }
+        }
+        assertEquals(LocalModelStatus.LOCAL_INVALID, result)
+        assertEquals(2, attempts)
+        assertArrayEquals(prior, modelFile.readBytes())
+        assertFalse(modelDir.list().orEmpty().any { it.endsWith(".tmp") })
+    }
+
+    @Test fun validBytesWithRuntimeFailureDoNotFallThroughOrReplacePriorFile() {
+        val prior = "opaque-existing-placeholder".toByteArray()
+        modelFile.writeBytes(prior)
+        val good = "synthetic-exact-candidate".toByteArray()
+        val expected = sha256Hex(good)
+        val attempted = mutableListOf<String>()
+        val result = LocalModel.probeStatus(modelArtifactStatus(true, false, true)) {
+            installBundledModelCandidates(listOf("canonical", "legacy")) { path ->
+                attempted += path
+                LocalModel.installStream(context, { ByteArrayInputStream(good) }, {
+                    throw IllegalStateException("synthetic runtime probe failure")
+                }, expected)
+            }
+        }
+        assertEquals(LocalModelStatus.RUNTIME_FAILED, result)
+        assertEquals(listOf("canonical"), attempted)
+        assertArrayEquals(prior, modelFile.readBytes())
+        assertFalse(modelDir.list().orEmpty().any { it.endsWith(".tmp") })
     }
 
     @Test fun gateEnabledReportsAbsentOrInvalidWithoutPendingStates() {
