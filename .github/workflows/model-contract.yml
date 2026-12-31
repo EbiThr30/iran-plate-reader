@@ -33,7 +33,12 @@ jobs:
     name: Model artifact validation guard
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    permissions:
+      contents: read
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
       - name: Verify pinned SHA and absence of model artifacts
         run: |
           python3 - <<'PY'
