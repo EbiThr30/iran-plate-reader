@@ -12,7 +12,7 @@ accuracy, latency, RAM and physical-phone acceptance are NOT MEASURED.
 - Branch: `kilo/owner-activation-final`
 - PR: [#22](https://github.com/EbiThr30/iran-plate-reader/pull/22) — open, mergeable
 - Base: `3fdd286f24535310fb379e7c9e52571ffd432fca`
-- Final commit: `591b19ff2e9e6872f81ac177ba87b2cf06e9d428`
+- Final commit: `3e06353` (documentation handoff); code final commit `591b19ff2e9e6872f81ac177ba87b2cf06e9d428`
 - Previous commits: `703af24f2919aaf9e88e60ce3e9bc5d145b88b3b`,
   `ff47fe67b8b8a18017e2c603f9bfa4cf79fd2cac`, `43d99e31e58584078b9942ed8227891ccb35b968`,
   `d4fdaa5`, `e8354a8`, `435bcd6`
@@ -41,9 +41,10 @@ accuracy, latency, RAM and physical-phone acceptance are NOT MEASURED.
 
 ## CI evidence for final commit
 
-Run `52892154105` (Android CI), `52892154114` (runtime smoke) and
-`52892154106` (model contract) all completed **success**; duplicate Android CI run
-`52892149786` also succeeded.
+Run `52893910990` (Android CI), `52893910899` (runtime smoke) and
+`52893910928` (model contract) completed **success** for `3e06353`; duplicate Android CI run
+`52893906221` also succeeded. The preceding code commit `591b19f` also passed
+`52892154105`, `52892154114` and `52892154106`.
 
 - `build-test-lint` job `163746526136`: success, `BUILD SUCCESSFUL`.
 - Guard result: `{'tests': 282, 'skipped': 0, 'failures': 0, 'errors': 0}`.
@@ -75,5 +76,5 @@ Run `52892154105` (Android CI), `52892154114` (runtime smoke) and
 1. Owner-device acceptance with the owner's own pinned model, following `PHONE_TEST.md`,
    and record device/OS, APK hash, model status, review/export and recovery.
 2. Optional: merge PR #22 only after an explicit owner decision; the branch and PR are
-   green and mergeable as of `591b19f`.
+   green and mergeable as of `3e06353` (code `591b19f`).
 3. Independent accuracy/latency/physical-device validation remains outstanding.

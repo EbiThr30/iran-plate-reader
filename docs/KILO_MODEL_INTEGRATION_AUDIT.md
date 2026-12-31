@@ -35,4 +35,4 @@
 
 ## Owner activation verification (2026-12-31)
 
-Branch `kilo/owner-activation-final` final commit `591b19ff2e9e6872f81ac177ba87b2cf06e9d428`; [PR #22](https://github.com/EbiThr30/iran-plate-reader/pull/22) open/mergeable. CI runs `52892154105`, `52892154114` and `52892154106` succeeded; 282 tests with 0 skipped/failures/errors and all required classes non-empty; synthetic emulator skipped. See [KILO_PHASE4_HANDOFF.md](KILO_PHASE4_HANDOFF.md) and [KILO_MODEL_INTEGRATION_LOG.md](KILO_MODEL_INTEGRATION_LOG.md).
+Branch `kilo/owner-activation-final` final commit `3e06353` (code final `591b19ff2e9e6872f81ac177ba87b2cf06e9d428`); [PR #22](https://github.com/EbiThr30/iran-plate-reader/pull/22) open/mergeable. CI runs `52893910990`, `52893910899` and `52893910928` succeeded; 282 tests with 0 skipped/failures/errors and all required classes non-empty; synthetic emulator skipped. See [KILO_PHASE4_HANDOFF.md](KILO_PHASE4_HANDOFF.md) and [KILO_MODEL_INTEGRATION_LOG.md](KILO_MODEL_INTEGRATION_LOG.md).

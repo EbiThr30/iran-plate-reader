@@ -19,3 +19,5 @@
 |------|------|--------|-----------|------|-------|------------|
 | 2026-12-31T03:00:00Z | kilo/owner-activation-final | ff47fe6 | 703af24 | Update stale UI tests for owner-enabled model status | Committed; Android CI build-test-lint failed only at AdaptiveNavigationTest.kt:69 because the import page does show the offline picker | Fix picker assertion; push; rerun CI |
 | 2026-12-31T03:15:00Z | kilo/owner-activation-final | 703af24 | 591b19f | Fix import-page picker expectation; commit/push; verify CI | Android CI 52892154105 and 52892149786 success; runtime 52892154114 success; model contract 52892154106 success; 282 tests, 0 skipped/failures/errors; synthetic emulator skipped | Owner-device acceptance; optional explicit PR #22 merge |
+
+| 2026-12-31T03:30:00Z | kilo/owner-activation-final | 591b19f | 3e06353 | Record handoff/log docs; commit/push; verify final CI | Android CI 52893910990 and 52893906221 success; runtime 52893910899 success; model contract 52893910928 success; 282 tests, 0 skipped/failures/errors; synthetic emulator skipped | Owner-device acceptance; optional explicit PR #22 merge |
