@@ -26,3 +26,9 @@ __pycache__/
 
 !app/src/androidTest/assets/synthetic-abstract-*.mp4
 /data/eval/
+
+# Local nested checkouts / developer worktrees (not submodules)
+/b0-fixes/
+/iran-plate-reader/
+/iran-plate-reader-kilo/
+/wt/
