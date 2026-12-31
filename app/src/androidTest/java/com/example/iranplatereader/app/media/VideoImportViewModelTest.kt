@@ -53,6 +53,44 @@ class VideoImportViewModelTest {
     }
 
     @Test
+    fun corruptReplacementKeepsPausedVideoResumable() = withSyntheticVideo { context, uri ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val model = VideoImportViewModel(context.applicationContext as Application)
+        val invalid = File.createTempFile("bad-replacement-", ".mp4", context.cacheDir)
+        try {
+            invalid.writeBytes(byteArrayOf(1, 2, 3))
+            instrumentation.runOnMainSync { model.select(uri) }
+            val loaded = awaitState(model) { !it.reading }
+            assertNotNull(loaded.metadata)
+            assertNull(loaded.error)
+            instrumentation.runOnMainSync {
+                model.startOrResume()
+                model.pause()
+            }
+            val paused = awaitState(model) {
+                it.decodeStatus == DecodeStatus.PAUSED || it.decodeStatus == DecodeStatus.ERROR
+            }
+            assertEquals(DecodeStatus.PAUSED, paused.decodeStatus)
+            instrumentation.runOnMainSync { model.select(Uri.fromFile(invalid)) }
+            val rejected = awaitState(model) { !it.reading }
+            assertNotNull(rejected.error)
+            assertEquals(paused, rejected.copy(error = paused.error))
+            instrumentation.runOnMainSync { model.startOrResume() }
+            val done = awaitState(model) {
+                it.decodeStatus == DecodeStatus.COMPLETE || it.decodeStatus == DecodeStatus.ERROR
+            }
+            assertNull(done.error)
+            assertEquals(DecodeStatus.COMPLETE, done.decodeStatus)
+            assertEquals(5L, done.decodedFrames)
+            assertEquals(4L, done.checkpoint?.frameIndex)
+        } finally {
+            instrumentation.runOnMainSync { model.cancel() }
+            invalid.delete()
+            Unit
+        }
+    }
+
+    @Test
     fun corruptVideoReportsAnError() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
