@@ -1,13 +1,13 @@
-# NEXT_ACTION — frozen V1
+# NEXT_ACTION — owner-enabled personal V1
 
-See [current engineering status](CURRENT_ENGINEERING_STATUS.md) for the exact source, APK, tests and limitations. The combined engineering source `4be31339e68895a9d26b02e9431b0a1d2808dd81` passed all four CI jobs; merge `74da8da087225e3f0b97459ab9e261c1d113e8a0` has the same tree, with separate host-only checks. Code promotion to main is COMPLETE: [PR #3](https://github.com/EbiThr30/iran-plate-reader/pull/3) merged at `1b2be71188eebddfacacb3caca9169879c4e9f88`; documentation-only [PR #4](https://github.com/EbiThr30/iran-plate-reader/pull/4) merged at `ddd6442b9e4465d718b2d6af1d5d2649a44e3edd`. Both main host CI runs passed (272 unit tests, 51 Python, emulator skipped). The later PR #15 exact tested engineering artifact below supersedes the older test APK; the reconciled revision requires its own CI.
+See [current engineering status](CURRENT_ENGINEERING_STATUS.md) for the exact source, CI, artifacts and limits. The owner risk acceptance is SIGNED for personal, non-commercial use, and the app is enabled with a user-installed, SHA-256-pinned model. The historical PR #15 debug artifact predates owner activation; use it only for synthetic/decoder-only checks, not as a model-enabled build.
 
 ## Remaining gates
 
-1. Use the [emulator-verified debug artifact](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52841204760/artifacts/18278872567) for controlled synthetic [phone acceptance](PHONE_TEST.md). Record actual device, user-visible errors, manual state and OS behavior. No model execution or real identifier footage.
-2. Owner risk acceptance: SIGNED (docs/LICENSE_DECISION.md, personal only, documentary); rights NOT VERIFIED, technical runtime gate BLOCKED; Release stays gated.
-3. Reconcile and verify PR #15 on current main through normal review and full CI including Emulator; no separate PR #14 merge.
-4. Actual recognition accuracy, inference latency, physical-phone RAM, device/document-provider behavior and actual process-death recovery remain NOT MEASURED. A release claim requires separate acceptance evidence.
+1. Owner-device acceptance: build/install the current owner-enabled app with the owner's own `iran_lpr_yolov8_640.onnx` (SHA-256 `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd`) and run [PHONE_TEST.md](PHONE_TEST.md). Record device/OS, APK hash, model status, manual review, export and recovery. Real inference, accuracy and physical-device behavior remain NOT MEASURED until independently validated.
+2. Owner risk acceptance: SIGNED (personal, non-commercial, documentary; NOT a publisher license). Upstream weight/data rights NOT VERIFIED. Release inference on the owner's own devices is enabled under the same acceptance; commercial use, redistribution and public APK distribution remain NO. All technical guards intact.
+3. PR #15 is merged; PR #13 is closed as superseded by the current owner-enabled docs. Do not merge old branches or replay historical artifacts.
+4. Actual recognition accuracy, inference latency, physical-phone RAM, document-provider behavior and process-death recovery remain NOT MEASURED. A release or accuracy claim requires separate acceptance evidence.
 
 ## Deferred / out of scope
 
