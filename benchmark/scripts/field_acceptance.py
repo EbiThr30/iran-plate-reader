@@ -52,6 +52,15 @@ def evaluate_field_gate(data, minimum_per_condition=20):
     }
 
 
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key")
+        result[key] = value
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture", type=Path)
@@ -63,7 +72,7 @@ def main():
             raw = f.read(16_000_001)
         if len(raw) > 16_000_000:
             raise ValueError("too large")
-        result = evaluate_field_gate(json.loads(raw.decode("utf-8-sig")), args.minimum_per_condition)
+        result = evaluate_field_gate(json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_object), args.minimum_per_condition)
     except (OSError, ValueError, TypeError, RecursionError):
         parser.exit(2, "Invalid or unreadable opaque field outcomes\n")
     print(json.dumps(result, indent=2, allow_nan=False))

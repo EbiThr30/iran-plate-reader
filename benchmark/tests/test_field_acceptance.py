@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import sys
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -46,6 +48,14 @@ class FieldAcceptanceTests(unittest.TestCase):
         d = outcomes(20, 20)
         d["cards"].append({"passage_id": None, "exact_match": False})
         self.assertEqual(gate.evaluate_field_gate(d)["gate"], "FAIL_EMPIRICAL")
+
+    def test_duplicate_keys_cli_rejected_without_echo(self):
+        with TemporaryDirectory() as td:
+            path = Path(td) / "opaque.json"
+            path.write_text('{ "schema_version": 1, "schema_version": "PRIVATE", "passages": [], "cards": [] }')
+            result = subprocess.run([sys.executable, str(SCRIPTS / "field_acceptance.py"), str(path)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn("PRIVATE", result.stderr + result.stdout)
 
     def test_rejects_nonopaque_data_and_lower_minimum(self):
         d = outcomes(20, 20)
