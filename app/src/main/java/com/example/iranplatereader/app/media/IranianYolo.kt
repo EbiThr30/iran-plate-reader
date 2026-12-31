@@ -113,7 +113,15 @@ internal object IranianYolo {
         readKept(suppressDuplicates(hits), keepUnreadable)
 
     /** One independent zoom per eligible region. Never splice glyphs across passes. */
-    fun readWithRetry(first: List<Hit>, keepUnreadable: Boolean, detect: (RetryView) -> List<Hit>): List<Reading> {
+    fun readWithRetry(
+        first: List<Hit>, keepUnreadable: Boolean, retryDetailScale: Float = 1f,
+        detect: (RetryView) -> List<Hit>,
+    ): List<Reading> {
+        require(retryDetailScale in 1f..2f)
+        // The extra source raster has at least as many real pixels per axis as the
+        // old 48px threshold. Do not expand eligibility based on interpolation alone.
+        val minimumWidth = 48f / retryDetailScale
+        val maximumZoom = 6f * retryDetailScale
         val boxes = first.filter { it.label == 0 }
         val glyphs = first.filter { it.label != 0 }
         if (boxes.isEmpty()) return recoverCloseup(glyphs.sortedBy { it.x }, detect)
@@ -123,7 +131,7 @@ internal object IranianYolo {
         return readKept(first, true).mapNotNull { original ->
             val plate = original.box
             val fallback = original.takeIf { keepUnreadable || it.text.isNotEmpty() }
-            if (remaining == 0 || original.valid || plate.w !in 48f..240f || plate.w / plate.h !in 2f..8f) {
+            if (remaining == 0 || original.valid || plate.w !in minimumWidth..240f || plate.w / plate.h !in 2f..8f) {
                 return@mapNotNull fallback
             }
             val local = glyphs.filter(plate::contains)
@@ -131,7 +139,7 @@ internal object IranianYolo {
                 (local.isNotEmpty() && original.text.isEmpty())) return@mapNotNull fallback
 
             val neighbors = boxes.filter { it !== plate && it.intersects(plate) }
-            val view = RetryView(plate.x, plate.y, (400f / plate.w).coerceAtMost(6f), plate, neighbors)
+            val view = RetryView(plate.x, plate.y, (400f / plate.w).coerceAtMost(maximumZoom), plate, neighbors)
             remaining--
             val second = detect(view).map(view::toFirst)
             if (second.any { it.label == 0 && plate.intersects(it) && !it.overlaps(plate) }) {

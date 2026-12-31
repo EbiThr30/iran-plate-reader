@@ -212,14 +212,24 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                         decoder.decode(uri, checkpoint) { image, frame ->
                             val time = frame.presentationTimeUs
                             val count = if (processor != null && processor.due(time)) {
-                                val bitmap = videoFramePreview(image, current.metadata.rotationDegrees, 640)
+                                val bitmap = videoFramePreview(image, current.metadata.rotationDegrees, MODEL_PREVIEW_SIDE)
                                 try {
                                     // A pause must never snapshot a half-applied multi-plate frame.
                                     withContext(NonCancellable) {
-                                        val total = processor.process(bitmap, time, frame.frameIndex) {
-                                            if (processingOptions.evidenceResolution.maxSide == 640) bitmap
-                                            else videoFramePreview(image, current.metadata.rotationDegrees, processingOptions.evidenceResolution.maxSide)
-                                        }
+                                        val crop = image.cropRect
+                                        val renderDetail: (() -> Bitmap)? = if (maxOf(crop.width(), crop.height()) > MODEL_PREVIEW_SIDE) {
+                                            {
+                                                // Decode original YUV into the bounded detail raster, not an upscaled
+                                                // 640px preview. The engine requests this at most once per sampled frame.
+                                                videoFramePreview(image, current.metadata.rotationDegrees, MAX_EVIDENCE_PREVIEW_SIDE)
+                                            }
+                                        } else null
+                                        val total = processor.process(
+                                            bitmap, time, frame.frameIndex,
+                                            retryDetailScale = videoRetryDetailScale(crop.width(), crop.height()),
+                                            detailEvidence = processingOptions.evidenceResolution == EvidenceResolution.DETAIL,
+                                            renderDetail = renderDetail,
+                                        )
                                         withContext(Dispatchers.Main.immediate) {
                                             mutableState.value = mutableState.value.copy(checkpoint = frame,
                                                 decodedFrames = frame.frameIndex + 1, recognized = total)

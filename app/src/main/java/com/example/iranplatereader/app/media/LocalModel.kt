@@ -192,7 +192,16 @@ internal fun verifyModelDigest(file: File, expected: String): Boolean {
     return digest.digest().joinToString("") { "%02x".format(it) } == expected
 }
 
-internal data class Letterbox(val scale: Float, val dx: Float, val dy: Float)
+internal data class Letterbox(val scale: Float, val dx: Float, val dy: Float) {
+    /** Draw a raster of the same original frame into these bounds. Keep first-pass
+     * reference dimensions even if a higher-resolution render rounds its aspect slightly
+     * differently; Canvas maps it independently along each axis into the same view. */
+    fun rasterBounds(referenceWidth: Int, referenceHeight: Int) = ModelRasterBounds(
+        dx, dy, dx + referenceWidth * scale, dy + referenceHeight * scale,
+    )
+}
+
+internal data class ModelRasterBounds(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 internal fun letterboxFor(imageWidth: Int, imageHeight: Int): Letterbox {
     val scale = 640f / max(imageWidth, imageHeight)
@@ -230,11 +239,13 @@ internal class Engine(file: File) : Closeable {
     private val canvasImage = Bitmap.createBitmap(640,640,Bitmap.Config.ARGB_8888)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-    fun predict(image: Bitmap, keepUnreadable: Boolean = false): List<Reading> {
+    fun predict(image: Bitmap, keepUnreadable: Boolean = false, detail: FrameDetail<Bitmap>? = null): List<Reading> {
         val lb = letterboxFor(image.width, image.height)
         val first = detections(image, lb)
-        return IranianYolo.readWithRetry(first, keepUnreadable) { view ->
-            detections(image, view.fromOriginal(lb), view)
+        return IranianYolo.readWithRetry(first, keepUnreadable, detail?.scale ?: 1f) { view ->
+            // Retry transforms remain in the first-pass 640x640 coordinate system;
+            // the detail render replaces only the pixels, not the geometry.
+            detections(detail?.forRetry(view) ?: image, view.fromOriginal(lb), view, image.width, image.height)
         }.mapNotNull { r ->
             val b = r.box
             if (b.x !in lb.dx..(640 - lb.dx) || b.y !in lb.dy..(640 - lb.dy)) return@mapNotNull null
@@ -243,10 +254,14 @@ internal class Engine(file: File) : Closeable {
         }
     }
 
-    private fun detections(image: Bitmap, lb: Letterbox, view: RetryView? = null): List<Hit> {
+    private fun detections(
+        image: Bitmap, lb: Letterbox, view: RetryView? = null,
+        referenceWidth: Int = image.width, referenceHeight: Int = image.height,
+    ): List<Hit> {
         val canvas = Canvas(canvasImage)
         canvas.drawColor(Color.rgb(114,114,114))
-        val bounds = RectF(lb.dx, lb.dy, lb.dx + image.width * lb.scale, lb.dy + image.height * lb.scale)
+        val raster = lb.rasterBounds(referenceWidth, referenceHeight)
+        val bounds = RectF(raster.left, raster.top, raster.right, raster.bottom)
         // Preserve the first-pass transform. Keep the rest of the retry canvas
         // at the model padding value, including any overlapping plate region.
         if (view != null && view.target != null) {

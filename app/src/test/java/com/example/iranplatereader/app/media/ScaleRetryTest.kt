@@ -131,4 +131,64 @@ class ScaleRetryTest {
         assertEquals(boxes, review.map { it.box })
         assertTrue(review.none { it.valid })
     }
+
+    @Test fun tinyPlateRequiresRealExtraSourcePixelsAndKeepsFirstPassBox() {
+        val tiny = plate.copy(w = 24f, h = 6f)
+        val row = glyphs.map { it.copy(x = 160f + (it.x - 160f) / 10f, w = 1.8f, h = 2.8f) }
+        val initial = listOf(tiny)
+        assertFalse(IranianYolo.readWithRetry(initial, true) { error("No real detail") }.single().valid)
+        assertFalse(IranianYolo.readWithRetry(initial, true, 1.9f) { error("Insufficient detail") }.single().valid)
+        var retries = 0
+        val result = IranianYolo.readWithRetry(initial, true, 2f) { view ->
+            retries++
+            assertEquals(12f, view.scale, .001f)
+            row.map { view.project(it) }
+        }.single()
+        assertEquals(1, retries)
+        assertEquals(tiny, result.box)
+        assertEquals("12ب34567", result.text)
+        assertTrue(result.valid)
+        val belowMinimum = tiny.copy(w = 23.9f)
+        assertFalse(IranianYolo.readWithRetry(listOf(belowMinimum), true, 2f) { error("Too few pixels") }.single().valid)
+    }
+
+    @Test fun extraSourcePixelsDoNotRelaxRetryBudgetOrIsolation() {
+        val boxes = List(48) { i ->
+            plate.copy(x = 40f + (i % 8) * 80f, y = 40f + (i / 8) * 80f, w = 24f, h = 6f)
+        }
+        var retries = 0
+        val retained = IranianYolo.readWithRetry(boxes, true, 2f) { retries++; emptyList() }
+        assertEquals(8, retries)
+        assertEquals(boxes, retained.map { it.box })
+        assertTrue(retained.none { it.valid })
+        val neighbor = boxes[0].copy(x = boxes[0].x + 19f)
+        IranianYolo.readWithRetry(listOf(boxes[0], neighbor), true, 2f) { view ->
+            assertEquals(listOf(if (view.target == boxes[0]) neighbor else boxes[0]), view.exclusions)
+            emptyList()
+        }
+    }
+
+    @Test fun detailRasterWithRoundedAspectStillProjectsIntoExactFirstPassCoordinates() {
+        for ((w, h) in listOf(1001 to 557, 557 to 1001, 1280 to 721, 721 to 1280)) {
+            val first = previewSize(w, h, MODEL_PREVIEW_SIDE)
+            val detail = previewSize(w, h, MAX_EVIDENCE_PREVIEW_SIDE)
+            val lb = letterboxFor(first.width, first.height)
+            for (zoom in listOf(2f, 9.5f)) {
+                val view = RetryView(183f, 269f, zoom)
+                val dest = view.fromOriginal(lb).rasterBounds(first.width, first.height)
+                // Canvas transforms the detail bitmap's *normalized* coordinates to dest.
+                val u = .371f
+                val v = .613f
+                val detailX = detail.width * u
+                val detailY = detail.height * v
+                val retried = view.toFirst(plate.copy(
+                    x = dest.left + detailX / detail.width * (dest.right - dest.left),
+                    y = dest.top + detailY / detail.height * (dest.bottom - dest.top),
+                ))
+                assertEquals(lb.dx + first.width * u * lb.scale, retried.x, .001f)
+                assertEquals(lb.dy + first.height * v * lb.scale, retried.y, .001f)
+            }
+        }
+    }
+
 }

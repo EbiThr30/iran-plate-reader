@@ -22,6 +22,8 @@ import kotlin.math.max
 /** One serial session per input. Match by recent geometry, never just text. */
 internal class PlateSession(private val kind: SourceKind, private val locator: String? = null,
     private val project: String = UUID.randomUUID().toString(),
+    // Keep retries reproducible across a durable checkpoint, including partially committed frames.
+    internal val detailRetryEnabled: Boolean = true,
 ) {
     internal val groupId: String get() = project
     private val now = Instant.now()
@@ -72,7 +74,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
             .put("prior", a.previousBox?.coordinates()).put("priorTime", a.previousTicks))
         return JSONObject().put("version", 1).put("digest", LocalModel.DIGEST)
             .put("sampling", options.sampling.name).put("resolution", options.evidenceResolution.name)
-            .put("project", project).put("lastSample", lastSampleUs).put("active", rows).toString()
+            .put("detailRetry", detailRetryEnabled).put("project", project).put("lastSample", lastSampleUs).put("active", rows).toString()
     }
 
     companion object {
@@ -83,7 +85,10 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
             val options = VideoProcessingOptions(VideoSampling.valueOf(data.getString("sampling")),
                 EvidenceResolution.valueOf(data.getString("resolution")))
             val id = UUID.fromString(data.getString("project")).toString()
-            val session = PlateSession(SourceKind.VIDEO_FILE, locator, id)
+            // Older snapshots were recorded using only the 640 raster. Preserve that
+            // policy for their entire resumed scan rather than changing replayed OCR.
+            val session = PlateSession(SourceKind.VIDEO_FILE, locator, id,
+                detailRetryEnabled = data.optBoolean("detailRetry", false))
             fun JSONArray.hit() = Hit(0, 1f, getDouble(0).toFloat(), getDouble(1).toFloat(),
                 getDouble(2).toFloat(), getDouble(3).toFloat())
             db.withTransaction {
@@ -314,19 +319,20 @@ internal class PlateProcessor(
     var observationsInFrame = 0
         private set
     fun due(timeUs: Long) = videoSampleDue(last, timeUs, sampleIntervalUs)
-    suspend fun process(bitmap: Bitmap, timeUs: Long, frameIndex: Long? = null, renderEvidence: (() -> Bitmap)? = null): Int {
+    suspend fun process(
+        bitmap: Bitmap, timeUs: Long, frameIndex: Long? = null,
+        retryDetailScale: Float = 1f, detailEvidence: Boolean = false,
+        renderDetail: (() -> Bitmap)? = null,
+    ): Int {
         last = timeUs
-        var higherResolution: Bitmap? = null
-        val evidenceSource = renderEvidence?.let { render ->
-            { higherResolution ?: render().also { higherResolution = it } }
-        }
-        try {
-            val readings = model.predict(bitmap, keepUnreadable = true)
+        val sourceScale = if (session.detailRetryEnabled) retryDetailScale else 1f
+        FrameDetail(bitmap, sourceScale, renderDetail, Bitmap::recycle).use { detail ->
+            val readings = model.predict(bitmap, keepUnreadable = true, detail = detail)
+            // STANDARD evidence must remain 640 even when OCR requires a detail render.
+            val evidenceSource = { detail.forEvidence(detailEvidence) }
             session.recordFrame(db, store, bitmap, timeUs, readings, evidenceSource, frameIndex)
             observationsInFrame = readings.size
             return session.count
-        } finally {
-            higherResolution?.takeUnless { it === bitmap }?.recycle()
         }
     }
     override fun close() {

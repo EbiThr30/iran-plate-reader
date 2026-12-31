@@ -431,11 +431,17 @@ class PlateSessionTest {
         val initial = PlateSession(SourceKind.VIDEO_FILE, uri)
         val options = VideoProcessingOptions(VideoSampling.DETAIL, EvidenceResolution.STANDARD)
         val empty = initial.snapshot(options)
+        assertTrue(initial.detailRetryEnabled)
+        val legacy = org.json.JSONObject(empty).apply { remove("detailRetry") }.toString()
+        val legacySession = PlateSession.restoreVideo(db, uri, legacy).first
+        assertFalse(legacySession.detailRetryEnabled)
+        assertFalse(PlateSession.restoreVideo(db, uri, legacySession.snapshot(options)).first.detailRetryEnabled)
         val readings = listOf(Reading(Hit(0, .92f, 85f, 70f, 90f, 25f), "12ب34567", .8f),
             Reading(Hit(0, .89f, 220f, 110f, 90f, 25f), "12ب34568", .8f))
         initial.recordFrame(db, store, bitmap, 0L, readings, frameIndex = 0)
         val (replayed, restoredOptions) = PlateSession.restoreVideo(db, uri, empty)
         assertEquals(options, restoredOptions)
+        assertTrue(replayed.detailRetryEnabled)
         replayed.recordFrame(db, store, bitmap, 0L, readings, frameIndex = 0)
         val saved = replayed.snapshot(options)
         assertFalse(saved.contains(readings.first().text))
