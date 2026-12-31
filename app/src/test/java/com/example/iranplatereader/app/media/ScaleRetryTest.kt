@@ -78,7 +78,7 @@ class ScaleRetryTest {
         }
     }
 
-    @Test fun validNeighborDoesNotSuppressRetryAndUnsupportedGlyphIsLocal() {
+    @Test fun validNeighborDoesNotSuppressRetryAndSpecialGlyphIsLocal() {
         val other = plate.copy(x = 440f)
         val invalid = plate.copy(y = 310f)
         val first = listOf(plate, other, invalid) + glyphs +
@@ -91,7 +91,7 @@ class ScaleRetryTest {
         assertEquals(listOf(other), calls)
         assertEquals(listOf(plate, other, invalid), result.map { it.box })
         assertEquals(listOf(true, true, false), result.map { it.valid })
-        assertEquals("", result.last().text)
+        assertEquals("[protocol]", result.last().text)
     }
 
     @Test fun independentEmptyRegionsKeepOnlySuccessfulRetryWhenReviewDisabled() {

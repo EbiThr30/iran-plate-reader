@@ -109,7 +109,7 @@ class IranianYoloTest {
         assertEquals(plate, missing.box)
         assertEquals("", missing.text)
         assertFalse(missing.valid)
-        val unsupported = glyphs[2].copy(label = 40)
+        val unsupported = glyphs[2].copy(label = 41)
         val ambiguous = IranianYolo.read(glyphs.filterIndexed { index, _ -> index != 2 } +
             listOf(plate, unsupported), keepUnreadable = true).single()
         assertEquals("", ambiguous.text)
@@ -149,22 +149,36 @@ class IranianYoloTest {
         assertTrue(reading.valid)
     }
 
-    @Test fun everyUnknownModelClassRemainsUnreadableWithoutAuthoritativeMapping() {
-        assertNull(IranianYolo.glyphForClass(0))
-        assertEquals('0', IranianYolo.glyphForClass(1))
-        assertEquals('ز', IranianYolo.glyphForClass(34))
-        for (unknown in 35..40) {
-            assertNull(IranianYolo.glyphForClass(unknown))
-            val row = glyphs.toMutableList().also { it[2] = it[2].copy(label = unknown) }
+    @Test fun everyMetadataClassIsMappedWithoutInventingSpecialGlyphs() {
+        val expected = listOf(
+            "plate", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "alef", "be", "pe", "te", "se", "jim", "dal", "sin", "shin", "sad",
+            "ta", "za", "ein", "fe", "ghaf", "kaf", "gaf", "lam", "mim", "noon",
+            "vav", "he", "ye", "ze", "taxi", "disabled", "police", "D", "S", "protocol",
+        )
+        assertEquals(expected, (0..40).map(IranianYolo::className))
+        assertNull(IranianYolo.className(-1))
+        assertNull(IranianYolo.className(41))
+        assertNull(IranianYolo.rawTokenForClass(0))
+        assertNull(IranianYolo.rawTokenForClass(41))
+        assertEquals("0123456789ابپتثجدسشصطظعفقکگلمنوهیز", (1..34).joinToString("") {
+            checkNotNull(IranianYolo.rawTokenForClass(it))
+        })
+        for (special in 35..40) {
+            assertNull(IranianYolo.glyphForClass(special))
+            val row = glyphs.toMutableList().also { it[2] = it[2].copy(label = special) }
             val reading = IranianYolo.decode(tensorOf(plate, *row.toTypedArray()), keepUnreadable = true).single()
-            assertEquals("", reading.text)
+            assertEquals("12[${expected[special]}]34567", reading.text)
             assertFalse(reading.valid)
+            // A special class must not be reinterpreted as a passenger glyph on retry.
+            assertEquals(reading.text, IranianYolo.readWithRetry(row + plate, true) {
+                error("unexpected passenger retry")
+            }.single().text)
         }
-        assertNull(IranianYolo.glyphForClass(41))
     }
 
     @Test fun competingClassesOnOneAnchorAreNotSilentlyResolvedByArgmax() {
-        for (rival in listOf(10, 40)) { // supported digit and unknown class
+        for (rival in listOf(10, 40)) { // supported digit and special class
             val tensor = tensorOf(plate, *glyphs.toTypedArray())
             tensor[4 + rival][1] = .45f // same anchor as the first digit
             val review = IranianYolo.decode(tensor, keepUnreadable = true).single()

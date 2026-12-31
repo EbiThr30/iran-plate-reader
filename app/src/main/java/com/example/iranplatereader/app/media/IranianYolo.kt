@@ -45,12 +45,26 @@ internal object IranianYolo {
     // A pathological output can retain up to 1000 boxes. Limit only the
     // extra ONNX work, never the number of preserved first-pass observations.
     private const val MAX_ZOOMS_PER_FRAME = 8
-    // Established decoder mapping for classes 1–34 only. The pinned output
-    // has 41 classes including the plate at index 0; classes 35–40 remain
-    // deliberately unmapped until authoritative model metadata is available.
+    // Class IDs from the exact digest-pinned ONNX metadata `names`, also
+    // recorded in model-assets/labels/data.yaml (labels only, not training data).
+    private val classNames = listOf(
+        "plate", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+        "alef", "be", "pe", "te", "se", "jim", "dal", "sin", "shin", "sad",
+        "ta", "za", "ein", "fe", "ghaf", "kaf", "gaf", "lam", "mim", "noon",
+        "vav", "he", "ye", "ze", "taxi", "disabled", "police", "D", "S", "protocol",
+    )
     private const val labels = "0123456789ابپتثجدسشصطظعفقکگلمنوهیز"
     private const val CLASS_COUNT = 41
+    internal fun className(label: Int): String? = classNames.getOrNull(label)
     internal fun glyphForClass(label: Int): Char? = labels.getOrNull(label - 1)
+    internal fun rawTokenForClass(label: Int): String? = when (label) {
+        in 1..labels.length -> glyphForClass(label)?.toString()
+        // Metadata identifies these special classes, but does not define a
+        // Persian character or an authoritative plate-format grammar for them.
+        // Preserve the actual class name as raw review text; never mark it valid.
+        in 35 until CLASS_COUNT -> className(label)?.let { "[$it]" }
+        else -> null
+    }
     private val parser = ConfigurablePlateParser()
 
     fun decode(out: Array<FloatArray>, keepUnreadable: Boolean = false) =
@@ -156,12 +170,12 @@ internal object IranianYolo {
                 }
             }
             if (chars.isEmpty() || chars.size > 12 || competingGlyphs ||
-                chars.any { c -> glyphForClass(c.label) == null ||
+                chars.any { c -> rawTokenForClass(c.label) == null ||
                     plates.any { it !== plate && it.intersects(c) } }) {
                 // A video can have a real box with no safe OCR. Save the location for manual review.
                 return@mapNotNull if (keepUnreadable) Reading(plate, "", plate.score, false) else null
             }
-            val text = chars.joinToString("") { checkNotNull(glyphForClass(it.label)).toString() }
+            val text = chars.joinToString("") { checkNotNull(rawTokenForClass(it.label)) }
             val score = min(plate.score, chars.minOf { it.score })
             val parsed = parser.parse(OcrResult(text, null, confidence = score))
             Reading(plate, text, score, parsed.validation == PlateValidation.VALID)
