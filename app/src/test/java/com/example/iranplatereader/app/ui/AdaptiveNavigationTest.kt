@@ -66,7 +66,7 @@ class AdaptiveNavigationTest {
             "برای تشخیص، مدل آفلاین معتبر لازم است؛ بدون مدل فقط پیش‌نمایش ممکن است.",
             substring = true,
         ).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("انتخاب مدل آفلاین").assertDoesNotExist()
+        compose.onNodeWithText("انتخاب مدل آفلاین").performScrollTo().assertIsDisplayed()
     }
 
     @Test
