@@ -65,3 +65,7 @@ second compiles actual production Kotlin sources and reports final regions,
 raw OCR, grammar validity and exact synthetic-string equality. All generated
 fixture images, tensors and host jar are removed by the temporary-directory
 workflow. These are not required CI checks; the weight-free tests remain.
+
+A separate [actual JVM/ONNX Runtime Java compatibility test](PINNED_MODEL_JVM_PROBE.md)
+checks the same pinned model through the official host Java/native runtime, independently
+of Python and Android.
