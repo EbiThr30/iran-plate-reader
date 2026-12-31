@@ -249,7 +249,7 @@ interface PlateEntryDao {
             COUNT(CASE WHEN TRIM(COALESCE(e.manual_plate_text, r.plate_text, '')) <> '' THEN 1 END) AS recognized,
             COUNT(CASE WHEN TRIM(COALESCE(e.manual_plate_text, r.plate_text, '')) = '' THEN 1 END) AS unreadable,
             (SELECT COUNT(*) FROM plate_observations) AS observations,
-            COUNT(DISTINCT e.track_id) AS tracks
+            (SELECT COUNT(*) FROM (SELECT DISTINCT track_id FROM plate_entries)) AS tracks
         FROM plate_entries e LEFT JOIN vehicle_results r
           ON r.id = e.vehicle_result_id AND r.track_id = e.track_id
     """)

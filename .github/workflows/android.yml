@@ -124,6 +124,7 @@ jobs:
           python tools/check_repository_hygiene.py
           python -m unittest discover -s tools -p 'test_check_repository_hygiene.py' -v
           python -m unittest discover -s tools -p 'test_launcher_resources.py' -v
+          python -m unittest discover -s tools -p 'test_dashboard_query.py' -v
 
       - name: Test synthetic dataset tooling
         run: |
