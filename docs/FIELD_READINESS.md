@@ -1,6 +1,6 @@
 # Field readiness and real Android path — owner-personal engineering
 
-**Verified integration baseline:** `3ca6947f54bed05e79034106308251fafe0d74d1`. See [exact CI and artifacts](CURRENT_ENGINEERING_STATUS.md). This is an offline Android engineering candidate for personal use on the owner's own devices under the existing [owner risk acceptance](LICENSE_DECISION.md). Upstream publisher/data rights remain NOT VERIFIED. No commercial, public distribution, enforcement, operational or production readiness claim is made. Later changes are not verified by these baseline results.
+**Verified integration baseline:** `b730662054a315418a2db840709fcb90688ae9b1`. See [exact CI and artifacts](CURRENT_ENGINEERING_STATUS.md). This is an offline Android engineering candidate for personal use on the owner's own devices under the existing [owner risk acceptance](LICENSE_DECISION.md). Upstream publisher/data rights remain NOT VERIFIED. No commercial, public distribution, enforcement, operational or production readiness claim is made. Later changes are not verified by these baseline results.
 
 ## Real entry points and data flow
 
@@ -77,3 +77,5 @@ Predeclare the annotated frame/passage set, readable-plate eligibility, fixed on
 | Thermal / sustained performance | Ambient/charging state, initial and final Android-reported thermal status/temperature (if available), sample cadence, throttle warnings, crashes/errors and throughput/latency trend over a sustained run. Record hardware/OS and any instrumented overhead. |
 
 For every metric give dataset/scene bucket, model/build/settings, numerator, denominator, timing method and limitations. Keep locally reproducible aggregate summaries; no raw user video, plate strings, personal identifiers or sensitive logs in Git. Neither a manual confirmation fraction nor a confidence score is model accuracy. The release/readiness decision requires independently labeled field evaluation, two physical-device records, current exact-build CI, and separately established rights/scope acceptance; this document does not grant any of them.
+
+The owner-local empirical day/night strict-error gate in [benchmark/README.md](../benchmark/README.md) scores separately using opaque, independently adjudicated outcomes; the target is strictly less than 3% error in each condition. The runner reports insufficient samples, not success; it cannot establish data independence or real-world generalization. No qualifying field dataset has been measured.

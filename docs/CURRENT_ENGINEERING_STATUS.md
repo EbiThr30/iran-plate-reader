@@ -4,17 +4,28 @@
 
 ## Latest independently verified integration baseline
 
-The exact tested source is `3ca6947f54bed05e79034106308251fafe0d74d1` on `integration/ET-final-completion`. This is the last verified baseline for this handoff, not a claim that subsequent startup, camera, review or export fixes being prepared have passed their own CI. Do not mix artifacts or results from different commits.
+The exact independently verified source before this next integration batch is
+`b730662054a315418a2db840709fcb90688ae9b1` on `integration/ET-final-completion`.
+This is the verified baseline, not a claim that subsequent installation,
+model-recovery, review, export or storage fixes have passed their own CI.
+Do not mix artifacts or results from different commits.
 
 | Evidence on exact source | Observed result |
 |---|---|
-| [Android CI 53050916908](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53050916908) | All four jobs passed (build-test-lint, dataset-tests, local-agent-tests, synthetic-emulator). |
-| [Host job](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53050916908/job/164272830924) | 356 JVM tests; 0 skipped/errors/failures. Build, Room schema check, Lint and ordinary APK contract passed. |
-| [Emulator job](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53050916908/job/164275592895) | 63 synthetic app/JNI tests and 14 database instrumentation tests passed; 24 actual operational screenshots captured. |
-| [Exact emulator-verified APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53050916908/artifacts/18365397802) | Raw weight-free `app-debug.apk` SHA-256 `e90b5e1f797bf6522cdce138497f6d4679d24a2e31b6f9ec077af98d2f4b197e` from CI log. |
-| [Screenshot artifact](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53050916908/artifacts/18365108363) | 24 captured screenshots from this run (not a physical Samsung S21 check). |
+| [Android CI 53055604273](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53055604273) | All four jobs passed (build-test-lint, dataset-tests, local-agent-tests, synthetic-emulator). |
+| [Host job](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53055604273/job/164288101814) | 384 JVM tests; 0 skipped/errors/failures. Build, Room schema check, Lint and ordinary APK contract passed. |
+| [Emulator job](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53055604273/job/164289400200) | 68 synthetic app/JNI tests and 14 database instrumentation tests passed; 24 actual operational screenshots captured. |
+| [Exact emulator-verified APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53055604273/artifacts/18368080338) | Raw weight-free `app-debug.apk` SHA-256 `395c4b967d795b49d5b701c0463177a39e8f5a93869cbc7e8be824e18639c178`, BUILD revision and file bytes independently checked. |
+| [Screenshot artifact](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53055604273/artifacts/18367531781) | 24 captured screenshots from this run (not a physical Samsung S21 check). |
 
-The 10-minute **decode-only** synthetic 320×180/10 fps clip delivered 6,000 frames, of which 300 were replayed and 5,700 resumed, in 16,793.460979 ms (2.7989101631666666 ms/media frame); in-process application PSS sampled peak was 98,333 KiB (62 samples). This measures the synthetic decoder/replay workload, not model inference, real process-death recovery, or physical phone RAM. The Android emulator executed a weight-free ONNX JNI operator, **not** the real pinned weights.
+The 10-minute **decode-only** synthetic 320×180/10 fps clip delivered 6,000
+frames, of which 300 were replayed and 5,700 resumed, in 13,593.620654 ms
+(2.2656034423333336 ms/media frame); in-process application PSS sampled peak
+was 99,668 KiB (62 samples). This measures the synthetic decoder/replay
+workload, not model inference, real process-death recovery, or physical phone
+RAM. The Android emulator executed a weight-free ONNX JNI operator, **not**
+the real pinned weights. Earlier verified evidence on 3ca6947 remains
+available in [CI 53050916908](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53050916908).
 
 Separate, owner-opt-in real model host checks executed the exact 12,297,320-byte SHA-pinned candidate in official Java/native ONNX Runtime **1.32.0 and 1.22.0** CPU, independently of Python: finite float32 tensors, expected input/output shape, exact metadata for all 41 classes, zero threshold anchors on black/gray/white uniform inputs. See [actual JVM probe](PINNED_MODEL_JVM_PROBE.md) and [host OCR probes](PINNED_MODEL_HOST_PROBE.md). The Android dependency is still 1.22.0. These tests are model compatibility evidence, **not** physical-device, actual field accuracy or Android real-model inference evidence.
 
