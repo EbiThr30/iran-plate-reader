@@ -221,6 +221,13 @@ class VideoImportViewModel internal constructor(
 
     fun startOrResume() {
         val current = mutableState.value
+        // Recovery can be blocked by a temporarily full Room database after source
+        // validation. Retry the original snapshot, not a new import of the same bytes.
+        val pendingRestore = restoring
+        if (!current.reading && current.decodeStatus == DecodeStatus.PAUSED && pendingRestore != null) {
+            restore(pendingRestore)
+            return
+        }
         val uri = selectedUri
         val fingerprint = selectedFingerprint
         if (uri == null || fingerprint == null || current.metadata == null || current.reading) {
@@ -445,7 +452,10 @@ class VideoImportViewModel internal constructor(
                                     completed.recognized, completed.decodedFrames))
                             }
                             true
-                        } catch (_: android.database.sqlite.SQLiteException) {
+                        } catch (failure: android.database.sqlite.SQLiteException) {
+                            // A full ledger is retryable using the final safe frame.
+                            // Do not discard the only resume snapshot or its read grant.
+                            if (isVideoStorageFull(failure)) throw failure
                             false
                         }
                         resumeStore.clear()
@@ -683,6 +693,7 @@ class VideoImportViewModel internal constructor(
         pendingReadUri = saved.uri
         mutableState.value = VideoImportState(reading = true)
         readJob = viewModelScope.launch {
+            var validatedSource: Pair<VideoMetadata, String?>? = null
             try {
                 val (source, recovered) = withContext(Dispatchers.IO) {
                     val permissions = getApplication<Application>().contentResolver.persistedUriPermissions
@@ -691,6 +702,8 @@ class VideoImportViewModel internal constructor(
                     }
                     requireSameSource(saved.fingerprint, fingerprint(saved.uri))
                     val metadata = reader.read(saved.uri)
+                    val source = metadata to displayName(saved.uri)
+                    validatedSource = source
                     val recovered = saved.recognition?.let { state ->
                         val database = services.openDatabase(getApplication<Application>())
                         try {
@@ -699,7 +712,7 @@ class VideoImportViewModel internal constructor(
                             database.close()
                         }
                     }
-                    (metadata to displayName(saved.uri)) to recovered
+                    source to recovered
                 }
                 val (metadata, name) = source
                 if (id == requestId) {
@@ -731,18 +744,36 @@ class VideoImportViewModel internal constructor(
                 throw error
             } catch (_: org.json.JSONException) {
                 reportRestoreError(id, saved.uri, "وضعیت ذخیره‌شدهٔ تشخیص معتبر نیست.")
-            } catch (_: IOException) {
-                reportRestoreError(id, saved.uri, "فایل ذخیره‌شده تغییر کرده یا قابل خواندن نیست؛ دوباره انتخاب کنید.")
+            } catch (failure: IOException) {
+                if (!deferFullRestore(id, saved, validatedSource, failure))
+                    reportRestoreError(id, saved.uri, "فایل ذخیره‌شده تغییر کرده یا قابل خواندن نیست؛ دوباره انتخاب کنید.")
             } catch (_: SecurityException) {
                 reportRestoreError(id, saved.uri, "دسترسی به فایل ذخیره‌شده از دست رفته است؛ دوباره انتخاب کنید.")
             } catch (_: IllegalArgumentException) {
                 reportRestoreError(id, saved.uri, "فایل ذخیره‌شده معتبر نیست؛ دوباره انتخاب کنید.")
             } catch (_: IllegalStateException) {
                 reportRestoreError(id, saved.uri, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
-            } catch (_: RuntimeException) {
-                reportRestoreError(id, saved.uri, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
+            } catch (failure: RuntimeException) {
+                if (!deferFullRestore(id, saved, validatedSource, failure))
+                    reportRestoreError(id, saved.uri, "خواندن فایل ذخیره‌شده ممکن نیست؛ دوباره انتخاب کنید.")
             }
         }
+    }
+
+    private fun deferFullRestore(id: Long, saved: SavedDecode, source: Pair<VideoMetadata, String?>?,
+        failure: Throwable): Boolean {
+        if (id != requestId || source == null || !isVideoStorageFull(failure)) return false
+        pendingReadUri = null
+        // Keep restoring, the exclusive lease, saved checkpoint and URI grant.
+        // No recognition is claimed until Room successfully restores the session.
+        mutableState.value = VideoImportState(
+            metadata = source.first, displayName = source.second, decodeStatus = DecodeStatus.PAUSED,
+            checkpoint = saved.checkpoint.takeUnless { saved.beforeFirstFrame },
+            decodedFrames = if (saved.beforeFirstFrame) 0 else saved.checkpoint.frameIndex + 1,
+            durableResume = true, error = STORAGE_FULL_NOTICE,
+            resumeWarning = "پس از آزادکردن فضا، برای بازیابی وضعیت ویدئو دکمهٔ ادامه را بزنید.",
+        )
+        return true
     }
 
     private companion object {

@@ -24,8 +24,15 @@ internal class VideoImportLedger(context: Context) :
         require(run.decodedFrames > 0 && run.recognized >= 0)
         require((run.projectId != null) == (run.recognized > 0))
         writableDatabase.execSQL(
-            "INSERT INTO completed(digest, project, recognized, frames, completed_ms) VALUES(?,?,?,?,?)",
-            arrayOf<Any?>(digest, run.projectId, run.recognized, run.decodedFrames, System.currentTimeMillis()),
+            // A process can die after committing history but before clearing the resume
+            // slot. Replaying that same recognized session must not append the same
+            // project again. Deliberate reprocessing creates a new project ID; no-model
+            // runs have no project ID and remain separate historical runs.
+            """INSERT INTO completed(digest, project, recognized, frames, completed_ms)
+               SELECT ?,?,?,?,? WHERE ? IS NULL OR NOT EXISTS
+               (SELECT 1 FROM completed WHERE digest = ? AND project = ?)""",
+            arrayOf<Any?>(digest, run.projectId, run.recognized, run.decodedFrames, System.currentTimeMillis(),
+                run.projectId, digest, run.projectId),
         )
     }
 

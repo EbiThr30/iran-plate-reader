@@ -435,7 +435,7 @@ class VideoImportViewModelTest {
     @Test
     fun fullDatabaseAfterCommitRestoresSameSessionAndReplaysWithoutDuplicates() =
         runStorageRecovery(failureFrame = 1, enoughChecks = 0, previousObservations = 4,
-            sqliteFullAfterCommit = true, recreate = true)
+            sqliteFullAfterCommit = true, recreate = true, failStartupRestore = true)
 
     @Test
     fun storageClassificationRequiresExplicitDiskFullEvidence() {
@@ -449,7 +449,8 @@ class VideoImportViewModelTest {
     }
 
     private fun runStorageRecovery(failureFrame: Long, enoughChecks: Int, previousObservations: Int,
-        sqliteFullAfterCommit: Boolean = false, recreate: Boolean = false) =
+        sqliteFullAfterCommit: Boolean = false, recreate: Boolean = false,
+        failStartupRestore: Boolean = false) =
         withPersistableVideoGrant("synthetic.mp4") { uri ->
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val context = instrumentation.targetContext
@@ -502,7 +503,16 @@ class VideoImportViewModelTest {
                     instrumentation.runOnMainSync {
                         holder.clear()
                         holder = androidx.lifecycle.ViewModelStore()
+                        fixture.failRestoreOnce = failStartupRestore
                         model = createModel()
+                    }
+                    if (failStartupRestore) {
+                        val blocked = awaitState(model) { !it.reading }
+                        assertEquals(DecodeStatus.PAUSED, blocked.decodeStatus)
+                        assertTrue(blocked.error.orEmpty().contains("فضای کافی"))
+                        assertEquals(saved, resume.load())
+                        assertTrue(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+                        instrumentation.runOnMainSync { model.startOrResume() }
                     }
                     val restored = awaitState(model) { !it.reading }
                     assertEquals(DecodeStatus.PAUSED, restored.decodeStatus)
@@ -534,6 +544,31 @@ class VideoImportViewModelTest {
                 fixture.close()
             }
         }
+
+    @Test
+    fun repeatedLedgerCommitForSameRecognizedGroupIsIdempotentButNewGroupIsNot() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val digest = UUID.randomUUID().toString()
+        val a = UUID.randomUUID().toString()
+        val b = UUID.randomUUID().toString()
+        VideoImportLedger(context).use { ledger ->
+            try {
+                ledger.record(digest, CompletedVideoImport(a, 2, 5))
+                ledger.record(digest, CompletedVideoImport(a, 2, 5))
+                ledger.record(digest, CompletedVideoImport(b, 2, 5))
+                ledger.record(digest, CompletedVideoImport(null, 0, 5))
+                ledger.record(digest, CompletedVideoImport(null, 0, 5))
+                ledger.readableDatabase.rawQuery("SELECT COUNT(*) FROM completed WHERE digest = ?",
+                    arrayOf(digest)).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(4, cursor.getInt(0))
+                }
+                assertEquals(b, ledger.previous(digest)?.projectId)
+            } finally {
+                ledger.writableDatabase.delete("completed", "digest = ?", arrayOf(digest))
+            }
+        }
+    }
 
     @Test
     fun completedGroupFollowsActualAThenBAndReprocessedAWithoutStaleZeroOrCancelRoute() =
@@ -597,11 +632,18 @@ class VideoImportViewModelTest {
         val groups = ConcurrentHashMap.newKeySet<String>()
         private val failOnce = AtomicBoolean(true)
         @Volatile var empty = false
+        @Volatile var failRestoreOnce = false
         private fun openDatabase() = PlateReaderDatabase.create(app, name)
 
         val services = VideoImportServices(
             hasModel = { true },
-            openDatabase = { openDatabase() },
+            openDatabase = {
+                if (failRestoreOnce) {
+                    failRestoreOnce = false
+                    throw android.database.sqlite.SQLiteFullException("synthetic disk full on startup restore")
+                }
+                openDatabase()
+            },
             processor = { context, session, _ ->
                 groups += session.groupId
                 val db = openDatabase()
