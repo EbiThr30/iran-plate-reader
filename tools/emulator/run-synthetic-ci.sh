@@ -22,7 +22,23 @@ EMULATOR="$SDK/emulator/emulator"
 "$EMULATOR" -avd "$AVD" -port 5554 -no-window -no-audio -no-snapshot -wipe-data \
   -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > emulator-boot.log 2>&1 &
 emu_pid=$!
-cleanup() { kill "$emu_pid" 2>/dev/null || true; wait "$emu_pid" 2>/dev/null || true; }
+cleanup() {
+  local result=$?
+  # Record the disposable emulator's actual window, activity and power state on
+  # failure; do not retry failed assertions or dismiss unexpected dialogs.
+  if (( result != 0 )); then
+    {
+      for service in window activity power; do
+        echo "=== dumpsys $service ==="
+        timeout 10 "$ADB" -s "$SERIAL" shell dumpsys "$service" || true
+      done
+      echo "=== recent logcat ==="
+      timeout 10 "$ADB" -s "$SERIAL" logcat -d -t 2000 || true
+    } > emulator-focus-diagnostics.log 2>&1
+  fi
+  kill "$emu_pid" 2>/dev/null || true
+  wait "$emu_pid" 2>/dev/null || true
+}
 trap cleanup EXIT
 timeout 240 "$ADB" -s "$SERIAL" wait-for-device
 for attempt in $(seq 1 90); do
@@ -31,7 +47,24 @@ for attempt in $(seq 1 90); do
 done
 [[ "$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')" == "1" ]] || { echo "Emulator boot timeout."; exit 2; }
 [[ "$("$ADB" devices | awk 'NR > 1 && NF { print $1 }')" == "$SERIAL" ]] || { echo "Unexpected devices."; exit 2; }
+# Compose semantics interactions need not generate physical input; don't let
+# the disposable emulator time out or lock during the full instrumented suite.
+# Do not hide unexpected overlays (such as an ANR): the screenshot focus guard
+# must continue rejecting them. This changes only the isolated CI emulator.
+"$ADB" -s "$SERIAL" shell svc power stayon true
+"$ADB" -s "$SERIAL" shell settings put system screen_off_timeout 2147483647
+"$ADB" -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP
+"$ADB" -s "$SERIAL" shell wm dismiss-keyguard
 "$ADB" -s "$SERIAL" shell input keyevent 82
+[[ "$("$ADB" -s "$SERIAL" shell settings get system screen_off_timeout | tr -d '\r')" == "2147483647" ]]
+[[ "$("$ADB" -s "$SERIAL" shell settings get global stay_on_while_plugged_in | tr -d '\r')" =~ ^[1-9][0-9]*$ ]]
+# A bounded power-state check makes a locked/asleep test setup a visible error.
+for attempt in $(seq 1 10); do
+  POWER_STATE="$("$ADB" -s "$SERIAL" shell dumpsys power)"
+  if grep -q 'mWakefulness=Awake' <<< "$POWER_STATE"; then break; fi
+  sleep 1
+done
+grep -q 'mWakefulness=Awake' <<< "$POWER_STATE" || { echo "Emulator did not wake up."; exit 2; }
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug.apk"
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug-androidTest.apk"
 # Synthetic assets, Room and a weight-free ONNX operator. Never load owner weights in CI.

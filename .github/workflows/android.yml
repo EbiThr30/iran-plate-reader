@@ -181,6 +181,7 @@ jobs:
             instrumentation.log
             migrations.log
             emulator-boot.log
+            emulator-focus-diagnostics.log
             decoder-ten-minute.json
           if-no-files-found: ignore
           retention-days: 2
