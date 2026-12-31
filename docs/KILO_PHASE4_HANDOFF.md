@@ -7,7 +7,7 @@ Real on-device plate-reading inference has been enabled for the owner's personal
 ## Branch & SHA
 
 - Branch: `kilo/model-integration-phase1`
-- Head commit: `0d23471` (pushed to origin/kilo/model-integration-phase1)
+- Head commit: `dba63ab` (pushed to origin/kilo/model-integration-phase1; includes this handoff commit)
 - PR: #19 — https://github.com/EbiThr30/iran-plate-reader/pull/19 (into `main`)
 - Merge base: latest `main` at PR creation time
 - Local model digest (pinned): `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd`
