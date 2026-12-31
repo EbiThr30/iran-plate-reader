@@ -24,7 +24,11 @@ internal class PipelineFrameProcessor(
 ) : java.io.Closeable {
     init { ProjectSource(kind = kind, locator = locator, timebase = SourceTimebase(1, 1_000_000)) }
 
-    private val processor = PlateProcessor(context.applicationContext, session)
+    private val app = context.applicationContext
+    private val engine = lazy { PlateProcessor(app, session) }
+    private fun releaseIfOpen() {
+        if (engine.isInitialized()) engine.value.close()
+    }
     private var processing = false
     private var closed = false
 
@@ -36,17 +40,20 @@ internal class PipelineFrameProcessor(
             processing = true
         }
         try {
-            if (!processor.due(ticks)) return 0
-            return withOrientedFrame(packet) { bitmap ->
-                processor.process(bitmap, ticks)
-                processor.observationsInFrame
+            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val processor = engine.value
+                if (!processor.due(ticks)) return@withContext 0
+                withOrientedFrame(packet) { bitmap ->
+                    processor.process(bitmap, ticks)
+                    processor.observationsInFrame
+                }
             }
         } finally {
             val release = synchronized(this) {
                 processing = false
                 closed
             }
-            if (release) processor.close()
+            if (release) releaseIfOpen()
         }
     }
 
@@ -56,7 +63,7 @@ internal class PipelineFrameProcessor(
             closed = true
             !processing
         }
-        if (release) processor.close()
+        if (release) releaseIfOpen()
     }
 }
 

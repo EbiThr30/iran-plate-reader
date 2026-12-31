@@ -537,7 +537,7 @@ private fun ImportScreen(
         )
         VideoReadStatusPanel(state.reading, state.error, videoImport::cancel)
     }
-    state.metadata?.let {
+    if (!state.reading) state.metadata?.let {
         GlassPanel {
             SectionLead(R.drawable.lpi_ic_file, "ویدئوی انتخاب‌شده")
             if (state.decodeStatus == DecodeStatus.IDLE) state.previousImport?.let { prior ->
@@ -562,12 +562,16 @@ private fun ImportScreen(
             Text("مدت: ${it.durationUs?.let { duration -> "${duration / 1_000_000} ثانیه" } ?: "نامشخص"}")
             if (showPreviewResumeStatus(state.decodeStatus)) {
                 if (state.durableResume) {
-                    Text("نقطهٔ ادامهٔ رمزگشایی دوره‌ای ذخیره می‌شود. بعد از بسته‌شدن برنامه، ادامه فقط فریم‌ها را می‌خواند؛ برای تشخیص از ابتدا فایل را دوباره انتخاب کنید.")
+                    Text(when (state.recognitionMode) {
+                        VideoRecognitionMode.LOCAL_MODEL -> "جای ویدئو و وضعیت تشخیص دوره‌ای ذخیره می‌شود. برای ادامه، فایل اصلی و همان مدل باید در دسترس باشند."
+                        VideoRecognitionMode.DECODE_ONLY -> "جای ویدئو برای ادامهٔ پیش‌نمایش ذخیره می‌شود."
+                        VideoRecognitionMode.NOT_STARTED -> "هنگام پردازش، جای ویدئو برای ادامه ذخیره می‌شود."
+                    })
                 } else {
                     Text("دسترسی پایدار به فایل در دسترس نیست؛ ادامه فقط تا بسته‌شدن برنامه ممکن است.")
                 }
-                state.resumeWarning?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
             }
+            state.resumeWarning?.let { message -> Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Text("فریم‌های خوانده‌شده: ${state.decodedFrames}")
             state.checkpoint?.let { checkpoint -> Text("زمان فریم منبع: ${checkpoint.presentationTimeUs / 1_000_000} ثانیه؛ مهر زمانی فایل، نه تاریخ و ساعت واقعی.") }
             state.preview?.let { preview ->
@@ -625,7 +629,7 @@ private fun ImportScreen(
                 DecodeStatus.ERROR -> Text("برای تلاش دوباره، فایل ویدئو را انتخاب کنید.",
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 DecodeStatus.IDLE -> Button(onClick = videoImport::startOrResume,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("video_start"), shape = RoundedCornerShape(12.dp)) {
                     Text(if (state.previousImport == null) "شروع رمزگشایی فریم‌ها" else "پردازش دوباره از ابتدا")
                 }
             }

@@ -190,7 +190,7 @@ class DemoNavigationTest {
                 state.error != null || (state.metadata != null && !state.reading)
             }
             assertNull(vm.state.value.error)
-            compose.onNodeWithText("شروع رمزگشایی فریم‌ها").performScrollTo().performClick()
+            compose.onNodeWithTag("video_start").performScrollTo().performClick()
             compose.waitUntil(25_000) { vm.state.value.decodeStatus in setOf(DecodeStatus.COMPLETE, DecodeStatus.ERROR) }
             assertEquals(DecodeStatus.COMPLETE, vm.state.value.decodeStatus)
             compose.onNodeWithText("رمزگشایی فریم‌ها تمام شد.").performScrollTo().assertIsDisplayed()
