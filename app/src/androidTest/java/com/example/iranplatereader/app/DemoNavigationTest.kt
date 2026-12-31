@@ -22,12 +22,17 @@ import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModelProvider
+import com.example.iranplatereader.app.media.DecodeStatus
+import com.example.iranplatereader.app.media.VideoImportViewModel
+import com.example.iranplatereader.app.media.withSyntheticVideo
 import com.example.iranplatereader.app.theme.AndroidThemeSettingsStorage
 import com.example.iranplatereader.app.theme.ThemeMode
 import com.example.iranplatereader.app.theme.ThemeSettings
 import com.example.iranplatereader.app.theme.ThemeSettingsRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -79,7 +84,7 @@ class DemoNavigationTest {
     fun inputLinksToActualReviewAndReports() {
         compose.onNodeWithText("شروع نوبت • دوربین یا ویدئو").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("انتخاب ورودی")
-        compose.onNodeWithText("بازبینی و خروجی گروه‌ها").performScrollTo().performClick()
+        compose.onNodeWithText("سوابق ذخیره‌شده و بازبینی دستی").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("گروه‌ها و بازبینی")
         navigate("REPORTS")
         compose.onNodeWithTag("page-title").assertTextEquals("گزارش و خروجی")
@@ -171,6 +176,29 @@ class DemoNavigationTest {
         navigate("RESULTS")
         compose.onNodeWithText("کد تخلف نمونه").assertDoesNotExist()
         compose.onNodeWithText("اعمال گروهی نمونه").assertDoesNotExist()
+    }
+
+    @Test
+    fun inputReportsCompletedPreviewWithoutRecognition() = withSyntheticVideo("synthetic-abstract-negative-empty.mp4") { _, uri ->
+        navigate("IMPORT")
+        val activity = compose.activity
+        val vm = compose.runOnIdle { ViewModelProvider(activity)[VideoImportViewModel::class.java] }
+        try {
+            compose.runOnIdle { vm.select(uri) }
+            compose.waitUntil(15_000) {
+                val state = vm.state.value
+                state.error != null || (state.metadata != null && !state.reading)
+            }
+            assertNull(vm.state.value.error)
+            compose.onNodeWithText("شروع رمزگشایی فریم‌ها").performScrollTo().performClick()
+            compose.waitUntil(25_000) { vm.state.value.decodeStatus in setOf(DecodeStatus.COMPLETE, DecodeStatus.ERROR) }
+            assertEquals(DecodeStatus.COMPLETE, vm.state.value.decodeStatus)
+            compose.onNodeWithText("رمزگشایی فریم‌ها تمام شد.").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("فقط پیش‌نمایش انجام شد؛ هیچ آزمون تشخیص یا ثبت خودکار انجام نشد.").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("مهر زمانی فایل، نه تاریخ و ساعت واقعی", substring = true).performScrollTo().assertIsDisplayed()
+        } finally {
+            compose.runOnIdle { vm.cancel() }
+        }
     }
 
     @Test

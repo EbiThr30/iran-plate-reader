@@ -1,23 +1,20 @@
 # NEXT_ACTION — frozen V1
 
-The V4/V5 integration and metadata-only audit have already been merged by the
-maintainer. Observed main: `849af969f6c66008f594411b79144cd635fbfb11`.
-The tree is identical to [CI #120](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723)
-source `e42d27a12f5a905c6d5b3705a02e07d490078fcb`: 273 unit, 58 Python,
-44 synthetic emulator tests, 24 screenshots, build and lint passed. Exact
-main [CI #122](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52829330752)
-passed host checks only (emulator SKIPPED). See [current evidence](CURRENT_ENGINEERING_STATUS.md).
-Do not redo historical merged PRs or present any skipped check as a pass.
+Observed main `21436426c7e5d3e34cca7021b0e060a3e9d55e31` already contains
+V4/V5, metadata audit, PR #15 UI/accessibility polish and PR #16 Gitlink
+cleanup. [Exact main CI #155](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52868437258)
+passed 273 JVM, 58 Python, 45 actual synthetic Emulator tests, 24 screenshots,
+build/schema/Lint. See [current engineering status](CURRENT_ENGINEERING_STATUS.md).
+Do not repeat archived PR merges or infer model/phone acceptance from these tests.
 
 ## Remaining gates
 
-1. Use [the exact emulator-verified APK #120](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723/artifacts/18272706476) for [controlled synthetic phone acceptance](PHONE_TEST.md). Record the real device/OS, APK hash, app-visible errors, behavior of cancellation/recovery and locally selected document provider. No real identifier input.
-2. [Model/data license decision](LICENSE_DECISION.md) remains PENDING; owner review plus independently documented rights and authorized controlled scope are required. The [metadata scan](LICENSE_SCAN.md) is not clearance. Keep the existing technical gate blocked.
-3. Actual recognition, inference latency, physical-phone RAM, physical-device behavior and actual process-death recovery remain NOT MEASURED. Do not equate decoder-only emulator results with inference.
+1. Install the [exact #155 emulator-verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52868437258/artifacts/18290810177) only on an authorized disposable phone using [controlled synthetic acceptance](PHONE_TEST.md). Record real device/OS, APK hash, each step, cancellation/recovery and local document provider behavior.
+2. Owner risk acceptance is SIGNED for personal/non-commercial use only, documented in [LICENSE_DECISION](LICENSE_DECISION.md). Upstream weight and data rights remain NOT VERIFIED; the technical gate is BLOCKED. Do not treat signing, source metadata, or test success as clearance.
+3. Actual recognition, inference latency, device RAM, full physical device behavior and real process-death recovery remain NOT MEASURED. Decoder-only timing is not inference timing.
 
 ## Deferred / out of scope
 
-Network cameras, background or GPS collection, automatic enforcement, server
-sending, tracking and matching, public-road collection and model activation.
-No external weights/data or self-attested approval on this task. Historical
-integration documentation remains for reference: [integration](COMBINED_UI_INTEGRATION.md).
+Network cameras, tracking/matching, public-road collection, GPS/background
+collection, automatic enforcement, server sending, model acquisition/activation,
+and expanded bulk collection/export. No production readiness claim.

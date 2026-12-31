@@ -1,12 +1,12 @@
 # Iranian Plate Reader (Android) — engineering candidate
 
-The current product is an offline, model-blocked Android V1 for explicit local input/preview and existing manual local review. **No verified recognition or production release claim.** Model/data rights are [PENDING](docs/LICENSE_DECISION.md), enforced before installation, artifact access or initialization.
+The current product is an offline, model-blocked Android V1 for explicit local input/preview and existing manual local review. **No verified recognition or production release claim.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Actual model execution is BLOCKED; Release stays gated. No change to model installation, access or initialization.
 
 ## Current maintainer entry points
 
 - [Current engineering status](docs/CURRENT_ENGINEERING_STATUS.md) — exact Git SHA, CI, artifact digests and open gates.
 - [Feature audit](docs/FEATURE_AUDIT.md), [next actions](docs/NEXT_ACTION.md), [combined UI integration](docs/COMBINED_UI_INTEGRATION.md).
-- [Verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723/artifacts/18272706476) — Android 10+, restricted offline test build; real model disabled.
+- [Verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52868437258/artifacts/18290810177) — exact main CI #155, Android 10+, restricted offline synthetic test build; real model disabled.
 - [Controlled synthetic phone acceptance](docs/PHONE_TEST.md) — physical phone NOT MEASURED.
 - [Architecture and task disposition](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/MAINTAINER_ARCHITECTURE.md) — historical Kilo handoff and current maintenance boundaries.
 

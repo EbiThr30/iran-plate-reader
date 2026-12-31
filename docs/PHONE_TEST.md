@@ -1,6 +1,6 @@
 # Manual phone acceptance — NOT MEASURED
 
-Current restricted test binary: [CI #120 emulator-verified debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723/artifacts/18272706476). Tested source `e42d27a12f5a905c6d5b3705a02e07d490078fcb`; raw APK SHA-256 `96087d54a11fe829898d2a41480323eeb04cbf0d7958afb9b0bb86829f2373e7`. This is not a measured physical-phone result. Use the same binary and record the actual hash; do not substitute the differently built host APK.
+Current restricted test binary: [exact main CI #155 debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52868437258/artifacts/18290810177). Git source `21436426c7e5d3e34cca7021b0e060a3e9d55e31`; raw APK SHA-256 `c04e7e3fbf8c49fc342a585e50ef4a4b4b7c6d02fe13ce91aea04cc90d3699e5`. Hash agrees in CI host and emulator logs. Physical-device acceptance is not inferred.
 
 Do not replace an installed app with a different signature, uninstall or delete
 operator records. Install the explicitly delivered debug APK on an authorized
@@ -33,10 +33,10 @@ nonidentifying synthetic/blank clip.
 6. For 10-minute nonidentifying synthetic video, record complete decode status,
    time, peak RAM measurement method and whether process interruption loses
    progress. Do not call decode time "model inference". Mark unmeasured values.
-7. Only after LICENSE_DECISION clearance and separate owner-approved controlled
-   validation, run the real-model acceptance plan using staged nonidentifying
-   test cards and independently reviewed outcomes, then apply the P6 metrics.
-   Do not capture or process public street footage here.
+7. The owner risk-acceptance record is documentary only; upstream rights are
+   NOT VERIFIED and the technical gate remains BLOCKED. No actual model
+   execution or identifier collection is part of this acceptance procedure.
+   Keep any separate proposed review outside this test and do not infer approval.
 
 Record exact APK SHA, Git commit, device/OS, test date, expected vs actual
 outcome, failure/screenshot references (no private details). Current physical
@@ -84,3 +84,13 @@ No inference measurements should be made or reported for this model-blocked
 build. The separate synthetic condition-bucket smoke test in
 `benchmark/scripts/evaluate_synthetic_frames.py` only evaluates invented
 marker outcomes and supplied mock timings; no handset or model is involved.
+
+
+## Samsung S21 controlled engineering addendum — NOT MEASURED
+
+- Record exact APK SHA-256, Git SHA, app version, device and Android OS, fixture filename/format/duration and settings. Use airplane mode on an authorized disposable test handset. Do not replace a differently signed app or clear data.
+- Uninterrupted run: select an abstract/blank ten-minute clip and time wall-clock from Start to terminal completion; record source duration, displayed decoded frame/error counts, and any temperature warning shown. Optional authorized USB debugging: sample application process PSS using Android's memory reporting every 5–10 seconds, note interval and sample count, and report largest sampled TOTAL PSS (KiB / 1024 = MiB). This is a sampled peak, not total-device RAM; without permission or sampling write NOT MEASURED. No inference here.
+- Separate interrupted run: at approximate midpoint record source timestamp, Force stop through Android App info only on disposable device, relaunch and resume/complete. Record actual observed checkpoint/replay and any duplicates. Do not combine with uninterrupted timing or assume successful recovery.
+- UI: high brightness/bright light, light/dark theme, normal and 2x font, portrait/landscape (compact window if available); verify readable RTL text, reachable controls, unclipped messages. With pre-existing nonidentifying synthetic test records only, inspect explicit export selection, cancel destination and independently reopen existing CSV/XLSX/ZIP outputs as applicable; if no eligible records exist, confirm disabled output and mark positive case NOT MEASURED. No generated real identifiers or automatic collection.
+
+Result template (copy for each run): APK/OS/date | fixture/format | uninterrupted/interrupted | elapsed / frames / errors | PSS metric / interval / sample count / peak | checkpoint/replay/duplicate behavior | brightness/theme/font/orientation | expected / observed / PASS/FAIL/NOT MEASURED | nonidentifying screenshot/error reference. All physical-device values remain NOT MEASURED until actually tested.

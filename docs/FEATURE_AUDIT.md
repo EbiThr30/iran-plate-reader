@@ -1,23 +1,19 @@
 # Feature and evidence audit — current combined V1
 
-See [current engineering status](CURRENT_ENGINEERING_STATUS.md) for immutable
-source, APK hashes, CI counts and limitations. Older detailed records are
-[preserved in Git history](https://github.com/EbiThr30/iran-plate-reader/blob/8eac0923e60a2d6bd9f2ff4384e94dacf74a9bae/docs/FEATURE_AUDIT.md).
+See [current engineering status](CURRENT_ENGINEERING_STATUS.md). [Historical audit](https://github.com/EbiThr30/iran-plate-reader/blob/21436426c7e5d3e34cca7021b0e060a3e9d55e31/docs/FEATURE_AUDIT.md) is preserved separately.
 
-| Area | Status | Evidence / remaining limit |
+| Area | Verified status | Evidence / remaining limit |
 |---|---|---|
-| Build, schema, Lint, host tests | PASS | #120 and exact main #122: 273 unit, 58 Python including 6 metadata audit tests. |
-| UI/navigation, Persian RTL, theme and accessibility | PASS — synthetic emulator | #120: 44 tests and 24 actual screenshots; V4 synthetic save/IME checks and V5 truthful dashboard. Physical device and full assistive-technology acceptance unmeasured. |
-| Local explicit input/error/cancellation and preview | PASS — synthetic | Existing preview/decoder tests, no model execution. |
-| Manual review and persistence | PASS — synthetic | Existing safeguards, migrations and invalid-state tests; actual process death and phone persistence not measured. |
-| Existing local selected output | PASS — synthetic | Explicit-selection and destination cancellation/error safeguards; real phone document providers unmeasured. |
-| License metadata evidence | PASS — metadata only | 7 public declarations scanned, 6 synthetic tests; no weight or training-data permission established. |
-| Model/data gate | PENDING — blocked | Main artifact/runtime jobs explicitly SKIPPED because rights remain unresolved. |
-| Actual recognition and inference | NOT MEASURED | No real model, authorized validation data or phone measurements. Decoder results are separate. |
-| Network/GPS collection, tracking, external sending, enforcement | OUT OF V1 | Not part of this bounded candidate. |
-| Release/on-phone acceptance | NOT MEASURED | [Controlled checklist](PHONE_TEST.md) open. |
+| Build, schema, Lint and host tests | PASS | Exact main #155, 273 JVM unit and 58 Python tests. |
+| UI/navigation, Persian RTL, theme and accessibility | PASS — synthetic emulator | #155 45 tests and 24 captures; PR15 preview-only/accessibility polish integrated. Full phone and assistive-technology acceptance unmeasured. |
+| Local explicit input, errors, cancellation and preview | PASS — synthetic | Existing decoder-only and preview tests; no model execution. |
+| Manual review/persistence and bounded existing local output | PASS — synthetic | Existing safeguards, migration, invalid-state and destination cancellation tests. Actual process death, phone persistence and document providers unmeasured. |
+| Repository worktrees | PASS — tree metadata | PR16 removed 22 gitlinks; current main `git ls-tree` has zero. No local deletion. |
+| License metadata | PASS — declarations only | Seven public declarations, six synthetic audit tests; upstream weight and data rights NOT VERIFIED. |
+| Model/data gate | BLOCKED | Owner risk acceptance SIGNED documentary only; technical gate remains blocked. |
+| Actual recognition and inference | NOT MEASURED | No actual model or independent authorized validation. Decoder metrics separate. |
+| Network/GPS/background collection, tracking, external sending, enforcement | OUT OF V1 | Not in bounded engineering scope. |
+| Physical phone or release acceptance | NOT MEASURED | [Controlled checklist](PHONE_TEST.md) remains open. |
 
-#120 source `e42d27a12f5a905c6d5b3705a02e07d490078fcb` and observed main
-`849af969f6c66008f594411b79144cd635fbfb11` have identical Git tree. Exact main
-#122 ran host checks only; use the actual [emulator-verified APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52826610723/artifacts/18272706476),
-not a different rebuilt binary.
+Exact tested main `21436426c7e5d3e34cca7021b0e060a3e9d55e31`;
+[CI #155](https://github.com/EbiThr30/iran-plate-reader/actions/runs/52868437258).
