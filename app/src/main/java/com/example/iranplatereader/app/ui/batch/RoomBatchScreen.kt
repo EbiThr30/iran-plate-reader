@@ -359,11 +359,17 @@ internal fun RoomBatchScreen(
                     else observationRows?.let { rows ->
                         if (rows.isEmpty()) Text("مشاهده‌ای ثبت نشده است.")
                         val observationsPage = reviewPage(rows, observationPage, pageSize = 10)
+                        var expandedId by remember(recordId, observationsPage.index) { mutableStateOf<String?>(null) }
                         observationsPage.records.forEach { observation ->
                             val winner = observation.id == record.result?.selectedObservationId
                             Text((if (winner) "مشاهدهٔ منتخب: " else "مشاهده: ") +
                                 isolateReviewTimeForRtl(sourceClockLabel(observation.timestampTicks, observation.timebaseNumerator, observation.timebaseDenominator)) +
                                 " | خوانش: " + observation.rawOcrText.ifBlank { "نامعلوم" })
+                            val expanded = expandedId == observation.id
+                            OutlinedButton(onClick = { expandedId = if (expanded) null else observation.id }) {
+                                Text(if (expanded) "بستن تصاویر" else "مشاهدهٔ تصاویر این لحظه")
+                            }
+                            if (expanded) ArchivedObservation(observation)
                         }
                         if (observationsPage.count > 1) Row {
                             OutlinedButton(enabled = observationsPage.index > 0, onClick = { observationPage = observationsPage.index - 1 }) { Text("قبلی") }
@@ -698,4 +704,35 @@ internal fun EvidencePreview(
     }
     if (failed) ReviewNotice("تصویر شواهد در دسترس نیست.", warning = !thumbnail)
     else if (image == null) ReviewSupportingText("در حال بارگذاری تصویر…")
+}
+
+@Composable
+private fun ArchivedObservation(row: PlateObservationEntity) = androidx.compose.runtime.key(row.id) {
+    val context = LocalContext.current.applicationContext
+    var images by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(row) {
+        try {
+            images = withContext(Dispatchers.IO) {
+                com.example.iranplatereader.app.media.EvidenceStore(context)
+                    .archivedPair(row.id, row.trackId, row.timestampTicks)
+                    ?.let { it.first.value.toString() to it.second.value.toString() }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            images = null
+        } finally {
+            loading = false
+        }
+    }
+    val pair = images
+    when {
+        loading -> Text("در حال خواندن تصاویر…")
+        pair == null -> Text("برای این لحظه تصویر بایگانی‌شده در دسترس نیست.")
+        else -> {
+            EvidencePreview(pair.first, "فریم این لحظه")
+            EvidencePreview(pair.second, "برش پلاک این لحظه", offerContrast = true)
+        }
+    }
 }

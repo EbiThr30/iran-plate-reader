@@ -45,33 +45,112 @@ internal data class DuplicatePair(
     }
 }
 
-internal data class DuplicateSnapshot(
-    val pairs: List<DuplicatePair>,
+internal data class DuplicateCounts(
     val recordsCount: Int,
     val linkedRecordCount: Int,
     val logicalRecordCount: Int,
-    val pendingCount: Int,
+    val pendingCount: Long,
 )
 
+internal fun duplicateCounts(
+    plates: Map<String, String?>,
+    decisions: Map<DuplicateKey, DuplicateDecision>,
+): DuplicateCounts {
+    var pending = 0L
+    val sizes = hashMapOf<String, Int>()
+    plates.values.forEach { plate ->
+        if (plate != null) {
+            val existing = sizes[plate] ?: 0
+            pending += existing
+            sizes[plate] = existing + 1
+        }
+    }
+    decisions.forEach { (key, action) ->
+        if (action != DuplicateDecision.UNDO && plates[key.first] != null && plates[key.first] == plates[key.second]) {
+            pending--
+        }
+    }
+    val components = DuplicateComponents(plates.keys, decisions.filterValues { it == DuplicateDecision.MERGE }.keys)
+    return DuplicateCounts(plates.size, components.linkedCount, components.logicalCount, pending)
+}
+
+internal data class DuplicatePage(val index: Long, val count: Long, val records: List<DuplicatePair>)
+
+/**
+ * Store one offset per record, never one object per possible pair. A group of N
+ * records contributes N-1 rows of lengths 1..N-1. Page seeks are logarithmic.
+ */
+internal class DuplicateIndex(
+    private val plates: Map<String, String?>,
+    decisions: Map<DuplicateKey, DuplicateDecision>,
+) {
+    private data class Row(val start: Long, val ids: List<String>, val index: Int)
+    private val rows = mutableListOf<Row>()
+    private val historical = mutableListOf<DuplicateKey>()
+    private var currentCount = 0L
+    val size get() = currentCount + historical.size
+    val counts: DuplicateCounts
+
+    init {
+        val groups = sortedMapOf<String, MutableList<String>>()
+        plates.forEach { (id, plate) -> if (plate != null) groups.getOrPut(plate) { mutableListOf() }.add(id) }
+        groups.values.forEach { group ->
+            group.sort()
+            for (i in 1 until group.size) {
+                rows.add(Row(currentCount, group, i))
+                currentCount += i
+            }
+        }
+        decisions.keys.filterTo(historical) { it.first in plates && it.second in plates && !matches(it) }
+        counts = duplicateCounts(plates, decisions)
+    }
+
+    fun matches(key: DuplicateKey): Boolean =
+        plates[key.first] != null && plates[key.first] == plates[key.second]
+
+    fun keyAt(offset: Long): DuplicateKey {
+        require(offset in 0L until size)
+        if (offset >= currentCount) return historical[(offset - currentCount).toInt()]
+        val found = rows.binarySearchBy(offset) { it.start }
+        val row = rows[if (found >= 0) found else -found - 2]
+        return DuplicateKey(row.ids[(offset - row.start).toInt()], row.ids[row.index])
+    }
+}
+
+internal class DuplicateSnapshot(
+    private val records: Map<String, DuplicateRecord>,
+    private val history: Map<DuplicateKey, List<DuplicateAudit>>,
+) {
+    private val index = DuplicateIndex(records.mapValues { candidatePlate(it.value.record.plate) },
+        history.mapValues { it.value.last().action })
+    val recordsCount get() = index.counts.recordsCount
+    val logicalRecordCount get() = index.counts.logicalRecordCount
+    val pendingCount get() = index.counts.pendingCount
+
+    fun pair(key: DuplicateKey): DuplicatePair? {
+        val first = records[key.first] ?: return null
+        val second = records[key.second] ?: return null
+        if (!index.matches(key) && key !in history) return null
+        return DuplicatePair(key, first, second, index.matches(key), history[key].orEmpty())
+    }
+
+    fun page(requested: Long, pageSize: Int = 8): DuplicatePage {
+        require(pageSize > 0)
+        val count = 1L + (index.size - 1).coerceAtLeast(0L) / pageSize
+        val page = requested.coerceIn(0L, count - 1)
+        val start = page * pageSize
+        return DuplicatePage(page, count, List(minOf(pageSize.toLong(), index.size - start).toInt()) {
+            requireNotNull(pair(index.keyAt(start + it)))
+        })
+    }
+}
+
 /** A conservative full-text plate match only, not recognition or proven vehicle identity. */
-internal fun candidatePlate(record: DuplicateRecord): String? {
-    val text = normalizePlateSearch(record.record.plate.orEmpty())
+internal fun candidatePlate(plate: String?): String? {
+    val text = normalizePlateSearch(plate.orEmpty())
     return text.takeIf { it.length in 7..10 && it.count { c -> c in '0'..'9' } >= 6 &&
         it.all { c -> c in '0'..'9' || (c in '\u0600'..'\u06ff' && c.isLetter()) } }
 }
-
-/** Bound repeated-plate candidate expansion to five nearby records, preserving cross-group suggestions. */
-internal fun suggestDuplicateKeys(records: List<DuplicateRecord>): Set<DuplicateKey> =
-    records.groupBy(::candidatePlate).filterKeys { it != null }.values.flatMap { samePlate ->
-        val ordered = samePlate.sortedWith(compareBy<DuplicateRecord> { it.batch.createdAtSeconds }
-            .thenBy { it.batch.createdAtNanos }.thenBy { it.project }
-            .thenBy { it.record.track?.firstSeenTicks ?: 0L }.thenBy { it.id })
-        ordered.flatMapIndexed { index, record ->
-            ordered.subList((index - 5).coerceAtLeast(0), index).map { other ->
-                DuplicateKey.of(record.id, other.id)
-            }
-        }
-    }.toSet()
 
 /** Logical links only. Original Room rows and evidence remain, no automatic link or delete. */
 internal class DuplicateComponents(ids: Set<String>, edges: Collection<DuplicateKey>) {

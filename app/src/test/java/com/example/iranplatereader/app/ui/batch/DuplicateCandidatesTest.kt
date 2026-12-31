@@ -15,14 +15,30 @@ class DuplicateCandidatesTest {
     @Test fun exactFullPlateOnlyAcrossGroupsAndScripts() {
         val records = listOf(record("a", "۱۲ ب ۳۴۵-۶۷"), record("b", "12ب34567", "other"),
             record("c", "12ب34568"), record("d", null), record("e", "123"), record("f", "123"))
-        assertEquals(setOf(DuplicateKey.of("a", "b")), suggestDuplicateKeys(records))
+        val index = DuplicateSnapshot(records.associateBy { it.id }, emptyMap())
+        assertEquals(DuplicateKey.of("a", "b"), index.page(0).records.single().key)
     }
 
-    @Test fun repeatedPlateSuggestionsRemainBounded() {
-        val records = (1..100).map { record("id-$it", "12ب34567") }
-        val keys = suggestDuplicateKeys(records)
-        assertTrue(keys.size <= records.size * 5)
-        assertTrue(keys.all { it.first != it.second })
+    @Test fun allPairsAccessibleEvenBeyondIntRangeWithoutPairExpansion() {
+        val plates = (1..70000).associate { it.toString().padStart(5, '0') to "12ب34567" }
+        val index = DuplicateIndex(plates, emptyMap())
+        assertEquals(2449965000L, index.counts.pendingCount)
+        assertEquals(DuplicateKey("00001", "70000"), index.keyAt(index.size - 69999))
+        assertEquals(DuplicateKey("69999", "70000"), index.keyAt(index.size - 1))
+    }
+
+    @Test fun pagesPreserveDecisionsAfterEditAndUndo() {
+        val records = (1..10).map { record("id-$it", "12ب34567") } + record("old", "12ب34568")
+        val past = DuplicateKey.of("old", "id-1")
+        val link = DuplicateKey.of("id-1", "id-9")
+        val snapshot = DuplicateSnapshot(records.associateBy { it.id }, mapOf(
+            past to listOf(DuplicateAudit(1, DuplicateDecision.KEEP_SEPARATE, 0)),
+            link to listOf(DuplicateAudit(2, DuplicateDecision.MERGE, 1), DuplicateAudit(3, DuplicateDecision.UNDO, 2))))
+        assertEquals(45L, snapshot.pendingCount)
+        assertEquals(6L, snapshot.page(0).count)
+        assertEquals(46, (0L..5L).flatMap { snapshot.page(it).records }.map { it.key }.toSet().size)
+        assertFalse(requireNotNull(snapshot.pair(past)).currentMatch)
+        assertNull(requireNotNull(snapshot.pair(link)).decision)
     }
 
     @Test fun sourceTimesOnlyCompareWithinSameProject() {

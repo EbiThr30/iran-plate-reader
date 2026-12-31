@@ -4,6 +4,8 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.zip.CRC32
+import java.util.zip.ZipFile
 
 /** The app uses a private, bounded stage before opening a user-selected destination.
  *  Never deletes that destination: a provider may have returned a pre-existing document.
@@ -17,6 +19,7 @@ object StagedFileExport {
         destination: () -> OutputStream,
         checkCancelled: () -> Unit = {},
         maxBytes: Long = MAX_STAGE_BYTES,
+        verifyZip: Boolean = false,
         build: (openStage: () -> OutputStream) -> T,
     ): T {
         require(maxBytes > 0) { "Invalid export stage limit" }
@@ -36,6 +39,7 @@ object StagedFileExport {
             }
             checkCancelled()
             check(stage.length() in 1..maxBytes) { "Empty or oversized export stage" }
+            if (verifyZip) verifyArchive(stage, checkCancelled)
             stage.inputStream().use { source ->
                 // The user-selected provider is not touched until build + close succeeded.
                 checkCancelled()
@@ -64,6 +68,34 @@ object StagedFileExport {
                 val cleanup = IOException("Temporary export cleanup failed")
                 if (failure != null) failure.addSuppressed(cleanup) else throw cleanup
             }
+        }
+    }
+
+    // Check the completed central directory and recompute each member's CRC before
+    // opening the selected URI. ZipFile alone does not guarantee a CRC check.
+    private fun verifyArchive(stage: File, checkCancelled: () -> Unit) {
+        ZipFile(stage).use { zip ->
+            val names = mutableSetOf<String>()
+            val buffer = ByteArray(COPY_BUFFER_BYTES)
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                checkCancelled()
+                val entry = entries.nextElement()
+                check(names.add(entry.name)) { "Duplicate ZIP member" }
+                val crc = CRC32()
+                var size = 0L
+                zip.getInputStream(entry).use { input ->
+                    while (true) {
+                        checkCancelled()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        crc.update(buffer, 0, n)
+                        size += n
+                    }
+                }
+                check(size == entry.size && crc.value == entry.crc) { "ZIP member failed verification" }
+            }
+            check(names.isNotEmpty()) { "Empty ZIP archive" }
         }
     }
 

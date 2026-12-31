@@ -11,6 +11,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -30,6 +32,8 @@ import kotlinx.coroutines.sync.withLock
  */
 class EvidenceStore(context: Context) : EvidenceImageSource {
     private val directory = File(context.applicationContext.filesDir, "plate-evidence")
+
+    private val archive = File(context.applicationContext.filesDir, "observation-pairs")
 
     // Test seam: inject failure into the Nth save() call (1-indexed).
     internal var failOnSaveNumber: Int? = null
@@ -66,6 +70,10 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
                     if (key !in sweptDirectories) {
                         EvidenceFileOperations.removeAbandonedTemps(key)
                         sweptDirectories.add(key)
+                    }
+                    // Preserve existing records instead of evicting evidence on a low-space device.
+                    if (directory.usableSpace < STORAGE_RESERVE + ZipExportLimits.MAX_IMAGE_BYTES) {
+                        throw EvidenceSpaceException()
                     }
                     val temporary = File.createTempFile("pending-", ".jpg.tmp", directory)
                     try {
@@ -119,6 +127,71 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
         }
     }
 
+    /** Publish before the Room transaction. Only a committed observation can resolve the pair.
+     * Each manifest binds two UUIDs to the exact observation, track and source time.
+     */
+    internal fun archivePair(
+        observationId: String, trackId: String, ticks: Long, frame: EvidenceImageId, crop: EvidenceImageId,
+    ) {
+        require(frame != crop)
+        val obs = UUID.fromString(observationId)
+        val track = UUID.fromString(trackId)
+        if ((!archive.isDirectory && !archive.mkdirs() && !archive.isDirectory) ||
+            !Files.isDirectory(archive.toPath(), LinkOption.NOFOLLOW_LINKS)) throw IOException("Archive unavailable")
+        val data = ByteBuffer.allocate(PAIR_BYTES).apply {
+            for (id in listOf(obs, track, frame.value, crop.value)) {
+                putLong(id.mostSignificantBits)
+                putLong(id.leastSignificantBits)
+            }
+            putLong(ticks)
+        }.array()
+        val tmp = File.createTempFile("pending-", ".pair.tmp", archive)
+        try {
+            FileOutputStream(tmp).use { output ->
+                output.write(data)
+                output.write(MessageDigest.getInstance("SHA-256").digest(data))
+                output.fd.sync()
+            }
+            EvidenceFileOperations.publishAtomically(tmp.toPath(), File(archive, "$obs.pair").toPath())
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** Called only when the owning observation transaction fails. */
+    internal fun forgetPair(observationId: String) {
+        File(archive, "${UUID.fromString(observationId)}.pair").delete()
+    }
+
+    /** IO dispatcher. Legacy rows, damaged manifests and mismatched associations fail closed. */
+    internal fun archivedPair(observationId: String, trackId: String, ticks: Long): Pair<EvidenceImageId, EvidenceImageId>? {
+        try {
+            if (!Files.isDirectory(archive.toPath(), LinkOption.NOFOLLOW_LINKS)) return null
+            val file = File(archive, "${UUID.fromString(observationId)}.pair").toPath()
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) != PAIR_BYTES + 32L) return null
+            val data = ByteArray(PAIR_BYTES)
+            val checksum = ByteArray(32)
+            java.io.DataInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)).use {
+                it.readFully(data)
+                it.readFully(checksum)
+            }
+            if (!MessageDigest.isEqual(checksum, MessageDigest.getInstance("SHA-256").digest(data))) return null
+            val buf = ByteBuffer.wrap(data)
+            fun nextId() = UUID(buf.long, buf.long)
+            if (nextId().toString() != observationId || nextId().toString() != trackId) return null
+            val frame = EvidenceImageId(nextId())
+            val crop = EvidenceImageId(nextId())
+            if (frame == crop || buf.long != ticks || !Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+                !Files.isRegularFile(imageFile(frame).toPath(), LinkOption.NOFOLLOW_LINKS) ||
+                !Files.isRegularFile(imageFile(crop).toPath(), LinkOption.NOFOLLOW_LINKS)) return null
+            return frame to crop
+        } catch (_: IOException) {
+            return null
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+    }
+
     /** Only incomplete temp filenames are eligible; published UUID JPEGs are never swept. */
     internal suspend fun cleanupAbandonedTemporaryFiles(): Int = withContext(Dispatchers.IO) {
         writerLock.withLock {
@@ -149,6 +222,8 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
     }
 
     private companion object {
+        const val PAIR_BYTES = 4 * 16 + 8
+        const val STORAGE_RESERVE = 64L * 1024 * 1024
         val exportEvidenceLock = Mutex()
         // The manifest has one application process. Keep a single writer lock across store instances.
         val writerLock = Mutex()
@@ -157,6 +232,8 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
 
     private fun imageFile(imageId: EvidenceImageId): File = File(directory, "${imageId.value}.jpg")
 }
+
+internal class EvidenceSpaceException : IOException("Insufficient space to save evidence")
 
 private class BoundedOutputStream(
     private val output: OutputStream,

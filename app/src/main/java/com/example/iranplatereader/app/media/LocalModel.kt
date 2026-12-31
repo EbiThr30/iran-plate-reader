@@ -234,7 +234,7 @@ internal class Engine(file: File) : Closeable {
         val lb = letterboxFor(image.width, image.height)
         val first = detections(image, lb)
         return IranianYolo.readWithRetry(first, keepUnreadable) { view ->
-            detections(image, view.fromOriginal(lb))
+            detections(image, view.fromOriginal(lb), view)
         }.mapNotNull { r ->
             val b = r.box
             if (b.x !in lb.dx..(640 - lb.dx) || b.y !in lb.dy..(640 - lb.dy)) return@mapNotNull null
@@ -243,10 +243,22 @@ internal class Engine(file: File) : Closeable {
         }
     }
 
-    private fun detections(image: Bitmap, lb: Letterbox): List<Hit> {
+    private fun detections(image: Bitmap, lb: Letterbox, view: RetryView? = null): List<Hit> {
         val canvas = Canvas(canvasImage)
         canvas.drawColor(Color.rgb(114,114,114))
         val bounds = RectF(lb.dx, lb.dy, lb.dx + image.width * lb.scale, lb.dy + image.height * lb.scale)
+        // Preserve the first-pass transform. Keep the rest of the retry canvas
+        // at the model padding value, including any overlapping plate region.
+        if (view != null && view.target != null) {
+            fun region(b: Hit) = RectF(
+                320f + (b.x - view.cx - b.w / 2) * view.scale,
+                320f + (b.y - view.cy - b.h / 2) * view.scale,
+                320f + (b.x - view.cx + b.w / 2) * view.scale,
+                320f + (b.y - view.cy + b.h / 2) * view.scale,
+            )
+            canvas.clipRect(region(view.target))
+            view.exclusions.forEach { canvas.clipOutRect(region(it)) }
+        }
         canvas.drawBitmap(image, null, bounds, paint)
         canvasImage.getPixels(pixels, 0, 640, 0, 0, 640, 640)
         for (i in pixels.indices) {

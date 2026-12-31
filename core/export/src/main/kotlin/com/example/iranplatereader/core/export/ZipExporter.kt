@@ -343,7 +343,7 @@ the JSON report retains the original values.
             "آخرین زمان در منبع",
             "تعداد مشاهده",
             "تصمیم‌های تکراری",
-            "زمان مشاهدات در منبع",
+            "تاریخچه مشاهدات در منبع",
         )
     private fun writeCsv(output: OutputStream, session: ExportSession, files: List<EvidenceFiles>,
                          archiveLinks: Boolean = true) {
@@ -433,6 +433,7 @@ the JSON report retains the original values.
             "cropImageId" to evidence.association.plateCrop.toString(),
             "observationId" to record.selectedObservationId?.toString(),
             "duplicateDecisions" to evidence.association.duplicateDecisions,
+            "observationCount" to evidence.association.observationCount?.toString(),
             "observationTimes" to evidence.association.observationTimes,
         )
         val values = fields.entries.joinToString(",") { (key, value) ->
@@ -535,16 +536,36 @@ the JSON report retains the original values.
     private fun writeWorksheet(output: OutputStream, session: ExportSession, files: List<EvidenceFiles>,
                                archiveLinks: Boolean) {
         output.utf8("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><cols><col min="14" max="15" width="16" customWidth="1"/></cols><sheetData>""")
-        output.utf8(buildString {
-            appendXlsxRow(1, tableHeader, false)
-        })
+        // Preserve the two fixed history columns and drawing anchors. Overflow
+        // continues to the right in numbered columns, never past Excel's cell limit.
+        val decisions = files.maxOfOrNull { it.association.duplicateDecisions?.length ?: 0 } ?: 0
+        val observations = files.maxOfOrNull { it.association.observationTimes?.length ?: 0 } ?: 0
+        val extraDecisions = (decisions - 1).coerceAtLeast(0) / 30000
+        val extraObservations = (observations - 1).coerceAtLeast(0) / 30000
+        require(tableHeader.size + extraDecisions + extraObservations <= 16384)
+        val titles = tableHeader + List(extraDecisions) { "تصمیم‌ها • ${it + 2}" } +
+            List(extraObservations) { "مشاهدات • ${it + 2}" }
+        output.utf8(buildString { appendXlsxRow(1, titles, false) })
         session.recordList.forEachIndexed { index, record ->
             checkCancelled()
             val item = files[index]
             output.utf8(buildString {
                 val reference = if (archiveLinks) item.archiveReference
                     else "xl/media/image${index * 2 + 1}.jpg;xl/media/image${index * 2 + 2}.jpg"
-                appendXlsxRow(index + 2, recordValues(session, record, item, reference), true)
+                val values = recordValues(session, record, item, reference).toMutableList()
+                for ((column, extra) in listOf(tableHeader.size - 2 to extraDecisions, tableHeader.size - 1 to extraObservations)) {
+                    val value = values[column]
+                    var start = 0
+                    repeat(extra + 1) { part ->
+                        var end = minOf(start + 30001, value?.length ?: 0)
+                        if (end > start && value != null && value[end - 1].isHighSurrogate()) end--
+                        val fragment = if (end == start) null else value?.substring(start, end)
+                        if (part == 0) values[column] = fragment else values.add(fragment)
+                        start = end
+                    }
+                    check(start == (value?.length ?: 0))
+                }
+                appendXlsxRow(index + 2, values, true)
             })
         }
         output.utf8("</sheetData><drawing r:id=\"rId1\"/></worksheet>")

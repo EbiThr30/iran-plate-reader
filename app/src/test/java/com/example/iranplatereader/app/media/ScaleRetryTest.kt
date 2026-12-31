@@ -54,7 +54,7 @@ class ScaleRetryTest {
 
     @Test fun noRetryOnBlankValidAmbiguousOrUnsupportedInput() {
         for (first in listOf(
-            emptyList(), glyphs + plate, listOf(plate, plate.copy(x = 490f)), glyphs.dropLast(1),
+            emptyList(), glyphs + plate, glyphs.dropLast(1),
             glyphs.dropLast(1) + glyphs.last().copy(y = 190f),
             listOf(plate, glyphs.first().copy(label = 35)),
         )) {
@@ -76,5 +76,59 @@ class ScaleRetryTest {
                 assertEquals(265f, box.y, .001f)
             }
         }
+    }
+
+    @Test fun validNeighborDoesNotSuppressRetryAndUnsupportedGlyphIsLocal() {
+        val other = plate.copy(x = 440f)
+        val invalid = plate.copy(y = 310f)
+        val first = listOf(plate, other, invalid) + glyphs +
+            glyphs.first().copy(x = 360f) + glyphs.first().copy(y = 310f, label = 40)
+        val calls = mutableListOf<Hit?>()
+        val result = IranianYolo.readWithRetry(first, true) { view ->
+            calls += view.target
+            glyphs.map { view.project(it.copy(x = it.x + 280f)) }
+        }
+        assertEquals(listOf(other), calls)
+        assertEquals(listOf(plate, other, invalid), result.map { it.box })
+        assertEquals(listOf(true, true, false), result.map { it.valid })
+        assertEquals("", result.last().text)
+    }
+
+    @Test fun independentEmptyRegionsKeepOnlySuccessfulRetryWhenReviewDisabled() {
+        val other = plate.copy(x = 490f)
+        var calls = 0
+        val result = IranianYolo.readWithRetry(listOf(plate, other), false) { view ->
+            calls++
+            if (view.target == plate) emptyList()
+            else glyphs.map { view.project(it.copy(x = it.x + 330f)) }
+        }
+        assertEquals(2, calls)
+        assertEquals(other, result.single().box)
+        assertTrue(result.single().valid)
+    }
+
+    @Test fun overlappingNeighborCannotSupplyMissingDigitEvenIfOverlappingOnlyGlyphEdge() {
+        val other = plate.copy(x = 370f) // starts at 250, last glyph center 245 and right edge 254
+        val result = IranianYolo.readWithRetry(listOf(plate, other) + glyphs.dropLast(1), true) { view ->
+            if (view.target == plate) {
+                assertEquals(listOf(other), view.exclusions)
+                glyphs.map { view.project(it) }
+            } else emptyList()
+        }
+        assertEquals(2, result.size)
+        assertTrue(result.none { it.valid })
+        assertEquals("12ب3456", result.first().text)
+        assertTrue(IranianYolo.read(listOf(plate, other) + glyphs, true).none { it.valid })
+    }
+
+    @Test fun excessiveCandidatesBoundZoomCostWithoutDroppingReviewEvidence() {
+        val boxes = List(48) { i ->
+            plate.copy(x = 40f + (i % 8) * 80f, y = 40f + (i / 8) * 80f, w = 64f, h = 16f)
+        }
+        var calls = 0
+        val review = IranianYolo.readWithRetry(boxes, true) { calls++; emptyList() }
+        assertEquals(8, calls)
+        assertEquals(boxes, review.map { it.box })
+        assertTrue(review.none { it.valid })
     }
 }

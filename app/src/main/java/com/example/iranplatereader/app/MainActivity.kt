@@ -229,7 +229,14 @@ internal fun OperationalNavigation(
                     val state by videoImport.state.collectAsState()
                     Dashboard(navigate, state.decodeStatus)
                 }
-                composable(Screen.IMPORT.name) { ImportScreen(videoImport, navigate, featurePolicy) }
+                composable(Screen.IMPORT.name) {
+                    ImportScreen(videoImport, navigate, featurePolicy) { id ->
+                        navController.navigate("prior/${android.net.Uri.encode(id)}")
+                    }
+                }
+                composable("prior/{batchId}") { entry ->
+                    RoomBatchScreen(showGroupDateFilter = false, initialBatchId = entry.arguments?.getString("batchId"))
+                }
                 composable(Screen.RESULTS.name) { RoomBatchScreen(showGroupDateFilter = false) }
                 composable(Screen.REPORTS.name) { RoomBatchScreen(pageTitle = "گزارش و خروجی") }
                 composable(Screen.HISTORY.name) { RoomBatchScreen(pageTitle = "تاریخچه", historyView = true) }
@@ -374,7 +381,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    var counts by remember { mutableStateOf<List<Int?>?>(null) }
+    var counts by remember { mutableStateOf<List<Number?>?>(null) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
     var refreshRequest by remember { mutableIntStateOf(0) }
@@ -401,9 +408,9 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
                 counts = withContext(Dispatchers.IO) {
                     val database = LocalUiDatabase.get(context)
                     val stats = database.plateEntryDao().dashboardCounts()
-                    val links = try {
+                    val links = if (decoding) null else try {
                         com.example.iranplatereader.app.ui.batch.DuplicateWorkflow(context, database)
-                            .use { it.refresh() }.takeIf { it.recordsCount == stats.total }
+                            .use { it.dashboard() }.takeIf { it.recordsCount == stats.total }
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (_: Exception) { null }
@@ -482,8 +489,9 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
         Text(when {
             loading -> if (counts == null) "در حال خواندن آمار محلی…" else "در حال به‌روزرسانی؛ آخرین آمار نمایش داده شده است."
             loadError -> "آمار ذخیره‌شده در دسترس نیست."
+            decoding -> "آمار تکراری‌ها و پیوندها پس از توقف پردازش به‌روز می‌شود."
             // An empty state is valid only after the local snapshot succeeds; unknown/error take precedence.
-            counts?.firstOrNull() == 0 -> "هنوز رکوردی در حافظهٔ محلی ثبت نشده است."
+            counts?.firstOrNull()?.toInt() == 0 -> "هنوز رکوردی در حافظهٔ محلی ثبت نشده است."
             else -> "آخرین آمار خوانده‌شده از حافظهٔ محلی"
         }, color = if (loadError) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
             modifier = if (!loading && !decoding) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier)
@@ -512,6 +520,7 @@ private fun ImportScreen(
     videoImport: VideoImportViewModel,
     navigate: (Screen) -> Unit,
     featurePolicy: DemoFeaturePolicy,
+    openPrevious: (String) -> Unit,
 ) = Page("انتخاب ورودی") {
     val state by videoImport.state.collectAsState()
     val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
@@ -531,6 +540,15 @@ private fun ImportScreen(
     state.metadata?.let {
         GlassPanel {
             SectionLead(R.drawable.lpi_ic_file, "ویدئوی انتخاب‌شده")
+            if (state.decodeStatus == DecodeStatus.IDLE) state.previousImport?.let { prior ->
+                Text("این ویدئو قبلاً پردازش شده است. ${prior.decodedFrames} فریم، ${prior.recognized} مورد برای بازبینی")
+                prior.projectId?.let { id ->
+                    OutlinedButton(onClick = { openPrevious(id) }, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("previous_video_results")) {
+                        Text("نمایش نتایج قبلی همین ویدئو")
+                    }
+                }
+            }
             when (state.recognitionMode) {
                 VideoRecognitionMode.NOT_STARTED -> Text(
                     if (com.example.iranplatereader.app.media.LocalModel.activationAllowed)
@@ -608,7 +626,7 @@ private fun ImportScreen(
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 DecodeStatus.IDLE -> Button(onClick = videoImport::startOrResume,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
-                    Text("شروع رمزگشایی فریم‌ها")
+                    Text(if (state.previousImport == null) "شروع رمزگشایی فریم‌ها" else "پردازش دوباره از ابتدا")
                 }
             }
             if (!busy && canDismissPreview(state.decodeStatus)) {

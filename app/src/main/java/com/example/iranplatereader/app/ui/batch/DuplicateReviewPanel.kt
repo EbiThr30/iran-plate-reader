@@ -40,7 +40,7 @@ internal fun DuplicateReviewPanel(database: PlateReaderDatabase, inMemory: Boole
     var selected by remember { mutableStateOf<DuplicateKey?>(null) }
     var busy by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf(false) }
-    var pageIndex by remember { mutableStateOf(0) }
+    var pageIndex by remember { mutableStateOf(0L) }
     var confirm by remember(selected) { mutableStateOf<DuplicateDecision?>(null) }
 
     suspend fun load() {
@@ -55,7 +55,7 @@ internal fun DuplicateReviewPanel(database: PlateReaderDatabase, inMemory: Boole
     LaunchedEffect(workflow) { load() }
 
     ReviewPanel("مقایسهٔ رکوردهای احتمالی تکراری", Modifier.testTag("duplicate_panel")) {
-        ReviewSupportingText("پیشنهادها بر پایهٔ پلاک کامل یکسان با حداکثر پنج همسایهٔ نزدیک هستند. این فقط نشانه است، نه اثبات هویت خودرو یا رویداد.")
+        ReviewSupportingText("پیشنهادها بر پایهٔ پلاک کامل یکسان در تمام سوابق هستند. این فقط نشانه است، نه اثبات هویت خودرو یا رویداد.")
         ReviewSupportingText("ادغام فقط یک پیوند منطقی ایجاد می‌کند؛ هر دو کارت، شواهد، اطلاعات و خروجی‌ها مستقل باقی می‌مانند.")
         if (busy) ReviewNotice("در حال بررسی سوابق…", announce = true)
         if (error) ReviewNotice("خواندن یا ثبت تصمیم تأیید نشد. وضعیت را دوباره بارگذاری کنید.", warning = true)
@@ -67,7 +67,7 @@ internal fun DuplicateReviewPanel(database: PlateReaderDatabase, inMemory: Boole
         val data = snapshot
         if (data != null && !busy && !error) {
             Text("در انتظار تصمیم: ${data.pendingCount} | رکورد اصلی: ${data.recordsCount} | گروه منطقی: ${data.logicalRecordCount}")
-            val pair = data.pairs.firstOrNull { it.key == selected }
+            val pair = selected?.let(data::pair)
             if (pair != null) {
                 OutlinedButton(onClick = { selected = null }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("بازگشت به فهرست پیشنهادها")
@@ -121,8 +121,8 @@ internal fun DuplicateReviewPanel(database: PlateReaderDatabase, inMemory: Boole
                     }
                 }
             } else {
-                val page = reviewPage(data.pairs, pageIndex, pageSize = 8)
-                if (data.pairs.isEmpty()) ReviewNotice("پیشنهاد یا تصمیم قابل نمایش وجود ندارد.")
+                val page = data.page(pageIndex)
+                if (page.records.isEmpty()) ReviewNotice("پیشنهاد یا تصمیم قابل نمایش وجود ندارد.")
                 page.records.forEach { candidate ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(reviewPlateLabel(candidate.first.record.plate), style = MaterialTheme.typography.titleMedium)

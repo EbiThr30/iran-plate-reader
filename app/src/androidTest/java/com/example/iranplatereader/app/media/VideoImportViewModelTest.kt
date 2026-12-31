@@ -287,6 +287,96 @@ class VideoImportViewModelTest {
         } finally { store.clear() }
     }
 
+    @Test
+    fun failedReplacementPreservesRestoredCheckpointAndGrantEvenWhenRestoreIsPending() =
+        withPersistableVideoGrant("synthetic.mp4") { uri ->
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            val resolver = context.contentResolver
+            val store = DecodeResumeStore(context)
+            val digest = runBlocking {
+                requireNotNull(resolver.openInputStream(uri)).use { sourceFingerprint(it) }
+            }
+            val saved = SavedDecode(uri, digest, DecodeCheckpoint(1, 42))
+            val bad = File.createTempFile("bad-replacement-", ".mp4", context.cacheDir)
+            try {
+                assertTrue(store.save(saved))
+                lateinit var model: VideoImportViewModel
+                instrumentation.runOnMainSync {
+                    model = VideoImportViewModel(context.applicationContext as Application)
+                    model.select(Uri.fromFile(bad))
+                }
+                repeat(2) { pass ->
+                    if (pass == 1) instrumentation.runOnMainSync { model.select(Uri.fromFile(bad)) }
+                    val state = awaitState(model) { !it.reading }
+                    assertNotNull(state.error)
+                    assertEquals(DecodeStatus.PAUSED, state.decodeStatus)
+                    assertEquals(saved.checkpoint, state.checkpoint)
+                    assertEquals(saved, store.load())
+                    assertTrue(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+                }
+                instrumentation.runOnMainSync { model.cancel() }
+                assertNull(store.load())
+            } finally {
+                store.clear()
+                bad.delete()
+            }
+        }
+
+    @Test
+    fun cancellingReplacementLeavesIncumbentAndItsPermissionIntact() =
+        withPersistableVideoGrant("synthetic.mp4") { uri ->
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            val resolver = context.contentResolver
+            val store = DecodeResumeStore(context)
+            val digest = runBlocking {
+                requireNotNull(resolver.openInputStream(uri)).use { sourceFingerprint(it) }
+            }
+            val saved = SavedDecode(uri, digest, DecodeCheckpoint(1, 42))
+            try {
+                assertTrue(store.save(saved))
+                lateinit var model: VideoImportViewModel
+                instrumentation.runOnMainSync {
+                    model = VideoImportViewModel(context.applicationContext as Application)
+                    model.select(uri)
+                    model.cancel()
+                }
+                val restored = awaitState(model) { !it.reading }
+                assertEquals(saved.checkpoint, restored.checkpoint)
+                instrumentation.runOnMainSync {
+                    model.select(uri)
+                    model.cancel()
+                }
+                assertEquals(restored, model.state.value)
+                assertEquals(saved, store.load())
+                assertTrue(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+                instrumentation.runOnMainSync { model.cancel() }
+            } finally { store.clear() }
+        }
+
+    @Test
+    fun renamedCopyFindsCompletedImportAndCanBeReprocessed() = withSyntheticVideo { context, uri ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = context.applicationContext as Application
+        val copy = File.createTempFile("renamed-", ".mp4", context.cacheDir)
+        try {
+            File(requireNotNull(uri.path)).copyTo(copy, overwrite = true)
+            for (file in listOf(uri, Uri.fromFile(copy))) {
+                val model = VideoImportViewModel(app)
+                instrumentation.runOnMainSync { model.select(file) }
+                val ready = awaitState(model) { !it.reading }
+                if (file != uri) assertEquals(5L, ready.previousImport?.decodedFrames)
+                instrumentation.runOnMainSync { model.startOrResume() }
+                val end = awaitState(model) { it.decodeStatus in setOf(DecodeStatus.COMPLETE, DecodeStatus.ERROR) }
+                assertEquals(DecodeStatus.COMPLETE, end.decodeStatus)
+                assertEquals(5L, end.decodedFrames)
+            }
+        } finally {
+            copy.delete()
+        }
+    }
+
     private fun withPersistableVideoGrant(name: String, action: (Uri) -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val uri = Uri.parse("content://com.example.iranplatereader.test.video/$name")

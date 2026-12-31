@@ -38,19 +38,19 @@ internal class DuplicateAuditStore(context: Context, inMemory: Boolean = false) 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
         error("Unsupported duplicate audit migration")
 
-    fun sync(keys: Set<DuplicateKey>) {
-        val sql = writableDatabase
-        sql.beginTransaction()
-        try {
-            keys.forEach { key ->
-                val values = ContentValues().apply {
-                    put("first_id", key.first); put("second_id", key.second)
-                    put("discovered_ms", System.currentTimeMillis())
-                }
-                sql.insertWithOnConflict("candidates", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+    fun latestDecisions(): Map<DuplicateKey, DuplicateDecision> {
+        val result = mutableMapOf<DuplicateKey, DuplicateDecision>()
+        readableDatabase.rawQuery("""
+            SELECT d.first_id, d.second_id, d.action FROM decisions d
+            JOIN (SELECT MAX(sequence) AS seq FROM decisions GROUP BY first_id, second_id) latest
+            ON d.sequence = latest.seq
+        """, null).use { cursor ->
+            while (cursor.moveToNext()) {
+                result[DuplicateKey(cursor.getString(0), cursor.getString(1))] =
+                    DuplicateDecision.valueOf(cursor.getString(2))
             }
-            sql.setTransactionSuccessful()
-        } finally { sql.endTransaction() }
+        }
+        return result
     }
 
     fun history(db: SQLiteDatabase = readableDatabase): Map<DuplicateKey, List<DuplicateAudit>> {
@@ -64,6 +64,28 @@ internal class DuplicateAuditStore(context: Context, inMemory: Boolean = false) 
                 }
             }
         return history
+    }
+
+    /** Local pair numbers group successive actions without revealing an unselected partner. */
+    fun selectedHistory(selected: Set<String>): Map<String, String> {
+        val output = mutableMapOf<String, StringBuilder>()
+        val numbers = mutableMapOf<DuplicateKey, Int>()
+        readableDatabase.rawQuery("SELECT first_id,second_id,action,decided_ms FROM decisions ORDER BY sequence", null)
+            .use { cursor ->
+                while (cursor.moveToNext()) {
+                    val key = DuplicateKey(cursor.getString(0), cursor.getString(1))
+                    if (key.first !in selected && key.second !in selected) continue
+                    val number = numbers.getOrPut(key) { numbers.size + 1 }
+                    for (id in listOf(key.first, key.second)) {
+                        if (id !in selected) continue
+                        val events = output.getOrPut(id) { StringBuilder() }
+                        if (events.isNotEmpty()) events.append(" | ")
+                        events.append("pair-").append(number).append(':').append(cursor.getString(2))
+                            .append('@').append(cursor.getLong(3))
+                    }
+                }
+            }
+        return output.mapValues { it.value.toString() }
     }
 
     fun decide(key: DuplicateKey, expectedSequence: Long?, action: DuplicateDecision, ids: Set<String>) {
@@ -86,6 +108,12 @@ internal class DuplicateAuditStore(context: Context, inMemory: Boolean = false) 
                 put("first_id", key.first); put("second_id", key.second)
                 put("action", action.name); put("decided_ms", System.currentTimeMillis())
             }
+            // Persist only comparisons with a decision, atomically with the audit event.
+            sql.insertWithOnConflict("candidates", null, ContentValues().apply {
+                put("first_id", key.first)
+                put("second_id", key.second)
+                put("discovered_ms", System.currentTimeMillis())
+            }, SQLiteDatabase.CONFLICT_IGNORE)
             sql.insertOrThrow("decisions", null, values)
             sql.setTransactionSuccessful()
         } finally { sql.endTransaction() }
@@ -122,21 +150,12 @@ internal class DuplicateWorkflow(
         }
     }
 
-    private fun snapshot(records: List<DuplicateRecord>): DuplicateSnapshot {
-        val ids = records.associateBy { it.id }
-        val current = suggestDuplicateKeys(records)
-        store.sync(current)
-        val history = store.history()
-        // Old resolved comparisons remain inspectable even if OCR was edited later.
-        val pairs = (current + history.keys).mapNotNull { key ->
-            val first = ids[key.first] ?: return@mapNotNull null
-            val second = ids[key.second] ?: return@mapNotNull null
-            DuplicatePair(key, first, second, key in current, history[key].orEmpty())
-        }.sortedWith(compareBy<DuplicatePair> { it.decision != null }.thenByDescending { it.currentMatch }
-            .thenBy { it.key.first }.thenBy { it.key.second })
-        val components = DuplicateComponents(ids.keys, pairs.filter { it.decision == DuplicateDecision.MERGE }.map { it.key })
-        return DuplicateSnapshot(pairs, ids.size, components.linkedCount, components.logicalCount,
-            pairs.count { it.decision == null && it.currentMatch })
+    private fun snapshot(records: List<DuplicateRecord>) =
+        DuplicateSnapshot(records.associateBy { it.id }, store.history())
+
+    suspend fun dashboard(): DuplicateCounts = withContext(Dispatchers.IO) {
+        val plates = database.plateEntryDao().duplicatePlates().associate { it.id to candidatePlate(it.plate) }
+        duplicateCounts(plates, store.latestDecisions())
     }
 
     suspend fun refresh(): DuplicateSnapshot = withContext(Dispatchers.IO) { snapshot(records()) }
@@ -148,7 +167,7 @@ internal class DuplicateWorkflow(
             database.withTransaction {
                 val records = records()
                 val current = snapshot(records)
-                val pair = current.pairs.singleOrNull { it.key == expected.key }
+                val pair = current.pair(expected.key)
                 require(pair == expected) { "Review data changed; reload comparison" }
                 require(action == DuplicateDecision.UNDO || expected.currentMatch)
                 store.decide(expected.key, expected.latest?.sequence, action, records.map { it.id }.toSet())

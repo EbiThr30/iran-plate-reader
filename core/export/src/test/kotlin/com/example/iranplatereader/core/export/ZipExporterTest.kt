@@ -45,6 +45,33 @@ class ZipExporterTest {
     )
 
     @Test
+    fun completeLongHistoriesFitExcelCellsAndKeepImagePositions() {
+        val record = record(7).copy(status = RecognitionStatus.HUMAN_CONFIRMED)
+        val observations = (1..4000).joinToString("|") { "observation-$it" }
+        val actions = "pair-1:MERGE@1 | pair-1:UNDO@2 | ".repeat(1200)
+        val evidence = association().copy(observationTimes = observations, duplicateDecisions = actions)
+        val images = mapOf(evidence.bestFrame to jpeg(Color.RED), evidence.plateCrop to jpeg(Color.BLUE))
+        val session = ExportSession(ProjectId.newId(), listOf(record))
+        val output = ByteArrayOutputStream()
+        ZipExporter(destination(output), source(images), mapOf(record.id to evidence)).exportStreaming(session)
+        val entries = unzip(output.toByteArray())
+        val csv = entries.getValue("PlateReport/report.csv").toText()
+        assertTrue(csv.contains(observations))
+        assertTrue(csv.contains(actions))
+        val workbook = unzip(entries.getValue("PlateReport/report.xlsx"))
+        val sheet = parseXml(workbook.getValue("xl/worksheets/sheet1.xml"))
+        val cells = sheet.getElementsByTagNameNS("http://schemas.openxmlformats.org/spreadsheetml/2006/main", "c")
+        val values = (0 until cells.length).associate { i ->
+            val cell = cells.item(i) as Element
+            assertTrue(cell.textContent.length <= 32767)
+            cell.getAttribute("r") to cell.textContent
+        }
+        assertEquals(actions, values.getValue("AA2") + values.getValue("AC2"))
+        assertEquals(observations, values.getValue("AB2") + values.getValue("AD2") + values.getValue("AE2"))
+        assertArrayEquals(images.getValue(evidence.bestFrame), workbook.getValue("xl/media/image1.jpg"))
+    }
+
+    @Test
     fun `standalone workbook embeds the matching pair and source time`() {
         val output = ByteArrayOutputStream()
         val record = record(1)

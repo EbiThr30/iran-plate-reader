@@ -225,8 +225,19 @@ data class DashboardCounts(
     val recognized: Int, val unreadable: Int, val observations: Int, val tracks: Int,
 )
 
+data class DuplicatePlateRow(val id: String, val plate: String?)
+
 @Dao
 interface PlateEntryDao {
+    @Query("""
+        SELECT e.id, COALESCE(e.manual_plate_text, r.plate_text) AS plate
+        FROM plate_entries e JOIN batches b ON b.id = e.batch_id
+        LEFT JOIN vehicle_tracks t ON t.id = e.track_id AND t.project_id = b.project_id
+        LEFT JOIN vehicle_results r ON r.id = e.vehicle_result_id AND r.track_id = t.id
+    """)
+    suspend fun duplicatePlates(): List<DuplicatePlateRow>
+
+
     @Query("""
         SELECT COUNT(*) AS total,
             COUNT(CASE WHEN e.review_status = 'needs_review' THEN 1 END) AS pending,

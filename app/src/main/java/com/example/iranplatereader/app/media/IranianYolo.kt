@@ -8,6 +8,8 @@ import kotlin.math.*
 internal data class Hit(val label: Int, val score: Float, val x: Float, val y: Float, val w: Float, val h: Float) {
     fun contains(c: Hit) = abs(c.x - x) <= w/2 && abs(c.y - y) <= h/2
 
+    fun intersects(b: Hit) = abs(x - b.x) < (w + b.w) / 2 && abs(y - b.y) < (h + b.h) / 2
+
     fun overlaps(b: Hit): Boolean {
         val width = min(x+w/2, b.x+b.w/2) - max(x-w/2, b.x-b.w/2)
         val height = min(y+h/2, b.y+b.h/2) - max(y-h/2, b.y-b.h/2)
@@ -19,7 +21,10 @@ internal data class Hit(val label: Int, val score: Float, val x: Float, val y: F
 internal class Reading(val box: Hit, val text: String, val confidence: Float, val valid: Boolean = true)
 
 /** A second view of the same frame in 640×640 coordinates. No cropped bitmap is retained. */
-internal data class RetryView(val cx: Float, val cy: Float, val scale: Float) {
+internal data class RetryView(
+    val cx: Float, val cy: Float, val scale: Float,
+    val target: Hit? = null, val exclusions: List<Hit> = emptyList(),
+) {
     fun fromOriginal(lb: Letterbox) = Letterbox(
         lb.scale * scale, 320f + (lb.dx - cx) * scale, 320f + (lb.dy - cy) * scale,
     )
@@ -32,6 +37,9 @@ internal data class RetryView(val cx: Float, val cy: Float, val scale: Float) {
 
 // The single-stage model locates plates and glyphs, never whole vehicles.
 internal object IranianYolo {
+    // A pathological output can retain up to 1000 boxes. Limit only the
+    // extra ONNX work, never the number of preserved first-pass observations.
+    private const val MAX_ZOOMS_PER_FRAME = 8
     private const val labels = "0123456789ابپتثجدسشصطظعفقکگلمنوهیز"
     private val parser = ConfigurablePlateParser()
 
@@ -66,41 +74,52 @@ internal object IranianYolo {
     fun read(hits: List<Hit>, keepUnreadable: Boolean = false) =
         readKept(suppressDuplicates(hits), keepUnreadable)
 
-    /**
-     * Retry at most once, only for a single unambiguous region. A real detector box and
-     * all eight glyphs from one pass are mandatory. Never splice text or infer a box.
-     */
+    /** One independent zoom per eligible region. Never splice glyphs across passes. */
     fun readWithRetry(first: List<Hit>, keepUnreadable: Boolean, detect: (RetryView) -> List<Hit>): List<Reading> {
-        val initial = readKept(first, keepUnreadable)
-        if (initial.any { it.valid }) return initial
         val boxes = first.filter { it.label == 0 }
-        val glyphs = first.filter { it.label != 0 }.sortedBy { it.x }
-        if (boxes.size > 1 || glyphs.any { it.label !in 1..labels.length }) return initial
-        val plate = boxes.singleOrNull()
-        val candidate = if (plate != null) {
-            // A distant plate was located, but some characters were missed.
-            if (plate.w !in 48f..240f || plate.w / plate.h !in 2f..8f ||
-                glyphs.any { !plate.contains(it) } || glyphs.size > 8) return initial
-            val view = RetryView(plate.x, plate.y, (400f / plate.w).coerceAtMost(6f))
+        val glyphs = first.filter { it.label != 0 }
+        if (boxes.isEmpty()) return recoverCloseup(glyphs.sortedBy { it.x }, detect)
+
+        // NMS returns descending confidence; only eligible retries spend budget.
+        var remaining = MAX_ZOOMS_PER_FRAME
+        return readKept(first, true).mapNotNull { original ->
+            val plate = original.box
+            val fallback = original.takeIf { keepUnreadable || it.text.isNotEmpty() }
+            if (remaining == 0 || original.valid || plate.w !in 48f..240f || plate.w / plate.h !in 2f..8f) {
+                return@mapNotNull fallback
+            }
+            val local = glyphs.filter(plate::contains)
+            if (local.size > 8 || local.any { it.label !in 1..labels.length } ||
+                (local.isNotEmpty() && original.text.isEmpty())) return@mapNotNull fallback
+
+            val neighbors = boxes.filter { it !== plate && it.intersects(plate) }
+            val view = RetryView(plate.x, plate.y, (400f / plate.w).coerceAtMost(6f), plate, neighbors)
+            remaining--
             val second = detect(view).map(view::toFirst)
-            if (second.any { it.label == 0 && !it.overlaps(plate) }) return initial
-            listOf(plate) + second.filter { it.label != 0 }
-        } else {
-            // Close-up: a complete row is visible, but not the enclosing plate.
-            if (glyphs.size != 8 || glyphs[2].label <= 10 ||
-                glyphs.filterIndexed { i, _ -> i != 2 }.any { it.label > 10 }) return initial
-            val span = glyphs.last().x - glyphs.first().x
-            val top = glyphs.minOf { it.y }
-            val bottom = glyphs.maxOf { it.y }
-            if (span < 100f || bottom - top > span * .15f ||
-                glyphs.zipWithNext().any { (a, b) -> b.x - a.x !in span * .05f..span * .26f }) return initial
-            val view = RetryView((glyphs.first().x + glyphs.last().x) / 2, (top + bottom) / 2, 72f / span)
-            val box = detect(view).singleOrNull { it.label == 0 }?.let(view::toFirst) ?: return initial
-            if (box.w / box.h !in 2f..8f || box.w > span * 1.65f || !glyphs.all(box::contains)) return initial
-            listOf(box) + glyphs
+            if (second.any { it.label == 0 && plate.intersects(it) && !it.overlaps(plate) }) {
+                return@mapNotNull fallback
+            }
+            val row = second.filter { it.label != 0 && plate.contains(it) }
+            if (row.size != 8 || row.any { c -> boxes.any { it !== plate && it.intersects(c) } }) {
+                return@mapNotNull fallback
+            }
+            readKept(row + plate, false).singleOrNull()?.takeIf { it.valid } ?: fallback
         }
-        val recovered = readKept(candidate, false).singleOrNull() ?: return initial
-        return if (recovered.valid) listOf(recovered) else initial
+    }
+
+    private fun recoverCloseup(glyphs: List<Hit>, detect: (RetryView) -> List<Hit>): List<Reading> {
+        // A complete row is visible, but not the enclosing plate.
+        if (glyphs.size != 8 || glyphs[2].label !in 11..labels.length ||
+            glyphs.filterIndexed { i, _ -> i != 2 }.any { it.label !in 1..10 }) return emptyList()
+        val span = glyphs.last().x - glyphs.first().x
+        val top = glyphs.minOf { it.y }
+        val bottom = glyphs.maxOf { it.y }
+        if (span < 100f || bottom - top > span * .15f ||
+            glyphs.zipWithNext().any { (a, b) -> b.x - a.x !in span * .05f..span * .26f }) return emptyList()
+        val view = RetryView((glyphs.first().x + glyphs.last().x) / 2, (top + bottom) / 2, 72f / span)
+        val box = detect(view).singleOrNull { it.label == 0 }?.let(view::toFirst) ?: return emptyList()
+        if (box.w / box.h !in 2f..8f || box.w > span * 1.65f || !glyphs.all(box::contains)) return emptyList()
+        return readKept(glyphs + box, false).filter { it.valid }
     }
 
     private fun readKept(kept: List<Hit>, keepUnreadable: Boolean): List<Reading> {
@@ -114,7 +133,7 @@ internal object IranianYolo {
             }
             if (chars.isEmpty() || chars.size > 12 || competingGlyphs ||
                 chars.any { c -> c.label !in 1..labels.length ||
-                    plates.any { it !== plate && it.contains(c) } }) {
+                    plates.any { it !== plate && it.intersects(c) } }) {
                 // A video can have a real box with no safe OCR. Save the location for manual review.
                 return@mapNotNull if (keepUnreadable) Reading(plate, "", plate.score, false) else null
             }

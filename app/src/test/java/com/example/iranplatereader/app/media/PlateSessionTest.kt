@@ -262,6 +262,36 @@ class PlateSessionTest {
         assertEquals(2, db.vehicleTrackDao().getByProject(projectId).size)
     }
 
+    @Test fun retainedPairsRemainBoundToTheirOwnTrackAndTimeAfterManualEdit() =
+        withSession { session, db, store, bitmap ->
+            val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+            val reading = Reading(box, "12ب34567", .65f)
+            session.record(db, store, bitmap, 0, reading)
+            val repo = RoomBatchRepository(db, store)
+            val batch = db.batchDao().getAll().single()
+            val original = repo.load(batch.id).records.single()
+            repo.savePlate(original.entry.id, "12ب34568")
+            session.record(db, store, bitmap, 100_000, Reading(box, reading.text, .99f))
+            session.record(db, store, bitmap, 200_000, Reading(box, reading.text, .5f))
+            val updated = repo.load(batch.id).records.single()
+            assertEquals(original.result, updated.result)
+            assertEquals("12ب34568", updated.plate)
+            val track = requireNotNull(updated.result).trackId
+            val observations = db.plateObservationDao().getByTrackInTimestampOrder(track)
+            assertEquals(3, observations.size)
+            val reopened = EvidenceStore(ApplicationProvider.getApplicationContext<Context>())
+            val pairs = observations.map { obs ->
+                assertNull(reopened.archivedPair(obs.id, track, obs.timestampTicks + 1))
+                assertNull(reopened.archivedPair(obs.id, "wrong", obs.timestampTicks))
+                val pair = requireNotNull(reopened.archivedPair(obs.id, track, obs.timestampTicks))
+                requireNotNull(reopened.openImage(pair.first)).inputStream.use { assertTrue(it.read() >= 0) }
+                requireNotNull(reopened.openImage(pair.second)).inputStream.use { assertTrue(it.read() >= 0) }
+                pair
+            }
+            assertEquals(6, pairs.flatMap { listOf(it.first, it.second) }.distinct().size)
+            assertEquals(original.result?.frameImageId, pairs.first().first.toString())
+        }
+
     @Test fun manualCorrectionSurvivesStrongerObservation() = withSession { session, db, store, bitmap ->
         val repo = RoomBatchRepository(db, store)
         repo.addViolation("تجاوز سرعت")
@@ -347,5 +377,20 @@ class PlateSessionTest {
         assertNull(result.normalizedOcrText)
         assertNull(result.plateText)
         assertEquals("needs_review", entry.reviewStatus)
+    }
+
+    @Test fun boundedMotionRecoversOneMissWithoutInventingAnObservation() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 90f, 100f, 80f, 36f)
+        fun read(x: Float) = Reading(box.copy(x = x), "12ب34567", .9f)
+        session.record(db, store, bitmap, 0L, read(90f))
+        session.record(db, store, bitmap, 100_000L, read(110f))
+        session.recordFrame(db, store, bitmap, 200_000L, emptyList())
+        session.record(db, store, bitmap, 300_000L, read(150f))
+        val track = db.vehicleTrackDao().getByProject(session.groupId).single()
+        assertEquals(3, track.observationCount)
+        assertEquals(0L, track.firstSeenTicks)
+        assertEquals(300_000L, track.lastSeenTicks)
+        session.record(db, store, bitmap, 700_001L, read(190f))
+        assertEquals(2, session.count)
     }
 }

@@ -24,6 +24,36 @@ class StagedFileExportTest {
     }
 
     @Test
+    fun corruptMemberCannotOverwriteDestination() = withCache { cache ->
+        val bytes = ByteArrayOutputStream()
+        val payload = "synthetic-payload".toByteArray()
+        java.util.zip.ZipOutputStream(bytes).use { zip ->
+            val member = java.util.zip.ZipEntry("test").apply {
+                method = java.util.zip.ZipEntry.STORED
+                size = payload.size.toLong()
+                crc = java.util.zip.CRC32().apply { update(payload) }.value
+            }
+            zip.putNextEntry(member)
+            zip.write(payload)
+            zip.closeEntry()
+        }
+        val valid = bytes.toByteArray()
+        val copy = ByteArrayOutputStream()
+        StagedFileExport.write(cache, { copy }, verifyZip = true) { open -> open().use { it.write(valid) } }
+        assertArrayEquals(valid, copy.toByteArray())
+        val offset = valid.toString(Charsets.ISO_8859_1).indexOf("synthetic-payload")
+        assertTrue(offset > 0)
+        valid[offset] = 0
+        var opened = false
+        assertThrows(IllegalStateException::class.java) {
+            StagedFileExport.write(cache, { opened = true; copy }, verifyZip = true) { open ->
+                open().use { it.write(valid) }
+            }
+        }
+        assertFalse(opened)
+    }
+
+    @Test
     fun `completed stage copies bytes and deletes only its owned file`() = withCache { cache ->
         val output = ByteArrayOutputStream()
         var built = false

@@ -71,13 +71,8 @@ internal fun ExportScreen(
                     try {
                         val count = withContext(Dispatchers.IO) {
                             val store = EvidenceStore(context)
-                            // Include only decision types. Never expose IDs or plates from unselected rows.
-                            val decisions = com.example.iranplatereader.app.ui.batch.DuplicateAuditStore(context).use { audit ->
-                                audit.history().flatMap { (pair, actions) ->
-                                    listOf(pair.first, pair.second).filter { it in selected }.map { it to actions.last().action.name }
-                                }.groupBy({ it.first }, { it.second }).mapValues { (_, values) ->
-                                    values.groupingBy { it }.eachCount().toSortedMap().entries.joinToString(" | ") { "${it.key}=${it.value}" }
-                                }
+                            val decisions = com.example.iranplatereader.app.ui.batch.DuplicateAuditStore(context).use {
+                                it.selectedHistory(selected)
                             }
                             store.keepImagesDuringExport {
                                 writeBatch(database, owner, extension, store, selected, expected,
@@ -155,10 +150,22 @@ internal suspend fun writeBatch(
             val observation = requireNotNull(db.plateObservationDao().findById(requireNotNull(result.selectedObservationId)))
             require(observation.trackId == track.id)
             val times = db.plateObservationDao().getByTrackInTimestampOrder(track.id)
-            // Bound worksheet cells for long tracks. The stored observation history remains intact.
-            timelines[track.id] = times.take(256).joinToString(" | ") {
-                SourceTimestamp(it.timestampTicks, SourceTimebase(it.timebaseNumerator, it.timebaseDenominator)).toIso8601Duration()
-            } + if (times.size > 256) " … (+${times.size - 256})" else ""
+            val job = currentCoroutineContext()
+            timelines[track.id] = times.joinToString(",", "[", "]") { item ->
+                job.ensureActive()
+                val timestamp = SourceTimestamp(item.timestampTicks,
+                    SourceTimebase(item.timebaseNumerator, item.timebaseDenominator))
+                org.json.JSONObject()
+                    .put("id", item.id)
+                    .put("time", timestamp.toIso8601Duration())
+                    .put("ticks", item.timestampTicks)
+                    .put("numerator", item.timebaseNumerator)
+                    .put("denominator", item.timebaseDenominator)
+                    .put("raw", item.rawOcrText)
+                    .put("normalized", item.normalizedOcrText ?: org.json.JSONObject.NULL)
+                    .put("confidence", item.confidence)
+                    .put("status", item.status).toString()
+            }
             Triple(record, track, observation)
         }
         Triple(currentBatch, recordEvidence, requireNotNull(db.projectDao().findById(projectId)).toDomain().source)
@@ -215,7 +222,7 @@ internal suspend fun writeBatch(
     // The active UI always supplies the app cache. Direct stream use remains only for
     // existing synthetic tests; no new destination transport is introduced.
     return if (stagingDirectory == null) build(open)
-        else StagedFileExport.write(stagingDirectory, open, checkCancelled, build = ::build)
+        else StagedFileExport.write(stagingDirectory, open, checkCancelled, verifyZip = extension != "csv", build = ::build)
 }
 
 internal fun ReviewRecord.isEligibleForExport(): Boolean {

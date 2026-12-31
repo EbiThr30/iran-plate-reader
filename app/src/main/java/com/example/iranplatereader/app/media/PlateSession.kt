@@ -25,7 +25,33 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
     private class Active(
         val id: String, val result: String, var last: Long, var best: Reading, var box: Hit,
         var bestQuality: Double,
-    )
+    ) {
+        private var previousBox: Hit? = null
+        private var previousTicks = 0L
+
+        fun advance(ticks: Long, region: Hit) {
+            previousBox = box
+            previousTicks = last
+            box = region
+            last = ticks
+        }
+
+        // Bound extrapolation to two observed steps. Keep the existing IoU
+        // gate and require agreement of complete readings for a motion-only link.
+        fun matches(reading: Reading, ticks: Long): Boolean {
+            if (ticks <= last) return false
+            if (box.overlaps(reading.box)) return true
+            val earlier = previousBox ?: return false
+            if (!best.valid || !reading.valid || reading.text != best.text) return false
+            val steps = (ticks - last).toDouble() / (last - previousTicks)
+            if (steps !in 0.0..2.0) return false
+            val predicted = box.copy(
+                x = box.x + (box.x - earlier.x) * steps.toFloat(),
+                y = box.y + (box.y - earlier.y) * steps.toFloat(),
+            )
+            return predicted.overlaps(reading.box)
+        }
+    }
     private val active = mutableListOf<Active>()
     var count = 0
         private set
@@ -56,7 +82,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
     ) {
         active.removeAll { ticks < it.last || ticks - it.last > 1_500_000L }
         val candidates = readings.map { reading ->
-            active.filter { ticks > it.last && it.box.overlaps(reading.box) }
+            active.filter { it.matches(reading, ticks) }
         }
         // Require a geometrically unique match in both directions, even when
         // text would filter out a competing group. OCR is not vehicle identity.
@@ -102,14 +128,11 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                 1,1_000_000,text,text.takeIf { reading.valid },score,status))
         }
         val quality = reading.qualityOnInput(bitmap)
-        if (previous != null && (!reading.isPreferredEvidence(previous.best, quality, previous.bestQuality) ||
-            db.plateEntryDao().getByVehicleResult(result).any { it.reviewStatus != "needs_review" })) {
-            db.withTransaction { append() }
-            previous.last = ticks
-            previous.box = b
-            return
-        }
-        val source = if (kind == SourceKind.VIDEO_FILE) evidenceSource?.invoke() ?: bitmap else bitmap
+        // A non-winning frame still owns a pair at inference resolution. Only render the
+        // expensive high-resolution source if the observation may replace the selected result.
+        val contender = previous == null || (reading.isPreferredEvidence(previous.best, quality, previous.bestQuality) &&
+            db.plateEntryDao().getByVehicleResult(result).all { it.reviewStatus == "needs_review" && it.manualPlateText == null })
+        val source = if (contender && kind == SourceKind.VIDEO_FILE) evidenceSource?.invoke() ?: bitmap else bitmap
         val bounds = scaledEvidenceBounds(b, bitmap.width, bitmap.height, source.width, source.height)
         val normalized = bounds.normalized(source.width, source.height)
         val crop = Bitmap.createBitmap(source, bounds.left, bounds.top, bounds.width, bounds.height)
@@ -119,15 +142,15 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                 val name = (if (kind == SourceKind.VIDEO_FILE) "ویدئو " else "دوربین ") + now
                 // Complete the paired files and DB transaction together even if the UI leaves.
                 withContext(NonCancellable + Dispatchers.IO) {
-                    val superseded = previous?.let { db.vehicleResultDao().findById(result) }
                     val frameId = store.save(evidenceFrame)
                     try {
                         val cropId = store.save(crop)
                         try {
+                            store.archivePair(observation, track, ticks, frameId, cropId)
                             var frozen = false
                             db.withTransaction {
-                                if (previous != null && db.plateEntryDao().getByVehicleResult(result)
-                                        .any { it.reviewStatus != "needs_review" }) {
+                                if (!contender || previous != null && db.plateEntryDao().getByVehicleResult(result)
+                                        .any { it.reviewStatus != "needs_review" || it.manualPlateText != null }) {
                                     append()
                                     frozen = true
                                     return@withTransaction
@@ -146,14 +169,12 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                                 if (previous == null) db.plateEntryDao().upsert(PlateEntryEntity(UUID.randomUUID().toString(),project,track,result))
                             }
                             if (frozen) {
-                                // The operator decided while we encoded. Retain the old pair and decision.
-                                runCatching { store.delete(cropId) }
-                                runCatching { store.delete(frameId) }
-                                previous!!.last = ticks
-                                previous.box = b
+                                // Keep both the selected pair and this independent observation.
+                                previous!!.advance(ticks, b)
                                 return@withContext
                             }
                         } catch (e: Exception) {
+                            store.forgetPair(observation)
                             store.delete(cropId)
                             throw e
                         }
@@ -165,15 +186,9 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                         active += Active(track,result,ticks,reading,b,quality)
                         count++
                     } else {
-                        for (id in listOfNotNull(superseded?.frameImageId, superseded?.cropImageId)) {
-                            try {
-                                store.delete(com.example.iranplatereader.core.export.EvidenceImageId(UUID.fromString(id)))
-                            } catch (_: java.io.IOException) { /* committed replacement remains valid */ }
-                        }
                         previous.best = reading
                         previous.bestQuality = quality
-                        previous.last = ticks
-                        previous.box = b
+                        previous.advance(ticks, b)
                     }
                 }
             } finally {
@@ -203,6 +218,8 @@ internal class PlateProcessor(
         throw failure
     }
     private var last: Long? = null
+    var observationsInFrame = 0
+        private set
     fun due(timeUs: Long) = videoSampleDue(last, timeUs, sampleIntervalUs)
     suspend fun process(bitmap: Bitmap, timeUs: Long, renderEvidence: (() -> Bitmap)? = null): Int {
         last = timeUs
@@ -213,6 +230,7 @@ internal class PlateProcessor(
         try {
             val readings = model.predict(bitmap, keepUnreadable = true)
             session.recordFrame(db, store, bitmap, timeUs, readings, evidenceSource)
+            observationsInFrame = readings.size
             return session.count
         } finally {
             higherResolution?.takeUnless { it === bitmap }?.recycle()
