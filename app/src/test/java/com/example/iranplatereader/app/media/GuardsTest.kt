@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GuardsTest {
-    private val weightExtensions = setOf("onnx", "pt", "pth", "tflite", "h5", "pb")
+    private val weightExtensions = setOf("onnx", "pt", "pth", "tflite", "h5", "pb", "ort")
 
     private fun appSources(): String =
         File("src/main").walkTopDown()
@@ -76,8 +76,22 @@ class GuardsTest {
         val modelAssets = repoRoot().resolve("model-assets")
         assertTrue("model-assets directory missing from repository", modelAssets.isDirectory)
         if (modelAssets.exists()) {
-            val unexpected = modelAssets.walkTopDown().filter { it.isFile && it.name != ".gitkeep" && it.name != "manifest.json" }.toList()
+            val labels = modelAssets.resolve("labels/data.yaml")
+            val unexpected = modelAssets.walkTopDown().filter {
+                it.isFile && it.name != ".gitkeep" && it.name != "manifest.json" &&
+                    it.relativeTo(modelAssets).invariantSeparatorsPath != "labels/data.yaml"
+            }.toList()
             assertTrue("unexpected model-assets files: $unexpected", unexpected.isEmpty())
+            // Exactly one small, labels-only manifest is allowed; it is not a training
+            // dataset or weight asset. Match every class ID to the runtime decoder.
+            assertTrue("pinned labels-only manifest", labels.isFile && labels.length() in 1..4096L &&
+                !java.nio.file.Files.isSymbolicLink(labels.toPath()))
+            val lines = labels.readLines()
+            assertTrue("manifest pin", "# SHA-256: $pin" in lines)
+            val content = lines.filter { it.isNotBlank() && !it.startsWith("#") }
+            assertEquals(listOf("nc: 41", "names:"), content.take(2))
+            val expected = (0..40).map { id -> "  $id: \"${IranianYolo.className(id)}\"" }
+            assertEquals("no training paths, missing IDs or unrelated labels", expected, content.drop(2))
         }
         val archives = mutableListOf<File>()
         for (dataRoot in listOf(File("../data-collection"), File("../benchmark"))) {
