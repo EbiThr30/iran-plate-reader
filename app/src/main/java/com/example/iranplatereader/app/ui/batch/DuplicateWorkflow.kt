@@ -2,7 +2,9 @@ package com.example.iranplatereader.app.ui.batch
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.room.withTransaction
 import com.example.iranplatereader.core.database.PlateReaderDatabase
@@ -18,7 +20,11 @@ import kotlinx.coroutines.withContext
  */
 internal class DuplicateAuditStore(context: Context, inMemory: Boolean = false) :
     SQLiteOpenHelper(context.applicationContext, if (inMemory) null
-        else File(context.noBackupFilesDir, "duplicate-review-v1.db").absolutePath, null, 1) {
+        else File(context.noBackupFilesDir, "duplicate-review-v1.db").absolutePath, null, 1,
+        // Android's default corruption handler deletes the database and associated
+        // journals before retrying the open. An empty replacement would silently
+        // lose human decisions. Leave the damaged audit intact and fail closed.
+        DatabaseErrorHandler { throw SQLiteDatabaseCorruptException("Duplicate audit damaged; original preserved") }) {
 
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
 

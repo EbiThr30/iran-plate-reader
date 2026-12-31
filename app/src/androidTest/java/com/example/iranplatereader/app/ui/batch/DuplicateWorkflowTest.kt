@@ -17,6 +17,7 @@ import com.example.iranplatereader.core.database.VehicleTrackEntity
 import com.example.iranplatereader.core.database.VehicleResultEntity
 import com.example.iranplatereader.core.export.EvidenceImageId
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -213,5 +214,42 @@ class DuplicateWorkflowTest {
             context.deleteDatabase(name)
             directory.deleteRecursively()
         }
+    }
+
+    @Test fun damagedAuditIsNotDeletedAndRecreatedAsEmptyHistory() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val directory = File(context.cacheDir, "synthetic-corrupt-audit-${UUID.randomUUID()}")
+        assertTrue(directory.mkdirs())
+        val isolated = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getNoBackupFilesDir(): File = directory
+        }
+        val key = DuplicateKey.of("synthetic-a", "synthetic-b")
+        val ids = setOf(key.first, key.second)
+        val file = File(directory, "duplicate-review-v1.db")
+        try {
+            DuplicateAuditStore(isolated).use { store ->
+                store.decide(key, null, DuplicateDecision.MERGE, ids)
+                assertEquals(DuplicateDecision.MERGE, store.latestDecisions().getValue(key))
+            }
+            // Damage a synthetic copy only, after SQLite closes. A NOTADB/
+            // CORRUPT exception must not cause the default destructive recovery.
+            assertTrue(file.length() > 16L)
+            RandomAccessFile(file, "rw").use { corrupt ->
+                corrupt.seek(0)
+                corrupt.write(ByteArray(16) { 0x41 })
+                corrupt.fd.sync()
+            }
+            val damaged = file.readBytes()
+            repeat(2) {
+                DuplicateAuditStore(isolated).use { store ->
+                    assertTrue("Corrupted audit must not appear as an empty history", runCatching { store.history() }.isFailure)
+                    assertTrue("Corrupted audit must not accept new decisions",
+                        runCatching { store.decide(key, null, DuplicateDecision.KEEP_SEPARATE, ids) }.isFailure)
+                }
+                assertTrue("Damaged audit must remain available for recovery", file.isFile)
+                assertArrayEquals(damaged, file.readBytes())
+            }
+        } finally { directory.deleteRecursively() }
     }
 }
