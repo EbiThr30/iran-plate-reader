@@ -38,6 +38,15 @@ val pinnedModelSha256 = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d4
 // Separate, explicitly opted-in owner-only debug variant. Ordinary debug and release never
 // see this generated directory, even if an earlier private build left local outputs behind.
 val privateModelPath = providers.gradleProperty("lpiPrivateModel").orNull
+// Preserve the established production/privateDebug ID. The optional sibling targets
+// the existing Pelak Test ID, including old owner-installed test builds of that ID.
+val privateModelBuildType = privateModelPath?.let {
+    when (gradle.startParameter.taskNames) {
+        listOf(":app:assemblePrivateDebug") -> "privateDebug"
+        listOf(":app:assemblePrivatePelakTest") -> "privatePelakTest"
+        else -> error("The private model is permitted only with :app:assemblePrivateDebug or :app:assemblePrivatePelakTest (one task).")
+    }
+}
 val privateModelFile = privateModelPath?.let { path ->
     // Fail closed on CI and when invoking any generic, release, bundle or publishing task.
     val hostedEnvironmentMarkers = listOf(
@@ -50,9 +59,6 @@ val privateModelFile = privateModelPath?.let { path ->
     check(modelRightsReviewed) { "Private model packaging requires the existing owner decision." }
     check(gradle.startParameter.projectProperties["lpiPrivateModel"] == path && path.isNotBlank()) {
         "Supply -PlpiPrivateModel explicitly on the command line; never save it in Gradle properties."
-    }
-    check(gradle.startParameter.taskNames == listOf(":app:assemblePrivateDebug")) {
-        "The private model is permitted only with :app:assemblePrivateDebug."
     }
     check(!gradle.startParameter.isBuildCacheEnabled && !gradle.startParameter.isConfigurationCacheRequested &&
         gradle.startParameter.isNoBuildScan) {
@@ -96,10 +102,12 @@ abstract class StagePrivateDebugModel : DefaultTask() {
 }
 
 val stagePrivateDebugModel = privateModelFile?.let { model ->
-    tasks.register<StagePrivateDebugModel>("stagePrivateDebugModel") {
+    val testPrivate = privateModelBuildType == "privatePelakTest"
+    tasks.register<StagePrivateDebugModel>(if (testPrivate) "stagePrivatePelakTestModel" else "stagePrivateDebugModel") {
         modelFile.set(model)
         expectedSha256.set(pinnedModelSha256)
-        assetsDirectory.set(layout.buildDirectory.dir("generated/lpi-private-model/assets"))
+        assetsDirectory.set(layout.buildDirectory.dir(if (testPrivate)
+            "generated/lpi-private-pelak-test-model/assets" else "generated/lpi-private-model/assets"))
         // Force a new digest check for every opt-in invocation, including after a prior failure.
         outputs.upToDateWhen { false }
     }
@@ -144,7 +152,8 @@ val validateApprovedModel = tasks.register("validateApprovedModel") {
 }
 // Validation only. These tasks must never receive a model asset.
 tasks.matching {
-    it.name in setOf("mergeDebugAssets", "generateDebugLintReportModel", "lintAnalyzeDebug")
+    it.name in setOf("mergeDebugAssets", "generateDebugLintReportModel", "lintAnalyzeDebug",
+        "mergePelakTestAssets", "generatePelakTestLintReportModel", "lintAnalyzePelakTest")
 }.configureEach { dependsOn(validateApprovedModel) }
 
 android {
@@ -159,6 +168,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.iranplatereader"
+        manifestPlaceholders["appLabel"] = "Iranian Plate Reader"
         minSdk = 29
         targetSdk = 37
         versionCode = 1
@@ -173,12 +183,28 @@ android {
         release {
             buildConfigField("boolean", "DEMO", "false")
         }
+        // A normal weight-free app with a distinct Android sandbox and launcher name.
+        // PR #26 used the same suffix; compatible signatures permit updating a prior test app.
+        create("pelakTest") {
+            initWith(getByName("debug"))
+            isDebuggable = true
+            matchingFallbacks += listOf("debug")
+            applicationIdSuffix = ".pelaktest"
+            versionNameSuffix = "-pelaktest"
+            manifestPlaceholders["appLabel"] = "Pelak Test"
+            buildConfigField("boolean", "DEMO", "true")
+        }
         if (privateModelFile != null) {
-            create("privateDebug") {
+            create(checkNotNull(privateModelBuildType)) {
                 initWith(getByName("debug"))
                 isDebuggable = true
                 matchingFallbacks += listOf("debug")
                 buildConfigField("boolean", "DEMO", "true")
+                if (privateModelBuildType == "privatePelakTest") {
+                    applicationIdSuffix = ".pelaktest"
+                    versionNameSuffix = "-pelaktest"
+                    manifestPlaceholders["appLabel"] = "Pelak Test"
+                }
             }
         }
     }
@@ -211,10 +237,12 @@ android {
 // Generated assets belong exclusively to the private variant. Never configure a
 // shared/main or ordinary debug source set with this path.
 androidComponents {
-    onVariants(selector().withBuildType("privateDebug")) { variant ->
-        checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(
-            checkNotNull(stagePrivateDebugModel), StagePrivateDebugModel::assetsDirectory,
-        )
+    privateModelBuildType?.let { type ->
+        onVariants(selector().withBuildType(type)) { variant ->
+            checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(
+                checkNotNull(stagePrivateDebugModel), StagePrivateDebugModel::assetsDirectory,
+            )
+        }
     }
 }
 

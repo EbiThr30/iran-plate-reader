@@ -4,9 +4,11 @@ This opt-in path is for installing the app on the owner's own device without sep
 selecting the model file in the app. It does **not** change the existing model-activation
 or rights decision, assert an upstream license, authorize distribution, or authorize a
 public model APK. The ordinary `debug` and `release` builds, CI, and published artifacts
-remain weight-free. A separate debug-equivalent `privateDebug` build variant exists only
-for the explicit owner-local invocation below. Its output is intentionally not called
-`app-debug.apk`.
+remain weight-free, including the side-by-side `pelakTest` variant. The established
+`privateDebug` variant retains the main package ID and is therefore not a separate app.
+An alternate explicit owner-local `privatePelakTest` variant targets the independent
+Pelak Test package ID. Neither private variant exists in ordinary/CI builds; neither
+output is called `app-debug.apk`. See [Pelak Test identities](PELAK_TEST_APK.md).
 
 ## Windows (PowerShell)
 
@@ -69,6 +71,24 @@ new camera/video session in airplane mode. A runtime-verified status only valida
 blank-frame probe; real recognition accuracy, latency and RAM are not measured by this
 build or package verification. Existing local app data may include a previously installed
 model; no user data is erased by this build setup.
+
+## Alternative: the owner's private Pelak Test app
+
+To install an owner-local bundled-model candidate alongside the main app without changing its package ID or data, use this **single task instead** of `assemblePrivateDebug`. This produces the same isolated **Pelak Test** identity as the ordinary weight-free `pelakTest` variant and intentionally replaces only a compatible existing Pelak Test app, not main. The existing `privateDebug` path remains untouched.
+
+```powershell
+.\gradlew.bat --no-build-cache --no-configuration-cache --no-scan :app:assemblePrivatePelakTest "-PlpiPrivateModel=$model"
+if ($LASTEXITCODE -ne 0) { throw 'Private Pelak Test build failed; do not use an older output.' }
+$apk = '.\app\build\outputs\apk\privatePelakTest\app-privatePelakTest.apk'
+$aapt = "$env:ANDROID_HOME\build-tools\36.0.0\aapt.exe"
+python .\tools\check_apk_identity.py --aapt $aapt --identity pelak-test --apk $apk
+if ($LASTEXITCODE -ne 0) { throw 'Private Pelak Test identity invalid; do not install.' }
+python .\tools\check_android_model.py --private-model --apk $apk
+if ($LASTEXITCODE -ne 0) { throw 'Private Pelak Test APK validation failed; do not install.' }
+Get-FileHash -Algorithm SHA256 $apk
+```
+
+Only after all checks succeed, install on the owner's own device, verify **Pelak Test** launcher name and local runtime status. Private Pelak Test's generated assets use a separate ignored `app/build/generated/lpi-private-pelak-test-model/assets/` directory, not ordinary test or previous private-debug assets. Same authorization, package size/digest checks, no-CI/no-publish/no-cache/no-scan and outside-checkout model requirement apply. Keep the APK local. A signature/version mismatch must not be bypassed by uninstalling or deleting any app data. For weight-free side-by-side testing use `:app:assemblePelakTest` with no private model property as described in [Pelak Test identities](PELAK_TEST_APK.md).
 
 ## Return to an ordinary weight-free APK
 

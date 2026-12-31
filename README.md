@@ -4,6 +4,7 @@ The current product is an offline Android V1 for explicit local input/preview an
 
 ## Current maintainer entry points
 
+- [Pelak Test side-by-side installation](docs/PELAK_TEST_APK.md) — a distinct package/launcher, ordinary weight-free and owner-only local variants.
 - [Current engineering status](docs/CURRENT_ENGINEERING_STATUS.md) — latest verified baseline, CI, artifact digest and open gates.
 - [Field readiness and architecture](docs/FIELD_READINESS.md) — real camera/video entry points, evidence limits, controlled Samsung S21 + second-device acceptance and measurement definitions.
 - [Feature audit](docs/FEATURE_AUDIT.md), [next actions](docs/NEXT_ACTION.md), [combined UI integration](docs/COMBINED_UI_INTEGRATION.md).

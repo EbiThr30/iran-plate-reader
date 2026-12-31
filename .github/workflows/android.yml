@@ -39,11 +39,16 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
-      - name: Compile debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Compile main and Pelak Test weight-free APKs
+        run: ./gradlew :app:assembleDebug :app:assemblePelakTest --stacktrace
 
-      - name: Verify model contract and packaged ONNX libraries
-        run: python3 tools/check_android_model.py --apk app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify exact APK identities, model contract and packaged ONNX libraries
+        run: |
+          python3 tools/check_android_model.py --apk app/build/outputs/apk/debug/app-debug.apk
+          python3 tools/check_android_model.py --apk app/build/outputs/apk/pelakTest/app-pelakTest.apk
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          python3 tools/check_apk_identity.py --aapt "$AAPT" --identity main --apk app/build/outputs/apk/debug/app-debug.apk
+          python3 tools/check_apk_identity.py --aapt "$AAPT" --identity pelak-test --apk app/build/outputs/apk/pelakTest/app-pelakTest.apk
 
       - name: Check Room schema including untracked files
         run: |
@@ -59,7 +64,7 @@ jobs:
           bash tools/emulator/generate-synthetic-long-video.sh
 
       - name: Run unit tests, compile device tests and lint
-        run: ./gradlew :core:model:test :core:common:test :core:export:test :core:media:test :core:ocr:test :core:fusion:test :core:pipeline:test :feature:review:test :app:testDebugUnitTest :core:database:testDebugUnitTest :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug --continue
+        run: ./gradlew :core:model:test :core:common:test :core:export:test :core:media:test :core:ocr:test :core:fusion:test :core:pipeline:test :feature:review:test :app:testDebugUnitTest :core:database:testDebugUnitTest :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug :app:lintPelakTest --continue
 
       - name: Check executed unit tests
         if: always()
@@ -96,6 +101,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Record host-tested Pelak Test APK hash and Git revision
+        run: |
+          mkdir -p host-tested-pelak-apk
+          cp app/build/outputs/apk/pelakTest/app-pelakTest.apk host-tested-pelak-apk/
+          cd host-tested-pelak-apk
+          sha256sum app-pelakTest.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          printf 'revision=%s\nscope=host-verified weight-free Pelak Test candidate; emulator side-by-side gate separate\n' "$GITHUB_SHA" > BUILD.txt
+      - name: Upload host-tested Pelak Test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pelak-test-apk
+          path: host-tested-pelak-apk/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload emulator smoke APK pair
         if: ((github.ref == 'refs/heads/integration/ET-final-completion' || github.ref == 'refs/heads/integration/final-offline-20261231' || github.ref == 'refs/heads/kilo/owner-activation-final' || github.ref == 'refs/heads/claude/complete' || github.ref == 'refs/heads/team/android-product' || github.ref == 'refs/heads/dot/combined-ui-product-20261230' || github.ref == 'refs/heads/dot/master-v2-theme-a11y' || github.ref == 'refs/heads/dot/v4-emulator-stability-20261230' || github.ref == 'refs/heads/dot/v5-dashboard-truthful-20261230' || github.ref == 'refs/heads/integration/v4-v5' || github.ref == 'refs/heads/audit/model-license-metadata-20261230' || github.ref == 'refs/heads/dot/phone-feedback-ui-20261231' || github.ref == 'refs/heads/dot/phone-accessibility-polish-20261231' || github.ref == 'refs/heads/dot/worktree-reference-inventory-20261231' || github.ref == 'refs/heads/main') && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
         uses: actions/upload-artifact@v4
@@ -103,6 +124,7 @@ jobs:
           name: synthetic-emulator-apks
           path: |
             app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/pelakTest/app-pelakTest.apk
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             core/database/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
@@ -124,6 +146,7 @@ jobs:
           python tools/check_repository_hygiene.py
           python -m unittest discover -s tools -p 'test_check_repository_hygiene.py' -v
           python -m unittest discover -s tools -p 'test_launcher_resources.py' -v
+          python -m unittest discover -s tools -p 'test_check_apk_identity.py' -v
           python -m unittest discover -s tools -p 'test_dashboard_query.py' -v
 
       - name: Test synthetic dataset tooling
@@ -170,6 +193,7 @@ jobs:
         run: |
           mkdir -p smoke-pair
           cp "$(find smoke-apks -name app-debug.apk -type f -print -quit)" smoke-pair/
+          cp "$(find smoke-apks -name app-pelakTest.apk -type f -print -quit)" smoke-pair/
           cp "$(find smoke-apks -name app-debug-androidTest.apk -type f -print -quit)" smoke-pair/
           cp "$(find smoke-apks -name database-debug-androidTest.apk -type f -print -quit)" smoke-pair/database.apk
           bash tools/emulator/run-synthetic-ci.sh smoke-pair
@@ -184,6 +208,7 @@ jobs:
             emulator-boot.log
             emulator-focus-diagnostics.log
             decoder-ten-minute.json
+            side-by-side.log
           if-no-files-found: ignore
           retention-days: 2
       - name: Save actual operational UI screenshots
@@ -208,5 +233,21 @@ jobs:
             smoke-pair/app-debug.apk
             smoke-pair/SHA256SUMS.txt
             smoke-pair/BUILD.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Record side-by-side tested Pelak Test APK hash and Git revision
+        run: |
+          mkdir -p side-by-side-tested-apk
+          cp smoke-pair/app-pelakTest.apk side-by-side-tested-apk/
+          cd side-by-side-tested-apk
+          sha256sum app-pelakTest.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          printf 'revision=%s\nscope=weight-free Pelak Test side-by-side install/reinstall verified on disposable emulator; full instrumentation on main debug APK; real model/phone NOT MEASURED\n' "$GITHUB_SHA" > BUILD.txt
+      - name: Upload emulator-verified Pelak Test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-verified-pelak-test-apk
+          path: side-by-side-tested-apk/
           if-no-files-found: error
           retention-days: 14

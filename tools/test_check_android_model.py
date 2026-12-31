@@ -65,11 +65,13 @@ class PackagedRuntimeTest(unittest.TestCase):
 
     def test_private_cli_rejects_hosted_environment_before_opening_apk(self):
         env = dict(os.environ, GITHUB_ACTIONS="true")
-        result = subprocess.run([sys.executable, str(ROOT / "tools/check_android_model.py"),
-                                 "--private-model", "--apk", "nonexistent-private.apk"],
-                                cwd=ROOT, env=env, capture_output=True, text=True, check=False)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("only on the owner's local computer", result.stderr)
+        for artifact in ("app-privateDebug.apk", "app-privatePelakTest.apk"):
+            with self.subTest(artifact=artifact):
+                result = subprocess.run([sys.executable, str(ROOT / "tools/check_android_model.py"),
+                                         "--private-model", "--apk", artifact],
+                                        cwd=ROOT, env=env, capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("only on the owner's local computer", result.stderr)
 
     def test_private_model_rejects_empty_oversized_and_duplicate_entries(self):
         for data in (b"", b"x" * (MAX_MODEL_BYTES + 1)):

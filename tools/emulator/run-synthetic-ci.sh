@@ -139,3 +139,7 @@ grep -Eq '^OK .*tests?' migrations.log
 grep -q 'PlateReaderDatabaseMigrationTest' migrations.log
 grep -q 'ObservationOwnershipTest' migrations.log
 if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_STATUS_CODE: -(3|4)' migrations.log; then exit 1; fi
+
+# Verify ordinary weight-free Pelak Test alongside the fully tested main debug package.
+# Both are signed by CI debug signing; no physical device or owner model is involved.
+bash tools/emulator/check-side-by-side.sh "$ADB" "$APKS/app-pelakTest.apk" | tee side-by-side.log

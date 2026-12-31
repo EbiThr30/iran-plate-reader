@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GuardsTest {
-    private val weightExtensions = setOf("onnx", "pt", "pth", "tflite", "h5", "pb", "ort")
+    private val weightExtensions = setOf("onnx", "pt", "pth", "tflite", "h5", "pb", "ort", "safetensors", "ckpt", "torchscript")
 
     private fun appSources(): String =
         File("src/main").walkTopDown()
@@ -70,8 +70,9 @@ class GuardsTest {
                     !it.path.contains("${File.separator}.gradle${File.separator}")
             }
         assertTrue("no model weights in repo: $weights", weights.isEmpty())
-        val unexpectedAssets = filesWithExtensions(File("src/main/assets"), weightExtensions) +
-            filesWithExtensions(File("src/androidTest/assets"), weightExtensions)
+        // A new test/private source set must never bypass the ordinary repository guard,
+        // even if an asset is hidden under a directory named build.
+        val unexpectedAssets = filesWithExtensions(File("src"), weightExtensions)
         assertTrue("no model assets: $unexpectedAssets", unexpectedAssets.isEmpty())
         val modelAssets = repoRoot().resolve("model-assets")
         assertTrue("model-assets directory missing from repository", modelAssets.isDirectory)
@@ -98,6 +99,31 @@ class GuardsTest {
             archives.addAll(filesWithExtensions(dataRoot, setOf("zip", "tar", "gz", "7z")))
         }
         assertTrue("dataset archives in repo: $archives", archives.isEmpty())
+    }
+
+    @Test
+    fun pelakTestKeepsMainIdentityAndExactOwnerPrivateTaskAllowlist() {
+        val script = File("build.gradle.kts").readText()
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue("unchanged production identity", script.contains("applicationId = \"com.example.iranplatereader\""))
+        assertFalse("test ID must not replace default", script.contains("applicationId = \"com.example.iranplatereader.pelaktest\""))
+        assertTrue("separate test build", script.contains("create(\"pelakTest\")"))
+        assertTrue("test application ID suffix", script.contains("applicationIdSuffix = \".pelaktest\""))
+        assertTrue("production and test labels resolved separately", script.contains("manifestPlaceholders[\"appLabel\"] = \"Iranian Plate Reader\"") &&
+            script.contains("manifestPlaceholders[\"appLabel\"] = \"Pelak Test\"") && manifest.contains("android:label=\"\${appLabel}\""))
+        val permitted = Regex("""listOf\("(:app:assemblePrivate[A-Za-z]+)"\)\s*->\s*"([A-Za-z]+)"""")
+            .findAll(script).map { it.groupValues[1] to it.groupValues[2] }.toList()
+        assertEquals("only two explicit single-task private builds", listOf(":app:assemblePrivateDebug" to "privateDebug",
+            ":app:assemblePrivatePelakTest" to "privatePelakTest"), permitted)
+        assertTrue("all other tasks rejected", script.contains("when (gradle.startParameter.taskNames)") &&
+            script.contains("else -> error(\"The private model is permitted only with"))
+        assertTrue("no private variant without explicit private input", script.contains("if (privateModelFile != null)"))
+        assertTrue("private assets restricted to exact opted-in variant", script.contains("selector().withBuildType(type)"))
+        assertTrue("owner-only build safeguards intact", script.contains("check(hostedEnvironmentMarkers.none") &&
+            script.contains("!gradle.startParameter.isBuildCacheEnabled") &&
+            script.contains("!gradle.startParameter.isConfigurationCacheRequested") &&
+            script.contains("gradle.startParameter.isNoBuildScan") &&
+            script.contains("!model.toPath().startsWith(rootProject.projectDir.canonicalFile.toPath())"))
     }
 
     @Test
