@@ -24,6 +24,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
     private val project: String = UUID.randomUUID().toString(),
     // Keep retries reproducible across a durable checkpoint, including partially committed frames.
     internal val detailRetryEnabled: Boolean = true,
+    internal val visualMotionEnabled: Boolean = true,
 ) {
     internal val groupId: String get() = project
     private val now = Instant.now()
@@ -58,6 +59,9 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
         }
     }
     private val active = mutableListOf<Active>()
+    // Never estimate motion on live camera or on restored legacy checkpoints.
+    private val visualMotion = if (kind == SourceKind.VIDEO_FILE && visualMotionEnabled) VideoMotionAid() else null
+    private var visualPixels: IntArray? = null
     var count = 0
         private set
 
@@ -74,7 +78,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
             .put("prior", a.previousBox?.coordinates()).put("priorTime", a.previousTicks))
         return JSONObject().put("version", 1).put("digest", LocalModel.DIGEST)
             .put("sampling", options.sampling.name).put("resolution", options.evidenceResolution.name)
-            .put("detailRetry", detailRetryEnabled).put("project", project).put("lastSample", lastSampleUs).put("active", rows).toString()
+            .put("detailRetry", detailRetryEnabled).put("visualMotion", visualMotionEnabled).put("project", project).put("lastSample", lastSampleUs).put("active", rows).toString()
     }
 
     companion object {
@@ -88,7 +92,8 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
             // Older snapshots were recorded using only the 640 raster. Preserve that
             // policy for their entire resumed scan rather than changing replayed OCR.
             val session = PlateSession(SourceKind.VIDEO_FILE, locator, id,
-                detailRetryEnabled = data.optBoolean("detailRetry", false))
+                detailRetryEnabled = data.optBoolean("detailRetry", false),
+                visualMotionEnabled = data.optBoolean("visualMotion", false))
             fun JSONArray.hit() = Hit(0, 1f, getDouble(0).toFloat(), getDouble(1).toFloat(),
                 getDouble(2).toFloat(), getDouble(3).toFloat())
             db.withTransaction {
@@ -145,8 +150,24 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
         frameIndex: Long? = null,
     ) {
         active.removeAll { ticks < it.last || ticks - it.last > 1_500_000L }
+        // Sample only the first-pass bitmap; no model calls or storage writes for motion.
+        val motionFrame = if (visualMotion != null && active.size <= 4 && readings.size <= 4 &&
+            (active.isNotEmpty() || readings.isNotEmpty()) && bitmap.width <= MODEL_PREVIEW_SIDE &&
+            bitmap.height <= MODEL_PREVIEW_SIDE) {
+            val size = bitmap.width * bitmap.height
+            val pixels = visualPixels?.takeIf { it.size == size } ?: IntArray(size).also { visualPixels = it }
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            MotionFrame.fromArgb(bitmap.width, bitmap.height, pixels)
+        } else null
+        val motionPredictions = if (motionFrame != null) {
+            checkNotNull(visualMotion).advance(motionFrame, ticks, active.map { it.id }.toSet())
+        } else {
+            visualMotion?.reset()
+            emptyMap()
+        }
         val candidates = readings.map { reading ->
-            active.filter { it.matches(reading, ticks) }
+            active.filter { candidate -> candidate.matches(reading, ticks) ||
+                (ticks > candidate.last && motionPredictions[candidate.id]?.overlaps(reading.box) == true) }
         }
         // Require a geometrically unique match in both directions, even when
         // text would filter out a competing group. OCR is not vehicle identity.
@@ -193,6 +214,10 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
             } else {
                 recordOne(db, store, bitmap, ticks, reading, matches[index], evidenceSource, key)
             }
+        }
+        if (motionFrame != null) {
+            checkNotNull(visualMotion).observed(motionFrame, ticks, active.map { it.id }.toSet(),
+                active.filter { it.last == ticks }.associate { it.id to it.box })
         }
         lastSampleUs = ticks
     }
