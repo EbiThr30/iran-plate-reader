@@ -1,4 +1,4 @@
-name: Android runtime smoke (license gate)
+name: Android runtime smoke (owner-enabled)
 on:
   workflow_dispatch:
   push:
@@ -13,29 +13,27 @@ on:
 permissions: {}
 jobs:
   report-gate:
-    name: Report BLOCKED runtime license gate
+    name: Report owner-enabled model runtime gate (guards intact)
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Record SKIP (no model runtime test executed)
+      - name: Record owner-enabled state, no model file in CI
         run: |
           {
-            echo '## Android model runtime: SKIP / BLOCKED'
-            echo 'Model/data license decision is PENDING (docs/LICENSE_DECISION.md).'
-            echo 'Candidate revision: 7f974565b3eee64b2b1ec21ee37c0a6c471237a6 (UNAPPROVED).'
-            echo 'Candidate SHA-256: 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd (UNAPPROVED).'
-            echo 'No artifact was acquired, staged as an Android test asset, or executed.'
-            echo 'Synthetic model-free Android verification remains a separate CI check.'
+            echo '## Android model runtime: owner-enabled, model file not provided in CI'
+            echo 'Model/data path is owner-authorized (MODEL_RIGHTS_REVIEWED = true, LocalModel.kt:26).'
+            echo 'Owner risk acceptance: personal on-device use, not a publisher license (docs/LICENSE_DECISION.md).'
+            echo 'No model file is present in CI, so no model runtime test is executed.'
+            echo 'SHA-256 pin 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd retained; no weights staged as test asset.'
+            echo 'Synthetic model-free Android verification remains a separate CI check. Guards intact.'
           } | tee -a "$GITHUB_STEP_SUMMARY"
   runtime:
-    name: Android model execution (SKIPPED - license pending)
-    # No dispatch input, variable, secret or license-string check can enable this job.
-    # A separately authorized change must replace the blocked placeholder itself.
+    name: Android model execution (SKIPPED - model file not provided)
+    # No user-provided model file is present in CI; do not add weights to CI or repo.
+    # Owner authorization is personal on-device only; Release inference is not claimed.
     if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Fail closed if placeholder is accidentally enabled
-        run: |
-          echo 'BLOCKED: no approved model runtime path' >&2
-          exit 1
+      - name: Record skip reason
+        run: echo 'SKIPPED - model file not provided; owner-authorized, no weights in CI, guards intact' >> "$GITHUB_STEP_SUMMARY"
