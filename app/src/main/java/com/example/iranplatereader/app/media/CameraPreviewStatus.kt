@@ -9,6 +9,7 @@ internal data class CameraPreviewStatus(
     val recognition: CameraRecognitionStatus = CameraRecognitionStatus.IDLE,
     val records: Int? = null,
     val timestampNs: Long? = null,
+    val processingMetrics: CameraProcessingMetrics? = null,
     val cameraError: String? = null,
     val recognitionError: String? = null,
 ) {
@@ -34,10 +35,12 @@ internal data class CameraPreviewStatus(
             recognition == CameraRecognitionStatus.PROCESSING)
 
     /** A zero count is meaningful only after an actual processor result. */
-    fun processed(callbackGeneration: Long, count: Int): CameraPreviewStatus =
-        if (canProcess(callbackGeneration)) copy(recognition = CameraRecognitionStatus.PROCESSING, records = count) else this
+    fun processed(callbackGeneration: Long, count: Int, metrics: CameraProcessingMetrics? = null): CameraPreviewStatus =
+        if (canProcess(callbackGeneration)) copy(recognition = CameraRecognitionStatus.PROCESSING,
+            records = count, processingMetrics = metrics) else this
 
     /** Camera OPEN cannot clear this failure. Start a fresh session to retry. */
     fun recognitionFailed(callbackGeneration: Long, error: String): CameraPreviewStatus =
-        if (canProcess(callbackGeneration)) copy(recognition = CameraRecognitionStatus.FAILED, recognitionError = error) else this
+        if (canProcess(callbackGeneration)) copy(recognition = CameraRecognitionStatus.FAILED,
+            recognitionError = error, processingMetrics = null) else this
 }

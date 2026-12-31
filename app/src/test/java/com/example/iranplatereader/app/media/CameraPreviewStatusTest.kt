@@ -65,4 +65,21 @@ class CameraPreviewStatusTest {
         assertNull(retry.recognitionError)
         assertNull(retry.records)
     }
+
+    @Test fun previewFailureAndStaleGenerationCannotClaimMeasuredThroughput() {
+        val metrics = CameraProcessingMetrics(50_000_000L, 5.0)
+        val preview = CameraPreviewStatus().start(false)
+        assertEquals(preview, preview.processed(preview.generation, 1, metrics))
+        assertNull(preview.processingMetrics)
+        val started = preview.stop().start(true)
+        assertNull(started.processingMetrics)
+        assertEquals(started, started.processed(preview.generation, 1, metrics))
+        val processing = started.processed(started.generation, 0, metrics)
+        assertEquals(metrics, processing.processingMetrics)
+        val failed = processing.recognitionFailed(processing.generation, "synthetic failure")
+        assertNull(failed.processingMetrics)
+        assertEquals(failed, failed.processed(failed.generation, 2, metrics))
+        assertNull(processing.stop().processingMetrics)
+    }
+
 }

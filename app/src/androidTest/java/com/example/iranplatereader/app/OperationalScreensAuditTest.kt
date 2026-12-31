@@ -209,6 +209,13 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().performClick()
         compose.onNodeWithTag("sampling_ECONOMY").assertTextContains("✓", substring = true)
         expect("بدون مدل معتبر فقط پیش‌نمایش ممکن است")
+        // Sampling choices are independent and require no camera permission to configure.
+        compose.onNodeWithTag("camera_sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("camera_sampling_DETAIL").performScrollTo().performClick()
+        compose.onNodeWithTag("camera_sampling_DETAIL").assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("camera_measured_rate").assertDoesNotExist()
+        compose.onNodeWithTag("camera_sampling_ECONOMY").performScrollTo().performClick()
         compose.onNodeWithTag("camera_start").performScrollTo().assertIsDisplayed().assertIsEnabled()
         snap("03-import-camera")
         screen("RESULTS", "گروه‌ها و بازبینی")

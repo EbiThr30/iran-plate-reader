@@ -21,6 +21,8 @@ import androidx.camera.core.Preview
 import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -52,6 +55,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.Locale
 
 @Composable
 fun LiveCameraPreview() {
@@ -61,6 +65,8 @@ fun LiveCameraPreview() {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var session by remember { mutableStateOf(CameraPreviewStatus()) }
+    var samplingName by rememberSaveable { mutableStateOf(CameraSamplingRate.ECONOMY.name) }
+    val sampling = CameraSamplingRate.entries.firstOrNull { it.name == samplingName } ?: CameraSamplingRate.ECONOMY
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
     var permissionError by remember { mutableStateOf<String?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -109,6 +115,22 @@ fun LiveCameraPreview() {
 
     Text("دوربین موبایل — بدون مدل معتبر فقط پیش‌نمایش ممکن است؛ تشخیص و ثبت پلاک انجام نمی‌شود.")
     Text("با خروج از این صفحه دوربین متوقف می‌شود. زمان فریم، ساعت واقعی نیست.")
+    Text("حداکثر نمونه‌های تشخیص دوربین در ثانیه (مستقل از ویدئو)")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        CameraSamplingRate.entries.forEach { rate ->
+            OutlinedButton(
+                onClick = { samplingName = rate.name },
+                enabled = !session.active,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .semantics {
+                        selected = sampling == rate
+                        contentDescription = "حداکثر ${rate.label} نمونهٔ تشخیص در ثانیه"
+                    }.testTag("camera_sampling_${rate.name}"),
+            ) { Text(if (sampling == rate) "✓ ${rate.label}" else rate.label) }
+        }
+    }
+    Text(if (session.active) "برای تغییر نرخ، ابتدا دوربین را متوقف کنید."
+        else "نرخ واقعی به توان دستگاه و زمان پردازش بستگی دارد؛ این اعداد فقط سقف‌اند.")
     if (!session.active) {
         Button(onClick = {
             permissionError = null
@@ -160,14 +182,26 @@ fun LiveCameraPreview() {
         session.records?.let {
             Text("موارد ثبت‌شده برای بازبینی در این نوبت: $it")
         }
+        session.processingMetrics?.let { metrics ->
+            Text("زمان پردازش آخرین فریم (تبدیل تصویر، مدل و ذخیره‌سازی): ${metrics.lastProcessingNs / 1_000_000} میلی‌ثانیه",
+                modifier = Modifier.testTag("camera_processing_time"))
+            metrics.samplesPerSecond?.let { measured ->
+                val rateText = String.format(Locale.getDefault(), "%.1f", measured)
+                Text("نرخ نمونه‌های پردازش‌شده: $rateText در ثانیه (نه نرخ تصویر دوربین)",
+                    modifier = Modifier.testTag("camera_measured_rate"))
+            }
+        }
         val view = remember(context) { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
         AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(240.dp))
         CameraBinding(
             view = view,
             sessionGeneration = generation,
+            sampling = sampling,
             attemptModel = session.recognition != CameraRecognitionStatus.PREVIEW_ONLY,
-            onCount = { session = session.processed(generation, it) },
-            onTimestamp = { session = session.frame(generation, it) },
+            onSample = { update ->
+                val framed = session.frame(generation, update.timestampNs)
+                session = update.count?.let { framed.processed(generation, it, update.metrics) } ?: framed
+            },
             onCameraError = { session = session.camera(generation, it) },
             onRecognitionError = { session = session.recognitionFailed(generation, it) },
             onCamera = {
@@ -233,13 +267,19 @@ fun LiveCameraPreview() {
     session.recognitionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }
 
+private data class CameraSampleUpdate(
+    val timestampNs: Long,
+    val count: Int? = null,
+    val metrics: CameraProcessingMetrics? = null,
+)
+
 @Composable
 private fun CameraBinding(
     view: PreviewView,
     sessionGeneration: Long,
+    sampling: CameraSamplingRate,
     attemptModel: Boolean,
-    onCount: (Int) -> Unit,
-    onTimestamp: (Long) -> Unit,
+    onSample: (CameraSampleUpdate) -> Unit,
     onCameraError: (String?) -> Unit,
     onRecognitionError: (String) -> Unit,
     onCamera: (Camera?) -> Unit,
@@ -275,41 +315,56 @@ private fun CameraBinding(
         view.addOnAttachStateChangeListener(attachListener)
         updateRotation()
         displayManager.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
-        var lastUpdate: Long? = null
+        // A preview-only session does not increase background analysis callbacks.
+        val gate = CameraSamplingGate(if (attemptModel) sampling else CameraSamplingRate.ECONOMY)
+        val meter = CameraProcessingMeter()
+        val latestUpdate = LatestCameraUpdate<CameraSampleUpdate>(
+            post = { action -> mainExecutor.execute { action() } },
+            consume = { if (!disposed.get()) onSample(it) },
+        )
         var processor: PlateProcessor? = null
         var attempted = false
+        var lastSuccessfulSample: CameraSampleUpdate? = null
         analysis.setAnalyzer(executor) { frame ->
             try {
-                val now = SystemClock.elapsedRealtime()
-                if (!disposed.get() && (lastUpdate?.let { now - it >= 500 } != false)) {
-                    lastUpdate = now
-                    val timestamp = frame.imageInfo.timestamp
-                    if (!attempted) {
-                        attempted = true
-                        if (attemptModel && LocalModel.installed(context)) processor = PlateProcessor(context,
-                            PlateSession(com.example.iranplatereader.core.model.SourceKind.LIVE_CAMERA))
-                        else if (attemptModel) {
-                            mainExecutor.execute {
-                                if (!disposed.get()) onRecognitionError("مدل محلی دیگر در دسترس نیست.")
+                val now = SystemClock.elapsedRealtimeNanos()
+                val timestamp = frame.imageInfo.timestamp
+                if (!disposed.get() && gate.tryStart(now, timestamp)) {
+                    try {
+                        if (!attempted) {
+                            attempted = true
+                            if (attemptModel && LocalModel.installed(context)) processor = PlateProcessor(context,
+                                PlateSession(com.example.iranplatereader.core.model.SourceKind.LIVE_CAMERA),
+                                sampleIntervalUs = sampling.intervalNs / 1000)
+                            else if (attemptModel) {
+                                mainExecutor.execute {
+                                    if (!disposed.get()) onRecognitionError("مدل محلی دیگر در دسترس نیست.")
+                                }
                             }
                         }
-                    }
-                    processor?.let { pipeline ->
-                        withCameraBitmap(
-                            original = frame.toBitmap(),
-                            orient = { bitmap ->
-                                val rotation = frame.imageInfo.rotationDegrees
-                                if (rotation == 0) bitmap else android.graphics.Bitmap.createBitmap(
-                                    bitmap, 0, 0, bitmap.width, bitmap.height,
-                                    android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }, true)
-                            },
-                            recycle = { it.recycle() },
-                        ) { oriented ->
-                            val count = kotlinx.coroutines.runBlocking { pipeline.process(oriented, timestamp / 1000) }
-                            mainExecutor.execute { if (!disposed.get()) onCount(count) }
-                        }
-                    }
-                    mainExecutor.execute { if (!disposed.get()) onTimestamp(timestamp) }
+                        // If the user stopped while the model was opening, don't start new analysis.
+                        if (disposed.get()) return@setAnalyzer
+                        val pipeline = processor
+                        val update = if (pipeline != null) {
+                            val started = SystemClock.elapsedRealtimeNanos()
+                            val count = withCameraBitmap(
+                                original = frame.toBitmap(),
+                                orient = { bitmap ->
+                                    val rotation = frame.imageInfo.rotationDegrees
+                                    if (rotation == 0) bitmap else android.graphics.Bitmap.createBitmap(
+                                        bitmap, 0, 0, bitmap.width, bitmap.height,
+                                        android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }, true)
+                                },
+                                recycle = { it.recycle() },
+                            ) { oriented ->
+                                if (disposed.get()) return@setAnalyzer
+                                kotlinx.coroutines.runBlocking { pipeline.process(oriented, timestamp / 1000) }
+                            }
+                            CameraSampleUpdate(timestamp, count, meter.completed(now, started, SystemClock.elapsedRealtimeNanos()))
+                                .also { lastSuccessfulSample = it }
+                        } else lastSuccessfulSample?.copy(timestampNs = timestamp) ?: CameraSampleUpdate(timestamp)
+                        latestUpdate.submit(update)
+                    } finally { gate.finish() }
                 }
             } catch (_: Exception) {
                 runCatching { processor?.close() }
