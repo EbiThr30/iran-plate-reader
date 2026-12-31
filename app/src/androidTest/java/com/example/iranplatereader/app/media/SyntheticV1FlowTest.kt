@@ -74,6 +74,15 @@ class SyntheticV1FlowTest {
                         type.id, null, "synthetic manual address")
                     val ready = repository.load(batch.id).records.single()
                     repository.decideReviewed(ready, true)
+                    // Extend the same reviewed track beyond the old 256-observation limit.
+                    val track = requireNotNull(ready.track)
+                    val template = db.plateObservationDao().getByTrackInTimestampOrder(track.id).last()
+                    db.plateObservationDao().insertAll((1..300).map { n ->
+                        template.copy(id = UUID.randomUUID().toString(),
+                            timestampTicks = track.lastSeenTicks + n, rawOcrText = "synthetic-extra-$n")
+                    })
+                    db.vehicleTrackDao().upsert(track.copy(lastSeenTicks = track.lastSeenTicks + 300,
+                        observationCount = track.observationCount + 300))
                     val approved = repository.load(batch.id).records.single()
                     assertEquals("human_confirmed", approved.entry.reviewStatus)
                     assertEquals("TEST-CORRECTED", approved.plate)
@@ -81,7 +90,7 @@ class SyntheticV1FlowTest {
                     for (format in listOf("csv", "xlsx", "zip")) {
                         val file = File.createTempFile("lpi-synthetic-check-", ".$format", context.cacheDir)
                         files += file
-                        assertEquals(1, writeBatch(db, batch.id, format, store, ids, listOf(approved), decisions = mapOf(approved.entry.id to "KEEP_SEPARATE=1")) {
+                        assertEquals(1, writeBatch(db, batch.id, format, store, ids, listOf(approved), stagingDirectory = context.cacheDir, decisions = mapOf(approved.entry.id to "KEEP_SEPARATE=1")) {
                             file.outputStream()
                         })
                         assertTrue(file.length() > 0)
@@ -90,6 +99,7 @@ class SyntheticV1FlowTest {
                                 val csv = file.readText()
                                 assertTrue(csv.startsWith("\uFEFFشماره پلاک"))
                                 assertTrue(csv.contains("TEST-CORRECTED"))
+                                assertTrue(csv.contains("synthetic-extra-300"))
                                 assertTrue(csv.contains("KEEP_SEPARATE=1"))
                                 assertTrue(csv.contains("human_confirmed"))
                             }
@@ -99,12 +109,19 @@ class SyntheticV1FlowTest {
                                 val xml = zip.getInputStream(zip.getEntry("xl/worksheets/sheet1.xml")).bufferedReader().use { it.readText() }
                                 assertTrue(xml.contains("rightToLeft=\"1\""))
                                 assertTrue(xml.contains("TEST-CORRECTED"))
+                                assertTrue(xml.replace(Regex("<[^>]+>"), "").contains("synthetic-extra-300"))
                                 assertTrue(xml.contains("KEEP_SEPARATE=1"))
                                 assertEquals(2, names.count { it.startsWith("xl/media/") })
                             }
                             "zip" -> ZipFile(file).use { zip ->
                                 val names = zip.entries().asSequence().map { it.name }.toList()
                                 assertEquals(2, names.count { it.endsWith(".jpg") })
+                                val report = zip.getInputStream(checkNotNull(zip.getEntry("PlateReport/report.json")))
+                                    .bufferedReader().use { it.readText() }
+                                val json = org.json.JSONArray(report).getJSONObject(0)
+                                val history = org.json.JSONArray(json.getString("observationTimes"))
+                                assertEquals(track.observationCount + 300, history.length())
+                                assertEquals("synthetic-extra-300", history.getJSONObject(history.length() - 1).getString("raw"))
                                 val workbook = checkNotNull(zip.getEntry("PlateReport/report.xlsx"))
                                 ZipInputStream(zip.getInputStream(workbook)).use { xlsx ->
                                     val inner = generateSequence { xlsx.nextEntry?.name }.toList()
