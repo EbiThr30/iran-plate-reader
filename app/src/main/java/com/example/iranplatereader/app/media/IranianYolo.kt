@@ -18,12 +18,27 @@ internal data class Hit(val label: Int, val score: Float, val x: Float, val y: F
 
 internal class Reading(val box: Hit, val text: String, val confidence: Float, val valid: Boolean = true)
 
+/** A second view of the same frame in 640×640 coordinates. No cropped bitmap is retained. */
+internal data class RetryView(val cx: Float, val cy: Float, val scale: Float) {
+    fun fromOriginal(lb: Letterbox) = Letterbox(
+        lb.scale * scale, 320f + (lb.dx - cx) * scale, 320f + (lb.dy - cy) * scale,
+    )
+
+    fun toFirst(hit: Hit) = hit.copy(
+        x = cx + (hit.x - 320f) / scale, y = cy + (hit.y - 320f) / scale,
+        w = hit.w / scale, h = hit.h / scale,
+    )
+}
+
 // The single-stage model locates plates and glyphs, never whole vehicles.
 internal object IranianYolo {
     private const val labels = "0123456789ابپتثجدسشصطظعفقکگلمنوهیز"
     private val parser = ConfigurablePlateParser()
 
-    fun decode(out: Array<FloatArray>, keepUnreadable: Boolean = false): List<Reading> {
+    fun decode(out: Array<FloatArray>, keepUnreadable: Boolean = false) =
+        readKept(detections(out), keepUnreadable)
+
+    fun detections(out: Array<FloatArray>): List<Hit> {
         require(out.size == 45 && out.all { it.size == 8400 })
         val hits = mutableListOf<Hit>()
         candidate@ for (i in out[0].indices) {
@@ -35,14 +50,58 @@ internal object IranianYolo {
             val hit = Hit(best-4, score, out[0][i], out[1][i], out[2][i], out[3][i])
             if (hit.x in 0f..640f && hit.y in 0f..640f && hit.w in 1f..640f && hit.h in 1f..640f) hits += hit
         }
-        return read(hits, keepUnreadable)
+        return suppressDuplicates(hits)
     }
 
-    fun read(hits: List<Hit>, keepUnreadable: Boolean = false): List<Reading> {
+    private fun suppressDuplicates(hits: List<Hit>): List<Hit> {
         val kept = mutableListOf<Hit>()
         for (hit in hits.sortedByDescending { it.score }.take(1000)) {
             if (kept.none { (it.label == 0) == (hit.label == 0) && it.overlaps(hit) }) kept += hit
         }
+        return kept
+    }
+
+    fun read(hits: List<Hit>, keepUnreadable: Boolean = false) =
+        readKept(suppressDuplicates(hits), keepUnreadable)
+
+    /**
+     * Retry at most once, only for a single unambiguous region. A real detector box and
+     * all eight glyphs from one pass are mandatory. Never splice text or infer a box.
+     */
+    fun readWithRetry(first: List<Hit>, keepUnreadable: Boolean, detect: (RetryView) -> List<Hit>): List<Reading> {
+        val initial = readKept(first, keepUnreadable)
+        if (initial.any { it.valid }) return initial
+        val boxes = first.filter { it.label == 0 }
+        val glyphs = first.filter { it.label != 0 }.sortedBy { it.x }
+        if (boxes.size > 1 || glyphs.any { it.label !in 1..labels.length }) return initial
+        val plate = boxes.singleOrNull()
+        val candidate = if (plate != null) {
+            // A distant plate was located, but some characters were missed.
+            if (plate.w !in 48f..240f || plate.w / plate.h !in 2f..8f ||
+                glyphs.any { !plate.contains(it) } || glyphs.size > 8) return initial
+            val view = RetryView(plate.x, plate.y, (400f / plate.w).coerceAtMost(6f))
+            val second = detect(view).map(view::toFirst)
+            if (second.any { it.label == 0 && !it.overlaps(plate) }) return initial
+            listOf(plate) + second.filter { it.label != 0 }
+        } else {
+            // Close-up: a complete row is visible, but not the enclosing plate.
+            if (glyphs.size != 8 || glyphs[2].label <= 10 ||
+                glyphs.filterIndexed { i, _ -> i != 2 }.any { it.label > 10 }) return initial
+            val span = glyphs.last().x - glyphs.first().x
+            val top = glyphs.minOf { it.y }
+            val bottom = glyphs.maxOf { it.y }
+            if (span < 100f || bottom - top > span * .15f ||
+                glyphs.zipWithNext().any { (a, b) -> b.x - a.x !in span * .05f..span * .26f }) return initial
+            val view = RetryView((glyphs.first().x + glyphs.last().x) / 2, (top + bottom) / 2, 72f / span)
+            val box = detect(view).singleOrNull { it.label == 0 }?.let(view::toFirst) ?: return initial
+            if (box.w / box.h !in 2f..8f || box.w > span * 1.65f || !glyphs.all(box::contains)) return initial
+            listOf(box) + glyphs
+        }
+        val recovered = readKept(candidate, false).singleOrNull() ?: return initial
+        return if (recovered.valid) listOf(recovered) else initial
+    }
+
+    private fun readKept(kept: List<Hit>, keepUnreadable: Boolean): List<Reading> {
         val plates = kept.filter { it.label == 0 }
         return plates.mapNotNull { plate ->
             val chars = kept.filter { it.label != 0 && plate.contains(it) }.sortedBy { it.x }

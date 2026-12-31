@@ -1,8 +1,11 @@
-name: Android runtime smoke (license gate)
+name: Android runtime test configuration
 on:
   workflow_dispatch:
   push:
     paths:
+      - 'tools/check_android_model.py'
+      - 'tools/emulator/run-synthetic-ci.sh'
+      - 'app/src/androidTest/java/com/example/iranplatereader/app/media/OnnxNativeSmokeTest.kt'
       - '.github/workflows/runtime.yml'
       - 'docs/LICENSE_DECISION.md'
       - 'docs/MODEL_GATE_DECISION.md'
@@ -10,32 +13,21 @@ on:
       - 'gradle/libs.versions.toml'
       - 'app/src/main/java/com/example/iranplatereader/app/media/**'
       - 'app/src/androidTest/java/com/example/iranplatereader/app/media/ModelRuntimeTest.kt'
+  pull_request:
 permissions: {}
 jobs:
-  report-gate:
-    name: Report BLOCKED runtime license gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Record SKIP (no model runtime test executed)
-        run: |
-          {
-            echo '## Android model runtime: SKIP / BLOCKED'
-            echo 'Model/data license decision is PENDING (docs/LICENSE_DECISION.md).'
-            echo 'Candidate revision: 7f974565b3eee64b2b1ec21ee37c0a6c471237a6 (UNAPPROVED).'
-            echo 'Candidate SHA-256: 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd (UNAPPROVED).'
-            echo 'No artifact was acquired, staged as an Android test asset, or executed.'
-            echo 'Synthetic model-free Android verification remains a separate CI check.'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
   runtime:
-    name: Android model execution (SKIPPED - license pending)
-    # No dispatch input, variable, secret or license-string check can enable this job.
-    # A separately authorized change must replace the blocked placeholder itself.
-    if: ${{ false }}
+    name: Validate Android runtime test wiring (no inference)
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
+    permissions:
+      contents: read
     steps:
-      - name: Fail closed if placeholder is accidentally enabled
+      - uses: actions/checkout@v4
+      - name: Validate the model policy and emulator test selection
         run: |
-          echo 'BLOCKED: no approved model runtime path' >&2
-          exit 1
+          python3 tools/check_android_model.py
+          bash -n tools/emulator/run-synthetic-ci.sh
+          grep -q 'com.example.iranplatereader.app.media.OnnxNativeSmokeTest' tools/emulator/run-synthetic-ci.sh
+          grep -q 'fun executesFloatNegationThroughAndroidJni' app/src/androidTest/java/com/example/iranplatereader/app/media/OnnxNativeSmokeTest.kt
+          echo 'Static checks only. Android CI synthetic-emulator runs a weight-free ONNX operator. Check the plate model on the owner device.' >> "$GITHUB_STEP_SUMMARY"

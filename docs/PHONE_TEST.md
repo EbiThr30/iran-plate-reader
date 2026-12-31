@@ -23,7 +23,7 @@ nonidentifying synthetic/blank clip.
    page; verify no background preview/collection. No external camera or GPS.
 4. Check settings: theme choices, sampling and evidence resolution choices,
    and their documented session/persistence behavior. Verify unsupported
-   controls are absent or explicitly labeled. Real model stays absent/blocked.
+   controls are absent or explicitly labeled. If a user-provided model is installed, the model screen checks the digest and runs a blank frame off the UI thread. No model is bundled.
 5. Check Review, Report, History, filters, selected count, disabled ZIP when
    no eligible data; do not invent an actual record from a synthetic decode-only
    fixture. The separate instrumented synthetic Room test verifies manual
@@ -31,10 +31,7 @@ nonidentifying synthetic/blank clip.
 6. For 10-minute nonidentifying synthetic video, record complete decode status,
    time, peak RAM measurement method and whether process interruption loses
    progress. Do not call decode time "model inference". Mark unmeasured values.
-7. Only after LICENSE_DECISION clearance and separate owner-approved controlled
-   validation, run the real-model acceptance plan using staged nonidentifying
-   test cards and independently reviewed outcomes, then apply the P6 metrics.
-   Do not capture or process public street footage here.
+7. Under the signed owner risk acceptance, the owner may run the real-model acceptance plan for personal devices and must record that accuracy remains NOT MEASURED until independently validated. Do not capture or process public street footage here.
 
 Record exact APK SHA, Git commit, device/OS, test date, expected vs actual
 outcome, failure/screenshot references (no private details). Current physical
@@ -58,7 +55,7 @@ change a production device's installation or data. No model file is needed.
 | G | If later granting permission on test device: point at blank wall → شروع دوربین موبایل → توقف دوربین → خانه | Preview stops on action and on navigation, no background capture. |
 | H | بازبینی → بیشتر → گزارش و خروجی → تاریخچه | Empty or valid local test group state; ZIP disabled when no eligible records. |
 | I | بیشتر → تنظیمات → inspect sampling, evidence size, themes, light/dark schedule | Choices are explicit; record session/persistence behavior and unsupported settings. |
-| J | بیشتر → مدیریت مدل | Model absent/blocked and status explicit; do not select unapproved file. |
+| J | بیشتر → مدیریت مدل | Without weights expect «فقط پیش‌نمایش». A bad digest must never report success. With the pinned personal model expect «اجرای مدل تأیید شد» only after a successful blank-frame run. |
 
 For a new run, copy this blank record locally. Use `PASS`, `FAIL`,
 or `NOT MEASURED` with expected and observed details; do not fill blanks
@@ -78,8 +75,7 @@ from previous emulator or synthetic fixture results.
   approved independently annotated test cases: NOT MEASURED
 - Failures and nonidentifying reproduction/evidence references: NOT MEASURED
 
-No inference measurements should be made or reported for this model-blocked
-build. The separate synthetic condition-bucket smoke test in
+No inference measurements should be made or reported for the synthetic/decode-only procedure; real inference is NOT MEASURED. The separate synthetic condition-bucket smoke test in
 `benchmark/scripts/evaluate_synthetic_frames.py` only evaluates invented
 marker outcomes and supplied mock timings; no handset or model is involved.
 

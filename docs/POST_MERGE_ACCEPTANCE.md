@@ -1,5 +1,9 @@
 # Post-merge acceptance review — 2026-12-30
 
+> Historical review dated 2026-12-30, before the 2026-12-31 owner risk
+> acceptance. Current status is owner-enabled personal use; see
+> [CURRENT_ENGINEERING_STATUS.md](CURRENT_ENGINEERING_STATUS.md).
+
 ## Baseline and scope authority
 
 Remote main was checked at `1f5185668558a78b22199902df0e62e2dcf8d1e2`. This revision differs from the fully tested application source `4be31339e68895a9d26b02e9431b0a1d2808dd81` in six Markdown files only. [Current engineering status](CURRENT_ENGINEERING_STATUS.md) supersedes the dated aspirational scope register for current acceptance. The old [scope register](SCOPE_REGISTER.md) is historical, not implementation authority. Current engineering scope remains offline, explicit local input/preview, manual local review, and existing selected-only output safeguards. Deferred operations are not enabled or evaluated by this review.

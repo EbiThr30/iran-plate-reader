@@ -2,7 +2,7 @@
 
 User-supplied candidate names for review. Only public licensing/release metadata
 and text documentation were examined; no media or weights were downloaded.
-The **Release** model gate and real-data gates remain unchanged.
+Use the signed owner decision for the current scope.
 
 **Owner risk decision:** The project owner (Ebrahim Taheri) has signed a
 personal, non-commercial risk acceptance for the candidate
@@ -10,7 +10,7 @@ personal, non-commercial risk acceptance for the candidate
 `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd`).
 Per `docs/LICENSE_DECISION.md`:
 - Debug opt-in inference: YES (owner's own device only)
-- Release inference: NO (stays gated)
+- Release inference: personal owner devices only, under the recorded risk acceptance
 - Commercial use, redistribution, fine-tuning: NO
 - Upstream weight/data rights: NOT VERIFIED
 This is an owner risk acceptance, NOT a license and NOT legal clearance.
@@ -20,7 +20,7 @@ This is an owner risk acceptance, NOT a license and NOT legal clearance.
 | [Iranis](https://github.com/alitourani/Iranis-dataset), [paper](https://arxiv.org/abs/2101.00295) | Repository GPL-3.0; 83,844 character crops described. Character-level classification is not full-plate or video-pass accuracy. Data-specific rights still need verification. |
 | [IR-LPR](https://github.com/mut-deep/IR-LPR) | Repository GPL-3.0; release/annotation metadata is not proof of permission to process and redistribute identifying footage. |
 | [IranianCarsNumberPlate_plain](https://huggingface.co/api/datasets/Fatemehmohamadi99/IranianCarsNumberPlate_plain) | CC-BY-4.0 card at a67c46e85684bbeb47e2c297ca66193403abfed4; attribution terms do not establish original media provenance or an independent evaluation split. |
-| [Pinned ONNX](https://huggingface.co/api/models/shahriarhd/iranian-car-plate-recognition-yolov8/tree/c9b650edd82507cc7ca2984971858ff1666b9dcc) | Published digest matches app contract; publisher MIT metadata is not proof of upstream training/weight rights. Existing default APK is weight-free. **Owner has signed personal-use risk acceptance; Debug opt-in allowed, Release gated.** |
+| [Pinned ONNX](https://huggingface.co/api/models/shahriarhd/iranian-car-plate-recognition-yolov8/tree/c9b650edd82507cc7ca2984971858ff1666b9dcc) | Published digest matches app contract; publisher MIT metadata is not proof of upstream training/weight rights. Existing default APK is weight-free. **Owner-device Debug and Release inference enabled under personal risk acceptance; public/commercial NO; upstream rights NOT VERIFIED.** |
 | [YOLOv8m ONNX](https://huggingface.co/api/models/shalchianmh/Iran_license_plate_detection_YOLOv8m_onnx/tree/8f4165b3e3069cac8da4872446faac7529420a56) | AGPL-3.0 metadata; detector only, published size 103,472,498 bytes, incompatible with existing 16 MB input limit, digest and class map. Not a drop-in replacement. |
 | [Persian-ALPR results](https://github.com/sepehrsardar/Persian-ALPR/blob/main/RESULTS.md) | No declared repo license. Author reports mAP50 98.36% but whole-plate exact match 4,160/4,848 = 85.81% (14.19% error among eligible test plates). No verified independent mobile-video test. |
 | [PLPR](https://github.com/truthofmatthew/persian-license-plate-recognition/blob/main/README.md) | GPL-3 source distribution constraints; architecture reference only, no code, watchlist, weights or external stream imported. |

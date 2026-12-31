@@ -1,8 +1,11 @@
-name: Model contract (license gate)
+name: Model installation contract
 on:
   workflow_dispatch:
   push:
     paths:
+      - 'tools/check_android_model.py'
+      - 'tools/test_check_android_model.py'
+      - 'app/src/**/assets/**'
       - '.github/workflows/model-contract.yml'
       - 'docs/LICENSE_DECISION.md'
       - 'docs/MODEL_GATE_DECISION.md'
@@ -11,31 +14,17 @@ on:
       - 'app/src/main/java/com/example/iranplatereader/app/media/ModelSnapshot.kt'
       - 'app/src/main/java/com/example/iranplatereader/app/media/ModelTensorContract.kt'
       - 'app/src/main/java/com/example/iranplatereader/app/media/IranianYolo.kt'
+  pull_request:
 permissions: {}
 jobs:
-  report-gate:
-    name: Report BLOCKED model license gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Record SKIP (no model validation executed)
-        run: |
-          {
-            echo '## Model artifact contract: SKIP / BLOCKED'
-            echo 'Model/data license decision is PENDING (docs/LICENSE_DECISION.md).'
-            echo 'Candidate revision: 7f974565b3eee64b2b1ec21ee37c0a6c471237a6 (UNAPPROVED).'
-            echo 'Candidate SHA-256: 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd (UNAPPROVED).'
-            echo 'No artifact was acquired and no model inference or compatibility test was executed.'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
   smoke:
-    name: Model artifact validation (SKIPPED - license pending)
-    # No dispatch input, variable, secret or license-string check can enable this job.
-    # A separately authorized change must replace the blocked placeholder itself.
-    if: ${{ false }}
+    name: Verify SHA pin, installation policy and weight-free source
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
+    permissions:
+      contents: read
     steps:
-      - name: Fail closed if placeholder is accidentally enabled
-        run: |
-          echo 'BLOCKED: no approved model validation path' >&2
-          exit 1
+      - uses: actions/checkout@v4
+      - run: python3 tools/check_android_model.py
+      - name: Test package checks against valid and broken fixtures
+        run: python3 -m unittest discover -s tools -p 'test_check_android_model.py' -v

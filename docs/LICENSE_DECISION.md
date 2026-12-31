@@ -14,11 +14,10 @@ devices only.
 - NOT valid for redistribution, resale, or commercial use.
 - NOT a substitute for independent validation.
 - NOT a technical gate bypass.
-- NOT an activation of recognition in the app.
 
 ## Decision
 Status: SIGNED (owner risk acceptance — personal, non-commercial only)
-Decision date: 2026-12-30
+Decision date: 2026-12-31
 Decided by (owner): Ebrahim Taheri
 Scope: personal, non-commercial, owner's own devices only
 
@@ -34,8 +33,8 @@ Scope: personal, non-commercial, owner's own devices only
 - Commercial use: NO
 - Offline app use: YES (personal)
 - User-installed weights (not bundled in APK): YES
-- Debug opt-in intent: YES (personal device only) — **NOT executed by this document**
-- Release inference: NO (stays gated)
+- Debug inference: YES (personal device only)
+- Release inference: YES (personal device only, under owner risk acceptance; guards intact)
 - Fine-tuning / modification: NO
 - Local download to gitignored models/ for testing: YES
 - Redistribution of weights: NO
@@ -43,15 +42,13 @@ Scope: personal, non-commercial, owner's own devices only
 
 ## What this decision does NOT do
 This document records the owner's risk acceptance only. It does NOT:
-- enable Debug opt-in in code,
-- change the model gate behavior,
-- remove any blocking test,
-- enable Release inference,
-- clear upstream weight or data rights.
+- clear upstream weight or data rights,
+- permit redistribution, resale, or commercial use,
+- bypass any technical guard (SHA-256 pin, size limit, no internet, no location, manual review),
+- substitute for independent accuracy validation.
 
-Any code or test change to actually enable Debug opt-in requires a separate,
-reviewed change under the existing technical gate.
+Real on-device accuracy, latency, and RAM = NOT MEASURED until the owner runs end-to-end verification.
 
 ## Signature
 Signed by: Ebrahim Taheri
-Date: 2026-12-30
+Date: 2026-12-31

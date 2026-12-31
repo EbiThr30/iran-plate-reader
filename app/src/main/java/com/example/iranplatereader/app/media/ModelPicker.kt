@@ -11,26 +11,18 @@ import kotlinx.coroutines.*
 internal fun ModelPicker(
     busy: Boolean,
     localArtifactInvalid: Boolean = false,
+    runtimeFailed: Boolean = false,
     onInstalled: () -> Unit = {},
 ) {
-    if (!com.example.iranplatereader.BuildConfig.DEBUG) {
-        Text("تشخیص تا تأیید مدل برای انتشار غیرفعال است.")
-        return
-    }
-    if (!LocalModel.activationAllowed) {
-        Text("تا تأیید مستند مجوز مدل، نصب و تشخیص متوقف است؛ فقط پیش‌نمایش فریم‌ها فعال است.")
-        return
-    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val bundled = remember(context) { LocalModel.bundled(context) }
     var installed by remember { mutableStateOf(LocalModel.installed(context)) }
     var installing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             installing = true
-            error = false
+            error = null
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) { LocalModel.install(context.applicationContext, uri) }
@@ -38,10 +30,12 @@ internal fun ModelPicker(
                     onInstalled()
                 } catch (e: CancellationException) {
                     throw e
+                } catch (_: IllegalArgumentException) {
+                    error = "فایل با نسخهٔ مورد انتظار مدل مطابقت ندارد. فایل اصلی ONNX را انتخاب کنید."
+                } catch (_: LinkageError) {
+                    error = "موتور اجرای مدل روی این دستگاه بارگذاری نشد."
                 } catch (_: Exception) {
-                    error = true
-                } catch (_: UnsatisfiedLinkError) {
-                    error = true
+                    error = "خواندن، اجرا یا ذخیرهٔ مدل ناموفق بود. دسترسی فایل و فضای گوشی را بررسی کنید."
                 } finally { installing = false }
             }
         }
@@ -49,13 +43,13 @@ internal fun ModelPicker(
     Text(when {
         installing -> "بررسی مدل…"
         localArtifactInvalid -> "فایل قبلی معتبر نیست؛ می‌توانید فایل آفلاین مجاز و مطابق قرارداد را انتخاب کنید."
-        bundled -> "مدل آزمایشی همراه برنامه است و پیش از پردازش بررسی می‌شود."
-        installed -> "مدل آزمایشی در دسترس است. با شروع پردازش، تصویر فریم و پلاک روی دستگاه ذخیره می‌شود."
+        runtimeFailed -> "برای تلاش دوباره می‌توانید فایل مدل را جایگزین کنید."
+        installed -> "فایل مدل موجود است. با شروع پردازش، تصویر فریم و پلاک روی دستگاه ذخیره می‌شود."
         else -> "بدون مدل فقط پیش‌نمایش فعال است. برای تشخیص، فایل iran_lpr_yolov8_640.onnx را انتخاب کنید."
     })
-    if (!installed || localArtifactInvalid) OutlinedButton(enabled = !busy && !installing,
+    if (!installed || localArtifactInvalid || runtimeFailed) OutlinedButton(enabled = !busy && !installing,
         onClick = { picker.launch(arrayOf("*/*")) }) {
         Text(if (localArtifactInvalid) "جایگزینی فایل مدل نامعتبر" else "انتخاب مدل آفلاین")
     }
-    if (error) Text("مدل تأیید نشد. نسخهٔ فایل و سازگاری دستگاه را بررسی کنید.")
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

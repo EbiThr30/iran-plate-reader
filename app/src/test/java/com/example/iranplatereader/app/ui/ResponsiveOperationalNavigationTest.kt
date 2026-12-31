@@ -97,8 +97,10 @@ class ResponsiveOperationalNavigationTest {
         compose.onNodeWithTag("nav_MORE").performClick()
         compose.onNodeWithTag("nav_MODELS").performScrollTo().performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("مدیریت مدل")
-        compose.onNodeWithText("انتخاب مدل آفلاین").assertDoesNotExist()
-        compose.onNodeWithText("تا تأیید مستند مجوز مدل، نصب و تشخیص متوقف است؛ فقط پیش‌نمایش فریم‌ها فعال است.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("انتخاب مدل آفلاین").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("فقط پیش‌نمایش").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("فایل مدل در دسترس نیست؛ فقط مشاهدهٔ فریم‌ها ممکن است.")
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("nav_DASHBOARD").performClick()
         compose.onNodeWithTag("page-title").assertTextEquals("داشبورد")
     }

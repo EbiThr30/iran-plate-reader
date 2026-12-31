@@ -13,10 +13,10 @@ import java.security.MessageDigest
 @RunWith(AndroidJUnit4::class)
 class ModelRuntimeTest {
     @Test fun loadsPinnedModelOnAndroidAndRunsBlankFrame() {
-        assumeTrue("SKIP: model rights review pending; no artifact may be opened", LocalModel.activationAllowed)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val assets = instrumentation.context.assets
-        assumeTrue("CI-only test weight missing", assets.list("").orEmpty().contains("contract.onnx"))
+        assumeTrue("SKIP: runtime contract asset contract.onnx missing; no model inference executed",
+            assets.list("").orEmpty().contains("contract.onnx"))
         val file = File.createTempFile("runtime", ".onnx", instrumentation.targetContext.cacheDir)
         try {
             assets.open("contract.onnx").use { input -> file.outputStream().use { input.copyTo(it) } }

@@ -20,7 +20,7 @@ license and NOT legal clearance. Under that decision:
 | Dibachain/Platrix | model-card | mit | DECLARED | PENDING |
 | hezarai/crnn-fa-license-plate-recognition-v2 | model-card | NOT FOUND | NOT_ESTABLISHED | PENDING |
 | shalchianmh/Iran_license_plate_detection_YOLOv8m_onnx | model-card | agpl-3.0 | DECLARED | PENDING |
-| shahriarhd/iranian-car-plate-recognition-yolov8 | model-card | mit | DECLARED | **OWNER RISK ACCEPTANCE SIGNED — personal, non-commercial, Debug opt-in only; Release gated** |
+| shahriarhd/iranian-car-plate-recognition-yolov8 | model-card | mit | DECLARED | **OWNER RISK ACCEPTANCE SIGNED — personal, non-commercial, OWNER RISK ACCEPTANCE SIGNED — personal, non-commercial; owner-device Debug and Release inference enabled; public/commercial NO; upstream rights NOT VERIFIED** |
 | AliAkrami1375/Platrix | code-repository | mit | DECLARED | PENDING |
 | hezarai/hezar | code-repository | apache-2.0 | DECLARED | PENDING |
 | Megvii-BaseDetection/YOLOX | code-repository | apache-2.0 | DECLARED | PENDING |
@@ -29,4 +29,4 @@ No artifact byte hash, training-data provenance, legal clearance,
 compatibility, recognition accuracy, latency or phone RAM was verified by this
 scan. The app model gate and `docs/LICENSE_DECISION.md` are separate from this
 metadata scan; `LICENSE_DECISION.md` now records an owner risk acceptance for
-one candidate only, while the Release gate remains in force.
+one candidate only, while public/commercial distribution and accuracy/clearance remain NO/NOT VERIFIED.

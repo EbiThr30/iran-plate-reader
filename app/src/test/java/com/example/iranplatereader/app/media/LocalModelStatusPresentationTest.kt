@@ -26,17 +26,20 @@ class LocalModelStatusPresentationTest {
         }
         compose.onNodeWithText("در حال بررسی فایل محلی…").assertExists()
         val cases = listOf(
-            LocalModelStatus.LICENSE_PENDING_ABSENT to "مجوز در انتظار بررسی",
-            LocalModelStatus.LICENSE_PENDING_FILE_PRESENT to "فایل موجود، غیرفعال",
             LocalModelStatus.LOCAL_HASH_MATCH to "تطابق هش فایل",
             LocalModelStatus.LOCAL_INVALID to "فایل نامعتبر",
             LocalModelStatus.BUNDLED_UNVERIFIED to "فایل بررسی‌نشده",
             LocalModelStatus.ABSENT to "فقط پیش‌نمایش",
+            LocalModelStatus.RUNTIME_VERIFIED to "اجرای مدل تأیید شد",
+            LocalModelStatus.RUNTIME_FAILED to "اجرای مدل ناموفق بود",
         )
         cases.forEach { (state, label) ->
             compose.runOnIdle { status.value = state }
             compose.onNodeWithText(label).assertExists()
             compose.onNodeWithText("آمادهٔ تشخیص").assertDoesNotExist()
+            if (state != LocalModelStatus.RUNTIME_VERIFIED) {
+                compose.onNodeWithText("اجرای مدل تأیید شد").assertDoesNotExist()
+            }
         }
         compose.runOnIdle { busy.value = true }
         compose.onNodeWithText("پردازش فعال").assertExists()
