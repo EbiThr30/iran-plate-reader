@@ -129,6 +129,30 @@ class IranianYoloTest {
         assertEquals(plate, review.box)
     }
 
+    @Test fun competingClassesOnOneAnchorAreNotSilentlyResolvedByArgmax() {
+        for (rival in listOf(10, 40)) { // supported digit and unknown class
+            val tensor = tensorOf(plate, *glyphs.toTypedArray())
+            tensor[4 + rival][1] = .45f // same anchor as the first digit
+            val review = IranianYolo.decode(tensor, keepUnreadable = true).single()
+            assertFalse(review.valid)
+            assertEquals("", review.text)
+            assertEquals(plate, review.box)
+            assertTrue(IranianYolo.decode(tensor).isEmpty())
+            // Scores below the existing detection threshold do not block a read.
+            tensor[4 + rival][1] = .449f
+            assertEquals("12ب34567", IranianYolo.decode(tensor).single().text)
+        }
+    }
+
+    @Test fun aRivalPlateScoreOnAGlyphAnchorDoesNotInventASecondPlate() {
+        val tensor = tensorOf(plate, *glyphs.toTypedArray())
+        tensor[4][1] = .80f
+        val reading = IranianYolo.decode(tensor, keepUnreadable = true).single()
+        assertTrue(reading.valid)
+        assertEquals(plate, reading.box)
+        assertEquals("12ب34567", reading.text)
+    }
+
     @Test fun supportedPersianCodepointsStayInVisualSlotOrder() {
         // Synthetic detector output: هیچ تصویر واقعی یا وزن مدل لازم نیست.
         for ((label, expected) in listOf(12 to 'ب', 13 to 'پ', 23 to 'ع',

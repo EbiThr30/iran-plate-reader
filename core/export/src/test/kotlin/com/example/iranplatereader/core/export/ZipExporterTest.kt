@@ -531,6 +531,68 @@ class ZipExporterTest {
     }
 
     @Test
+    fun `streaming standalone workbook handles evidence above aggregate budget`() {
+        val records = (1..3).map { record(it).copy(status = RecognitionStatus.HUMAN_CONFIRMED) }
+        val pairs = records.associate { it.id to association() }
+        val ids = pairs.values.flatMap { listOf(it.bestFrame, it.plateCrop) }
+        val imageSize = 1_500_000
+        val opens = mutableMapOf<EvidenceImageId, Int>()
+        val source = EvidenceImageSource { id ->
+            opens[id] = opens.getOrDefault(id, 0) + 1
+            val bytes = ByteArray(imageSize) { ids.indexOf(id).toByte() }
+            bytes[0] = 0xff.toByte()
+            bytes[1] = 0xd8.toByte()
+            bytes[imageSize - 2] = 0xff.toByte()
+            bytes[imageSize - 1] = 0xd9.toByte()
+            ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(bytes))
+        }
+        val output = ByteArrayOutputStream()
+        val target = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                assertEquals(ids.associateWith { 1 }, opens)
+                return output
+            }
+        }
+        val result = ZipExporter(target, source, pairs)
+            .exportWorkbookStreaming(ExportSession(ProjectId.newId(), records))
+        assertEquals(output.size().toLong(), result)
+        assertEquals(ids.associateWith { 2 }, opens)
+        assertTrue(imageSize * ids.size > ZipExportLimits.MAX_TOTAL_IMAGE_BYTES)
+        val workbook = unzip(output.toByteArray())
+        parseXml(workbook.getValue("xl/worksheets/sheet1.xml"))
+        ids.indices.forEach { index ->
+            val image = workbook.getValue("xl/media/image${index + 1}.jpg")
+            assertEquals(imageSize, image.size)
+            assertEquals(index.toByte(), image[2])
+        }
+    }
+
+    @Test
+    fun `streaming standalone workbook rejects pending and missing evidence before destination`() {
+        val pending = record(1)
+        val approved = pending.copy(status = RecognitionStatus.HUMAN_CONFIRMED)
+        val pair = association()
+        var opened = false
+        val target = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                opened = true
+                return ByteArrayOutputStream()
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(target).exportWorkbookStreaming(ExportSession(ProjectId.newId(), emptyList()))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(target).exportWorkbookStreaming(ExportSession(ProjectId.newId(), listOf(pending)))
+        }
+        assertThrows(IllegalStateException::class.java) {
+            ZipExporter(target, source(mapOf(pair.bestFrame to jpeg(Color.RED))), mapOf(approved.id to pair))
+                .exportWorkbookStreaming(ExportSession(ProjectId.newId(), listOf(approved)))
+        }
+        assertFalse(opened)
+    }
+
+    @Test
     fun `streaming validates explicit reviewed selection and all evidence before destination`() {
         val pending = record(1)
         val approved = pending.copy(status = RecognitionStatus.HUMAN_CONFIRMED)

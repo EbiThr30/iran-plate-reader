@@ -56,7 +56,20 @@ internal object IranianYolo {
             val score = out[best][i]
             if (score !in .45f..1f) continue
             val hit = Hit(best-4, score, out[0][i], out[1][i], out[2][i], out[3][i])
-            if (hit.x in 0f..640f && hit.y in 0f..640f && hit.w in 1f..640f && hit.h in 1f..640f) hits += hit
+            if (hit.x !in 0f..640f || hit.y !in 0f..640f || hit.w !in 1f..640f || hit.h !in 1f..640f) continue
+            hits += hit
+            // A single anchor can also carry credible competing glyph scores.
+            // Keep at most one rival under the same threshold as a standalone
+            // detection, so readKept can reject the ambiguity instead of silently
+            // accepting the argmax. Never turn a rival plate score into a box.
+            if (hit.label != 0) {
+                var rival = -1
+                for (row in 5..44) {
+                    if (row == best || out[row][i] !in .45f..1f) continue
+                    if (rival < 0 || out[row][i] > out[rival][i]) rival = row
+                }
+                if (rival >= 0) hits += hit.copy(label = rival - 4, score = out[rival][i])
+            }
         }
         return suppressDuplicates(hits)
     }

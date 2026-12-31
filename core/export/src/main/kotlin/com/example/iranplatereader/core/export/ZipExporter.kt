@@ -123,6 +123,35 @@ class ZipExporter(
         return counted.bytesWritten
     }
 
+    /**
+     * Standalone reviewed workbook with the same bounded, per-image streaming contract
+     * as the ZIP. Each evidence source must return a fresh stream on every open.
+     * The app stages the completed workbook before writing to the selected document.
+     */
+    fun exportWorkbookStreaming(session: ExportSession): Long {
+        val records = session.recordList
+        require(records.isNotEmpty()) { "XLSX requires an explicit selection" }
+        require(records.all { it.status == RecognitionStatus.HUMAN_CONFIRMED }) {
+            "XLSX requires manually approved records"
+        }
+        require(records.size <= MAX_WORKSHEET_RECORDS) { "Selection exceeds the Excel row limit" }
+        val files = evidenceFiles(records)
+        fun load(index: Int, bestFrame: Boolean): ByteArray =
+            loadJpeg(index, files[index].imageId(bestFrame), imageName(bestFrame), ZipExportLimits.MAX_IMAGE_BYTES)
+
+        files.indices.forEach { index ->
+            load(index, true)
+            load(index, false)
+        }
+        checkCancelled()
+        val output = destination.openOutputStream()
+            ?: throw IllegalStateException("XLSX destination could not be opened")
+        val counted = CountingOutputStream(output)
+        writeWorkbook(counted, session, files, archiveLinks = false, load = ::load)
+        checkCancelled()
+        return counted.bytesWritten
+    }
+
     override fun export(session: ExportSession): ExportResult {
         val evidence = prepareEvidence(session.recordList)
         return writeArchive(session, evidence.map { it.files }, streaming = false) { index, bestFrame ->

@@ -212,7 +212,7 @@ internal suspend fun writeBatch(
         val exporter = ZipExporter(target, evidence, images, checkCancelled)
         when (extension) {
             "zip" -> exporter.exportStreaming(session)
-            "xlsx" -> exporter.exportWorkbook(session)
+            "xlsx" -> exporter.exportWorkbookStreaming(session)
             "csv" -> exporter.exportCsv(session)
             else -> error("Unsupported format")
         }
