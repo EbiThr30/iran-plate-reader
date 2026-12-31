@@ -38,6 +38,10 @@ def violations(tree: bytes) -> list[tuple[str, str]]:
             results.append(('restricted model binary', path))
         elif name.suffix in CREDENTIAL_SUFFIXES or name.name in LOCAL_CONFIG_NAMES:
             results.append(('local credential/config file', path))
+        elif any(part in {'.gradle', '.kotlin', 'build', 'bin', '__pycache__'} for part in name.parts[:-1]):
+            results.append(('generated build/cache path', path))
+        elif name.parts[:2] in {('data-collection', 'private'), ('data', 'eval')}:
+            results.append(('private data path', path))
     return results
 
 
@@ -54,7 +58,7 @@ def main() -> int:
     if problems:
         print(f'{len(problems)} prohibited tree entries; review, do not delete local folders blindly.', file=sys.stderr)
         return 1
-    print('Repository hygiene PASS: no unexpected gitlinks, restricted model binaries or named local credential/config files.')
+    print('Repository hygiene PASS: no unexpected gitlinks, restricted model binaries, named credentials, generated caches or private-data paths.')
     return 0
 
 

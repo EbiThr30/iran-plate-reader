@@ -27,6 +27,19 @@ class RepositoryHygieneTests(unittest.TestCase):
         data = entry('docs/model.md') + entry('app/src/androidTest/assets/synthetic-abstract-empty.mp4') + entry('.env.example')
         self.assertEqual(hygiene.violations(data), [])
 
+    def test_accidentally_tracked_generated_paths_are_blocked(self):
+        paths = ('app/build/output.txt', '.gradle/cache.txt', 'core/bin/test/cache.txt',
+                 '.kotlin/errors/synthetic.txt', 'tools/__pycache__/synthetic.pyc')
+        self.assertEqual(hygiene.violations(b''.join(entry(path) for path in paths)),
+                         [('generated build/cache path', path) for path in paths])
+
+    def test_private_data_roots_blocked_but_similarly_named_docs_allowed(self):
+        blocked = ('data-collection/private/placeholder.txt', 'data/eval/placeholder.txt')
+        allowed = ('data-collection/tests/synthetic.txt', 'docs/build-notes.md', 'data/evaluation-readme.md')
+        data = b''.join(entry(path) for path in blocked + allowed)
+        self.assertEqual(hygiene.violations(data),
+                         [('private data path', path) for path in blocked])
+
     def test_malformed_tree_fails_closed(self):
         for data in (b'bad', b'bad\0', entry('x', '160000', 'blob')):
             with self.subTest(data=data), self.assertRaises(ValueError):
