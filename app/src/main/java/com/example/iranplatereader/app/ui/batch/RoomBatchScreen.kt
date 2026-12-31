@@ -106,12 +106,17 @@ internal fun RoomBatchScreen(
     var groupSearch by remember { mutableStateOf("") }
     var groupSource by remember { mutableStateOf<String?>(null) }
     val localZone = ZoneId.systemDefault()
-    var observationRows by remember(recordId) { mutableStateOf<List<PlateObservationEntity>?>(null) }
-    var observationFailed by remember(recordId) { mutableStateOf(false) }
+    val currentRecord = snapshot?.records?.firstOrNull { it.entry.id == recordId }
+    // Reset on a changed selected record, without scanning or comparing the
+    // entire batch again. The existing query reloads only this record's history.
+    var observationRows by remember(batchId, recordId, currentRecord) { mutableStateOf<List<PlateObservationEntity>?>(null) }
+    var observationFailed by remember(batchId, recordId, currentRecord) { mutableStateOf(false) }
     var observationPage by remember(recordId) { mutableStateOf(0) }
     LaunchedEffect(batchId, recordId, snapshot) {
         val owner = batchId ?: return@LaunchedEffect
         val id = recordId ?: return@LaunchedEffect
+        observationRows = null
+        observationFailed = false
         try {
             observationRows = withContext(Dispatchers.IO) { repository.observations(owner, id) }
             observationFailed = false
@@ -181,7 +186,6 @@ internal fun RoomBatchScreen(
             busy = false
         }
     }
-    val currentRecord = snapshot?.records?.firstOrNull { it.entry.id == recordId }
     LaunchedEffect(recordId, currentRecord?.plate) { plate = currentRecord?.plate.orEmpty() }
     BackHandler(enabled = !busy && (duplicatesOpen || recordId != null || batchId != null)) {
         if (duplicatesOpen) duplicatesOpen = false
@@ -357,6 +361,25 @@ internal fun RoomBatchScreen(
                     if (observationFailed) Text("مشاهدات در دسترس نیستند.")
                     else observationRows?.let { rows ->
                         if (rows.isEmpty()) Text("مشاهده‌ای ثبت نشده است.")
+                        val agreement = remember(rows, record.result?.normalizedOcrText, record.entry.manualPlateText) {
+                            summarizeReviewOcrAgreement(record.result?.normalizedOcrText, record.entry.manualPlateText,
+                                rows.asSequence().map { ReviewObservedOcr(it.rawOcrText, it.normalizedOcrText) })
+                        }
+                        Text("توافق خوانش‌های ثبت‌شده", style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.testTag("review_ocr_agreement"))
+                        ReviewSupportingText("${agreement.total} مشاهده | خوانش کامل: ${agreement.complete} | متن‌های کامل متمایز: ${agreement.distinctComplete}")
+                        agreement.selectedModelText?.let { modelText ->
+                            ReviewSupportingText("خوانش مدل منتخب: ${reviewPlateLabel(modelText)}")
+                            ReviewSupportingText("مشاهدهٔ کامل یکسان با این خوانش: ${agreement.supportingSelected} | متفاوت: ${agreement.differingComplete}")
+                        } ?: ReviewSupportingText("خوانش مدل منتخب کامل نیست؛ متنی از روی شمارش انتخاب نمی‌شود.")
+                        ReviewSupportingText("ناخوانا: ${agreement.unreadable} | ناقص یا مبهم: ${agreement.incompleteOrAmbiguous}")
+                        if (agreement.conflictingCompleteReads) {
+                            ReviewNotice("خوانش‌های کامل با یکدیگر یا خوانش منتخب اختلاف دارند؛ شواهد را دستی بررسی کنید.", warning = true)
+                        } else if (agreement.supportingSelected == 0) {
+                            ReviewNotice("خوانش مدل منتخب در مشاهده‌های کامل ثبت‌شده یافت نشد؛ شواهد را دستی بررسی کنید.", warning = true)
+                        }
+                        if (agreement.hasManualValue) ReviewSupportingText("مقدار دستی یا بازبینی‌شده مستقل از این شمارش است و تغییر نمی‌کند.")
+                        ReviewSupportingText("توافق بین فریم‌ها معیار دقت نیست و هرگز به تأیید خودکار منجر نمی‌شود.")
                         val observationsPage = reviewPage(rows, observationPage, pageSize = 10)
                         var expandedId by remember(recordId, observationsPage.index) { mutableStateOf<String?>(null) }
                         observationsPage.records.forEach { observation ->
