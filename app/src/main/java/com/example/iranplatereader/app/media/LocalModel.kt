@@ -21,14 +21,15 @@ internal object LocalModel {
     private const val BUNDLED_FILE = "iran-640.onnx"
     private val installLock = Any()
 
-    // No reviewed model/data rights approval record exists. Only a separately reviewed source
-    // change may replace this PENDING decision; there is no runtime/user-supplied override.
+    // Owner risk acceptance (docs/LICENSE_DECISION.md): personal on-device use only, not a publisher
+    // license. activationAllowed reflects that decision; a user-provided model file must still pass
+    // SHA-256 verification and the blank-frame probe before it is accepted.
     private const val MODEL_RIGHTS_REVIEWED = true
     val activationAllowed: Boolean
         get() = MODEL_RIGHTS_REVIEWED
 
     fun requireActivationAllowed() {
-        check(activationAllowed) { "Model activation blocked: rights review pending or release build" }
+        check(activationAllowed) { "Model activation not enabled" }
     }
     private fun file(context: Context) = File(context.noBackupFilesDir, BUNDLED_FILE)
 
@@ -37,14 +38,9 @@ internal object LocalModel {
 
     fun bundled(context: Context): Boolean = activationAllowed && hasBundledFile(context)
 
-    /** Presence-only while blocked; never opens ORT, runs inference, or materializes assets. */
+    /** Presence-only inspection; never opens ORT, runs inference, or materializes assets. */
     fun inspectLocalArtifact(context: Context): LocalModelStatus {
         val artifact = file(context)
-        if (!activationAllowed) {
-            // File presence is not approval; do not read/hash/open any model bytes while PENDING.
-            return if (artifact.isFile || hasBundledFile(context)) LocalModelStatus.LICENSE_PENDING_FILE_PRESENT
-            else LocalModelStatus.LICENSE_PENDING_ABSENT
-        }
         if (artifact.isFile) {
             return if (runCatching { verifyModelDigest(artifact, DIGEST) }.getOrDefault(false))
                 LocalModelStatus.LOCAL_HASH_MATCH

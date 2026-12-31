@@ -26,9 +26,6 @@ class LocalModelStatusPresentationTest {
         }
         compose.onNodeWithText("در حال بررسی فایل محلی…").assertExists()
         val cases = listOf(
-            LocalModelStatus.RELEASE_BLOCKED to "تشخیص غیرفعال",
-            LocalModelStatus.LICENSE_PENDING_ABSENT to "مجوز در انتظار بررسی",
-            LocalModelStatus.LICENSE_PENDING_FILE_PRESENT to "فایل موجود، غیرفعال",
             LocalModelStatus.LOCAL_HASH_MATCH to "تطابق هش فایل",
             LocalModelStatus.LOCAL_INVALID to "فایل نامعتبر",
             LocalModelStatus.BUNDLED_UNVERIFIED to "فایل بررسی‌نشده",

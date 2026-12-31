@@ -1,6 +1,16 @@
 # Iranian Plate Reader (Android) — engineering candidate
 
-The current product is an offline, model-blocked Android V1 for explicit local input/preview and existing manual local review. **No verified recognition or production release claim.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Actual model execution is BLOCKED; Release stays gated. No change to model installation, access or initialization.
+The current product is an offline, owner-authorized Android V1 for explicit local input/preview and existing manual local review. **No verified recognition or production release claim.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Model execution is owner-authorized for on-device, user-provided models only; Release stays gated. No model weights are bundled in the APK.
+
+## Model activation (owner-authorized, guards preserved)
+
+- `MODEL_RIGHTS_REVIEWED = true` in `app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt:26` — owner risk acceptance, personal on-device use only.
+- The model file is **user-provided at runtime**, never bundled in the APK or repo.
+- Installed to `Context.noBackupFilesDir/iran-640.onnx` (private, no-backup storage).
+- Every installed file must pass SHA-256 check `548116b7...ba6bd` (LocalModel.kt DIGEST) before acceptance.
+- A blank-frame probe runs on install before the model is accepted.
+- Manual review / explicit output selection flow is preserved; no auto-violation, no location tracking, no network camera, no auto record approval.
+- Real plate accuracy: NOT MEASURED.
 
 ## Current maintainer entry points
 
@@ -12,7 +22,7 @@ The current product is an offline, model-blocked Android V1 for explicit local i
 
 ## آزمایش روی گوشی
 
-بستهٔ APK تست‌شده را از لینک بالا بگیر و مطابق راهنمای آزمون گوشی، فقط با ورودی مصنوعی بدون شناسه یا پیش‌نمایش صحنهٔ خالی کنترل‌شده آزمایش کن. تفاوت امضای نسخه‌های debug ممکن است مانع به‌روزرسانی شود؛ قبل از حذف هر نسخه، داده‌های مورد نیاز را با روش مجاز محلی حفظ کن. مدل غیرفعال است و دقت واقعی تأیید نشده.
+بستهٔ APK تست‌شده را از لینک بالا بگیر و مطابق راهنمای آزمون گوشی، فقط با ورودی مصنوعی بدون شناسه یا پیش‌نمایش صحنهٔ خالی کنترل‌شده آزمایش کن. تفاوت امضای نسخه‌های debug ممکن است مانع به‌روزرسانی شود؛ قبل از حذف هر نسخه، داده‌های مورد نیاز را با روش مجاز محلی حفظ کن. مدل توسط کاربر در زمان اجرا ارائه می‌شود (بدون bundled weights)، دقت واقعی تأیید نشده و Release همچنان مسدود است.
 
 ## Engineering constraints
 

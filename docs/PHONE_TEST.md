@@ -78,8 +78,7 @@ from previous emulator or synthetic fixture results.
   approved independently annotated test cases: NOT MEASURED
 - Failures and nonidentifying reproduction/evidence references: NOT MEASURED
 
-No inference measurements should be made or reported for this model-blocked
-build. The separate synthetic condition-bucket smoke test in
+No inference measurements should be made or reported for this owner-authorized (personal on-device) build. The separate synthetic condition-bucket smoke test in
 `benchmark/scripts/evaluate_synthetic_frames.py` only evaluates invented
 marker outcomes and supplied mock timings; no handset or model is involved.
 

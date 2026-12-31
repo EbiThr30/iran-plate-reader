@@ -24,34 +24,53 @@ class LocalModelTest {
         assertTrue(LocalModel.DIGEST.all { c -> (c in '0'..'9') || (c in 'a'..'f') })
     }
 
-    @Test fun pendingGateReportsAbsenceWithoutActivation() {
-        cleanupModel()
-        assertFalse(LocalModel.activationAllowed)
-        assertFalse(LocalModel.installed(context))
-        assertEquals(LocalModelStatus.LICENSE_PENDING_ABSENT, LocalModel.inspectLocalArtifact(context))
+    @Test fun activationAllowedIsOwnerEnabled() {
+        assertTrue(LocalModel.activationAllowed)
     }
 
-    @Test fun pendingGateRejectsInstallBeforeOpeningUriAndPreservesExistingFile() {
-        val prior = "opaque-unactivated-placeholder".toByteArray()
-        modelFile.writeBytes(prior)
-        val before = modelDir.list()?.toSet().orEmpty()
+    @Test fun requireActivationAllowedDoesNotBlockUnderOwnerEnablement() {
+        LocalModel.requireActivationAllowed()
+        assertTrue(LocalModel.activationAllowed)
+    }
+
+    @Test fun inspectReportsAbsentWhenNoModelInstalled() {
+        cleanupModel()
+        assertEquals(LocalModelStatus.ABSENT, LocalModel.inspectLocalArtifact(context))
         assertFalse(LocalModel.installed(context))
-        assertEquals(LocalModelStatus.LICENSE_PENDING_FILE_PRESENT, LocalModel.inspectLocalArtifact(context))
-        val error = assertThrows(IllegalStateException::class.java) {
-            LocalModel.install(context, Uri.parse("content://invalid-do-not-open/opaque"))
+    }
+
+    @Test fun inspectReportsLocalInvalidWhenDigestMismatch() {
+        cleanupModel()
+        modelFile.writeBytes("not-a-model".toByteArray())
+        assertEquals(LocalModelStatus.LOCAL_INVALID, LocalModel.inspectLocalArtifact(context))
+        assertFalse(LocalModel.installed(context))
+    }
+
+    @Test fun inspectIsDigestOnlyAndNeverOpensEngine() {
+        cleanupModel()
+        modelFile.writeBytes("garbage-bytes".toByteArray())
+        assertEquals(LocalModelStatus.LOCAL_INVALID, LocalModel.inspectLocalArtifact(context))
+    }
+
+    @Test fun installRejectsUnresolvableUriBeforeHashAndProbe() {
+        cleanupModel()
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalModel.install(context, Uri.parse("content://no-such-provider/opaque"))
         }
-        assertTrue(error.message.orEmpty().contains("rights review pending"))
-        assertArrayEquals(prior, modelFile.readBytes())
-        assertEquals(before, modelDir.list()?.toSet().orEmpty())
+        assertFalse(modelFile.exists())
     }
 
-    @Test fun pendingGateRejectsOpenAndDirectEngineBeforeAnyNativeOrFileRead() {
-        cleanupModel()
-        for (error in listOf(
-            assertThrows(IllegalStateException::class.java) { LocalModel.open(context) },
-            assertThrows(IllegalStateException::class.java) { Engine(modelFile) },
-        )) assertTrue(error.message.orEmpty().contains("rights review pending"))
-        assertFalse(modelFile.exists())
+    @Test fun writePinnedModelRejectsDigestMismatchWithoutTouchingExistingFile() {
+        val prior = "previous-installed-placeholder".toByteArray()
+        modelFile.writeBytes(prior)
+        val temp = File.createTempFile("staging-test-", ".tmp", modelDir)
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                ByteArray(100).inputStream().use { writePinnedModel(it, temp, LocalModel.DIGEST) }
+            }
+            assertArrayEquals(prior, modelFile.readBytes())
+            assertFalse(temp.exists())
+        } finally { temp.delete() }
     }
 
     @Test fun byteStagingStillRejectsOversizeWithoutTouchingExistingFile() {

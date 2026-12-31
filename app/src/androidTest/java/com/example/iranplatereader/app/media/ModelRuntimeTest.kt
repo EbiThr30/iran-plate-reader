@@ -13,7 +13,7 @@ import java.security.MessageDigest
 @RunWith(AndroidJUnit4::class)
 class ModelRuntimeTest {
     @Test fun loadsPinnedModelOnAndroidAndRunsBlankFrame() {
-        assumeTrue("SKIP: model rights review pending; no artifact may be opened", LocalModel.activationAllowed)
+        assumeTrue("Owner-enabled activation; contract.onnx test asset required", LocalModel.activationAllowed)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val assets = instrumentation.context.assets
         assumeTrue("CI-only test weight missing", assets.list("").orEmpty().contains("contract.onnx"))
