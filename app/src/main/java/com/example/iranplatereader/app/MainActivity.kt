@@ -509,7 +509,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, state: VideoImportState) = Pag
             Text("تاریخچهٔ ثبت محلی")
         }
     }
-    SourceStatusPanel(decode)
+    SourceStatusPanel(state.decodeStatus)
 }
 
 @Composable
