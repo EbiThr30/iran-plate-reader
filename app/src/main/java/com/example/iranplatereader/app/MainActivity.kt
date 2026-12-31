@@ -91,6 +91,10 @@ import com.example.iranplatereader.app.media.canDismissPreview
 import com.example.iranplatereader.app.media.showPreviewResumeStatus
 import com.example.iranplatereader.app.media.LiveCameraPreview
 import com.example.iranplatereader.app.media.VideoImportViewModel
+import com.example.iranplatereader.app.media.VideoImportState
+import com.example.iranplatereader.app.ui.dashboard.DashboardLiveStats
+import com.example.iranplatereader.app.ui.dashboard.dashboardDecoding
+import com.example.iranplatereader.app.ui.dashboard.rememberDashboardSnapshot
 import com.example.iranplatereader.app.media.VideoDocumentPicker
 import com.example.iranplatereader.app.media.VideoReadStatusPanel
 import com.example.iranplatereader.app.media.VideoRecognitionMode
@@ -243,7 +247,7 @@ internal fun OperationalNavigation(
             ) {
                 composable(Screen.DASHBOARD.name) {
                     val state by videoImport.state.collectAsState()
-                    Dashboard(navigate, state.decodeStatus)
+                    Dashboard(navigate, state)
                 }
                 composable(Screen.IMPORT.name) {
                     ImportScreen(videoImport, navigate, featurePolicy) { id ->
@@ -393,13 +397,10 @@ private fun Page(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("داشبورد") {
+private fun Dashboard(navigate: (Screen) -> Unit, state: VideoImportState) = Page("داشبورد") {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    var counts by remember { mutableStateOf<List<Number?>?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf(false) }
     var refreshRequest by remember { mutableIntStateOf(0) }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, _ ->
@@ -408,44 +409,23 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    val decoding = decode == DecodeStatus.RUNNING || decode == DecodeStatus.STOPPING
-    LaunchedEffect(foreground, decode, refreshRequest) {
-        if (!foreground) {
-            // Never present an old foreground snapshot as current after return.
-            counts = null
-            loading = true
-            loadError = false
-            return@LaunchedEffect
-        }
-        do {
-            loading = true
-            loadError = false
-            try {
-                counts = withContext(Dispatchers.IO) {
-                    val database = LocalUiDatabase.get(context)
-                    val stats = database.plateEntryDao().dashboardCounts()
-                    val links = if (decoding) null else try {
-                        com.example.iranplatereader.app.ui.batch.DuplicateWorkflow(context, database)
-                            .use { it.dashboard() }.takeIf { it.recordsCount == stats.total }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) { null }
-                    listOf(stats.total, stats.pending, stats.confirmed, stats.rejected,
-                        stats.recognized, stats.unreadable, stats.observations, stats.tracks,
-                        links?.pendingCount, links?.logicalRecordCount)
-                }
+    val decoding = dashboardDecoding(state.decodeStatus)
+    val snapshot = rememberDashboardSnapshot(foreground, state.decodeStatus, refreshRequest) { active ->
+        withContext(Dispatchers.IO) {
+            val database = LocalUiDatabase.get(context)
+            val stats = database.plateEntryDao().dashboardCounts()
+            val links = if (active) null else try {
+                com.example.iranplatereader.app.ui.batch.DuplicateWorkflow(context, database)
+                    .use { it.dashboard() }.takeIf { it.recordsCount == stats.total }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                counts = null
-                loadError = true
-            } finally { loading = false }
-            // Video processing may continue on another route or return to Home.
-            // Poll only while decoding is active and Home is foreground; otherwise
-            // refresh on foreground return, decode-state change, or explicit request.
-            if (decoding) delay(3_000L)
-        } while (decoding)
+            } catch (_: Exception) { null }
+            listOf(stats.total, stats.pending, stats.confirmed, stats.rejected,
+                stats.recognized, stats.unreadable, stats.observations, stats.tracks,
+                links?.pendingCount, links?.logicalRecordCount)
+        }
     }
+    val (counts, loading, loadError) = snapshot
     GlassPanel {
         SectionLead(R.drawable.lpi_ic_plate, "پیش‌نمایش و رمزگشایی محلی")
         Text("پردازش محلی • بدون ارسال خودکار", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -475,6 +455,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
                     modifier = Modifier.padding(start = 4.dp))
             }
         }
+        DashboardLiveStats(state)
         val colors = MaterialTheme.colorScheme
         val metrics = listOf(
             "رکوردهای ذخیره‌شده" to colors.primary,

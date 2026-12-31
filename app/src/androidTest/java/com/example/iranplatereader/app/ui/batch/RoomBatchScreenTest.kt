@@ -12,6 +12,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
@@ -23,6 +26,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -42,6 +46,11 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import com.example.iranplatereader.app.media.EvidenceStore
+import com.example.iranplatereader.app.media.DecodeStatus
+import com.example.iranplatereader.app.media.VideoImportState
+import com.example.iranplatereader.app.media.VideoRecognitionMode
+import com.example.iranplatereader.app.ui.dashboard.DashboardLiveStats
+import com.example.iranplatereader.app.ui.dashboard.rememberDashboardSnapshot
 import com.example.iranplatereader.app.ui.LocalUiDatabase
 import com.example.iranplatereader.core.export.EvidenceImageId
 import androidx.test.core.app.ApplicationProvider
@@ -70,6 +79,64 @@ class RoomBatchScreenTest {
     ).build()
 
     @After fun close() = db.close()
+
+    @Test
+    fun dashboardReadsHistoryOnlyOnTriggersWhileLiveDecodeCountersChange() {
+        val foreground = mutableStateOf(true)
+        val refresh = mutableStateOf(0)
+        val video = mutableStateOf(VideoImportState(decodeStatus = DecodeStatus.RUNNING,
+            recognized = 2, decodedFrames = 20, recognitionMode = VideoRecognitionMode.LOCAL_MODEL))
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val activeModes = mutableListOf<Boolean>()
+        compose.setContent {
+            MaterialTheme {
+                val state = video.value
+                val snapshot = rememberDashboardSnapshot(foreground.value, state.decodeStatus, refresh.value) { active ->
+                    activeModes += active
+                    listOf(calls.incrementAndGet())
+                }
+                Column {
+                    Text(snapshot.counts?.firstOrNull()?.toString() ?: "—", Modifier.testTag("snapshot_count"))
+                    DashboardLiveStats(state)
+                }
+            }
+        }
+        fun expectReads(expected: Int) {
+            compose.waitUntil(5_000) { calls.get() >= expected }
+            compose.onNodeWithTag("snapshot_count").assertTextEquals(expected.toString())
+            assertEquals(expected, calls.get())
+        }
+        expectReads(1)
+        compose.onNodeWithTag("dashboard_live_session").assertIsDisplayed()
+        compose.onNodeWithTag("dashboard_snapshot_notice").assertIsDisplayed()
+        compose.onNodeWithTag("dashboard_live_frames").assertTextEquals("فریم‌های خوانده‌شده در این ویدئو: 20")
+        compose.onNodeWithTag("dashboard_live_records").assertTextEquals("گروه‌های ثبت‌شده برای بازبینی در این ویدئو: 2")
+        // Multiple old three-second intervals pass, and many frame updates recompose the
+        // actual dashboard helpers. The full-history loader must still be called only once.
+        repeat(4) { n ->
+            compose.runOnIdle { video.value = video.value.copy(decodedFrames = 30L + n, recognized = 3 + n) }
+            compose.mainClock.advanceTimeBy(3_100L)
+            compose.waitForIdle()
+        }
+        assertEquals(1, calls.get())
+        compose.onNodeWithTag("snapshot_count").assertTextEquals("1")
+        compose.onNodeWithTag("dashboard_live_frames").assertTextEquals("فریم‌های خوانده‌شده در این ویدئو: 33")
+        compose.onNodeWithTag("dashboard_live_records").assertTextEquals("گروه‌های ثبت‌شده برای بازبینی در این ویدئو: 6")
+        compose.runOnIdle { refresh.value++ }
+        expectReads(2)
+        compose.runOnIdle { video.value = video.value.copy(recognitionMode = VideoRecognitionMode.DECODE_ONLY) }
+        compose.onNodeWithTag("dashboard_live_records").assertTextEquals("فقط رمزگشایی؛ تشخیص پلاک اجرا نشده است.")
+        assertEquals(2, calls.get())
+        compose.runOnIdle { video.value = video.value.copy(decodeStatus = DecodeStatus.PAUSED) }
+        expectReads(3)
+        compose.onNodeWithTag("dashboard_live_session").assertDoesNotExist()
+        compose.runOnIdle { foreground.value = false }
+        compose.onNodeWithTag("snapshot_count").assertTextEquals("—")
+        assertEquals(3, calls.get())
+        compose.runOnIdle { foreground.value = true }
+        expectReads(4)
+        compose.runOnIdle { assertEquals(listOf(true, true, false, false), activeModes) }
+    }
 
     @Test
     fun exportPickerFailureAndCancellationClearPendingWithoutClaimingSuccess() {
