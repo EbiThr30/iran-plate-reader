@@ -78,7 +78,7 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.example.iranplatereader"
+        applicationId = "com.example.iranplatereader.pelaktest"
         minSdk = 29
         targetSdk = 37
         versionCode = 1
