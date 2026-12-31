@@ -1,7 +1,10 @@
 package com.example.iranplatereader.app.media
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
@@ -20,6 +23,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,6 +38,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -89,7 +96,8 @@ fun LiveCameraPreview() {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                if (!permissionGranted && session.active) stopPreview()
+                if (permissionGranted) permissionError = null
+                else if (session.active) stopPreview()
             } else if (event == Lifecycle.Event.ON_STOP && session.active) {
                 // A backgrounded preview never silently resumes an old session.
                 stopPreview()
@@ -109,13 +117,35 @@ fun LiveCameraPreview() {
                 startPreview()
             } else {
                 permissionRequested = true
-                requestPermission.launch(Manifest.permission.CAMERA)
+                try {
+                    requestPermission.launch(Manifest.permission.CAMERA)
+                } catch (_: RuntimeException) {
+                    permissionError = "درخواست اجازهٔ دوربین ممکن نشد؛ دوباره تلاش کنید یا تنظیمات برنامه را باز کنید."
+                }
             }
-        }) { Text("شروع دوربین موبایل") }
-        if (permissionRequested && !permissionGranted) Text("برای پیش‌نمایش، اجازهٔ دوربین لازم است.")
+        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("camera_start")) {
+            Text("شروع دوربین موبایل")
+        }
+        if (permissionRequested && !permissionGranted) {
+            Text("برای پیش‌نمایش، اجازهٔ دوربین لازم است.")
+            OutlinedButton(
+                onClick = {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)))
+                    } catch (_: RuntimeException) {
+                        permissionError = "باز کردن تنظیمات برنامه ممکن نشد."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("camera_permission_settings"),
+            ) { Text("تنظیمات اجازهٔ دوربین") }
+        }
     } else {
         val generation = session.generation
-        OutlinedButton(onClick = { stopPreview() }) { Text("توقف دوربین") }
+        OutlinedButton(
+            onClick = { stopPreview() },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("camera_stop"),
+        ) { Text("توقف دوربین") }
         when (session.recognition) {
             CameraRecognitionStatus.PREVIEW_ONLY ->
                 Text("مدل محلی در دسترس نیست؛ فقط پیش‌نمایش، بدون تشخیص یا ثبت پلاک.")
@@ -172,20 +202,25 @@ fun LiveCameraPreview() {
                             } catch (_: ExecutionException) {
                                 if (camera === currentCamera && requestId == zoomRequestId) {
                                     zoomError = "تغییر بزرگ‌نمایی دوربین ممکن نیست."
+                                    requestedZoom = zoomState?.zoomRatio ?: currentZoom.zoomRatio
                                 }
                             } catch (_: CancellationException) {
                                 if (camera === currentCamera && requestId == zoomRequestId) {
                                     zoomError = "تغییر بزرگ‌نمایی دوربین لغو شد."
+                                    requestedZoom = zoomState?.zoomRatio ?: currentZoom.zoomRatio
                                 }
                             } catch (_: InterruptedException) {
                                 Thread.currentThread().interrupt()
                                 if (camera === currentCamera && requestId == zoomRequestId) {
                                     zoomError = "تغییر بزرگ‌نمایی دوربین قطع شد."
+                                    requestedZoom = zoomState?.zoomRatio ?: currentZoom.zoomRatio
                                 }
                             }
                         }, ContextCompat.getMainExecutor(context))
                     },
                     valueRange = currentZoom.minZoomRatio..currentZoom.maxZoomRatio,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "بزرگ‌نمایی دوربین" }
+                        .testTag("camera_zoom"),
                 )
             }
             Text("انتخاب لنز تله به پشتیبانی دستگاه بستگی دارد.")

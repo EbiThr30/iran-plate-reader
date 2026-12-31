@@ -209,7 +209,7 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().performClick()
         compose.onNodeWithTag("sampling_ECONOMY").assertTextContains("✓", substring = true)
         expect("بدون مدل معتبر فقط پیش‌نمایش ممکن است")
-        compose.onNodeWithText("شروع دوربین موبایل").performScrollTo()
+        compose.onNodeWithTag("camera_start").performScrollTo().assertIsDisplayed().assertIsEnabled()
         snap("03-import-camera")
         screen("RESULTS", "گروه‌ها و بازبینی")
         expect("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")

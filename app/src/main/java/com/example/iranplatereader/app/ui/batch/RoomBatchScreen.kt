@@ -82,10 +82,10 @@ internal fun RoomBatchScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
-    var search by remember { mutableStateOf("") }
-    var violationSearch by remember { mutableStateOf("") }
-    var addressSearch by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf<String?>(null) }
+    var search by remember(batchId) { mutableStateOf("") }
+    var violationSearch by remember(batchId) { mutableStateOf("") }
+    var addressSearch by remember(batchId) { mutableStateOf("") }
+    var status by remember(batchId) { mutableStateOf<String?>(null) }
     var pageIndex by remember(batchId, search, violationSearch, addressSearch, status) { mutableStateOf(0) }
     var plate by remember(recordId) { mutableStateOf("") }
     var defaultViolation by remember(batchId) { mutableStateOf<String?>(null) }
@@ -101,6 +101,8 @@ internal fun RoomBatchScreen(
     var newAddress by remember { mutableStateOf("") }
     var dateStart by remember { mutableStateOf("") }
     var dateEnd by remember { mutableStateOf("") }
+    var groupSearch by remember { mutableStateOf("") }
+    var groupSource by remember { mutableStateOf<String?>(null) }
     val localZone = ZoneId.systemDefault()
     var observationRows by remember(recordId) { mutableStateOf<List<PlateObservationEntity>?>(null) }
     var observationFailed by remember(recordId) { mutableStateOf(false) }
@@ -204,13 +206,16 @@ internal fun RoomBatchScreen(
         if (data != null && !busy) {
             if (batchId == null) {
                 val dateRange = parseReviewDateRange(dateStart, dateEnd)
-                val shownBatches = if (dateRange == null) emptyList() else data.batches.filter {
-                    dateRange.contains(registrationDate(it, localZone))
-                }
+                val shownBatches = filterReviewBatches(
+                    data.batches, data.sourceKindsByProject, dateRange, localZone, groupSearch, groupSource,
+                )
                 ReviewPanel("گروه‌های ذخیره‌شده", Modifier.testTag("review_groups_panel")) {
                     Text("تعداد گروه‌های نمایش‌داده‌شده: ${shownBatches.size}", style = MaterialTheme.typography.titleMedium)
                     if (data.batches.isEmpty()) ReviewNotice("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
-                    else if (dateRange != null && shownBatches.isEmpty()) ReviewNotice("گروهی در این بازه ثبت نشده است.")
+                    else if (dateRange != null && shownBatches.isEmpty()) ReviewNotice(
+                        if (groupSearch.isBlank() && groupSource == null) "گروهی در این بازه ثبت نشده است."
+                        else "گروهی مطابق فیلتر پیدا نشد.",
+                    )
                     ReviewSupportingText(if (historyView) "تاریخچهٔ نوبت‌های ثبت‌شده، تازه‌ترین ابتدا"
                         else "یک گروه را برای بازبینی و خروجی انتخابی باز کنید.")
                 }
@@ -225,6 +230,29 @@ internal fun RoomBatchScreen(
                         isError = dateRange == null,
                         modifier = Modifier.fillMaxWidth().testTag("date_end"))
                     if (dateRange == null) ReviewNotice("بازهٔ تاریخ نامعتبر است؛ تاریخ ابتدا نباید پس از انتها باشد.", warning = true)
+                }
+                if (historyView) ReviewPanel("جستجو و منبع گروه", Modifier.testTag("history_filters_panel")) {
+                    OutlinedTextField(groupSearch, { groupSearch = it }, label = { Text("جستجوی نام گروه") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth().testTag("history_search"))
+                    listOf(null, "VIDEO_FILE", "LIVE_CAMERA", "UNKNOWN").chunked(2).forEach { choices ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            choices.forEach { source ->
+                                val active = groupSource == source
+                                val label = if (source == null) "همه منابع" else batchSourceLabel(source)
+                                val modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .testTag("history_source_${source ?: "all"}").semantics { this.selected = active }
+                                if (active) Button(onClick = { groupSource = source }, modifier = modifier,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { Text(label) }
+                                else OutlinedButton(onClick = { groupSource = source }, modifier = modifier,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { Text(label) }
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = {
+                        groupSearch = ""; groupSource = null; dateStart = ""; dateEnd = ""
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("history_clear_filters")) {
+                        Text("پاک‌کردن فیلترها")
+                    }
                 }
                 shownBatches.forEach { batch ->
                     androidx.compose.runtime.key(batch.id) {
@@ -376,6 +404,11 @@ internal fun RoomBatchScreen(
                             }
                         }
                     }
+                }
+                OutlinedButton(onClick = {
+                    search = ""; violationSearch = ""; addressSearch = ""; status = null
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("clear_review_filters")) {
+                    Text("پاک‌کردن فیلترها")
                 }
                 ReviewPanel("انتخاب کارت‌ها", Modifier.testTag("review_selection_panel")) {
                     if (selected.isNotEmpty() && !visibleSelection) ReviewNotice("انتخاب پنهان یا نامعتبر است؛ انتخاب را پاک یا جایگزین کنید.", warning = true)

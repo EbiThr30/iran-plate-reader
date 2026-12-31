@@ -42,7 +42,7 @@ internal fun filterRecords(
 ): List<ReviewRecord> =
     records.filter {
         (status == null || it.entry.reviewStatus == status) &&
-            normalizePersianSearch(it.plate.orEmpty()).contains(normalizePersianSearch(search), ignoreCase = true) &&
+            normalizePlateSearch(it.plate.orEmpty()).contains(normalizePlateSearch(search), ignoreCase = true) &&
             normalizePersianSearch(it.violation.orEmpty()).contains(normalizePersianSearch(violation), ignoreCase = true) &&
             normalizePersianSearch(it.address.orEmpty()).contains(normalizePersianSearch(address), ignoreCase = true)
     }
