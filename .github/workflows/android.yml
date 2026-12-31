@@ -42,7 +42,7 @@ jobs:
       - name: Compile debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Guard: pinned SHA and no weights/datasets in tree
+      - name: 'Guard: pinned SHA and no weights/datasets in tree'
         run: |
           python3 - <<'PY'
           from pathlib import Path
