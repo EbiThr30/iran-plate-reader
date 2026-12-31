@@ -8,7 +8,7 @@
 - 2026-12-30 | 81ea612 | kilo/model-integration-phase1 | Phase 3 | existing tests ModelDigestTest, ModelTensorContractTest pass (not run here) | Phase 4
 
 
-- 2026-12-30 | 197a923 | kilo/model-integration-phase1 | Phase 4 review | Debug opt-in path verified in code: SHA check, blank-frame probe, private storage; gated by MODEL_RIGHTS_REVIEWED=false | no code changes
+- 2026-12-30 | 197a923 | kilo/model-integration-phase1 | Phase 4 review | Debug opt-in path verified in code: SHA check, blank-frame probe, private storage; owner-authorized (MODEL_RIGHTS_REVIEWED=true) | no code changes
 
 
 - 2026-12-31 | 7fee6db | kilo/model-enable-owner | owner activation | flag true, guards preserved | no tests run

@@ -8,13 +8,13 @@
 
 - Use the existing Persian font across Material 3 roles and keep size and line-height scaling.
 - Add accessible, truthful model-status presentation, without modifying the model policy, model picker, or model artifact handling.
-- Present existing local-file selection error/cancellation and metadata-read cancellation; keep the existing ViewModel, permissions, source lifetime and model-blocked preview behavior.
+- Present existing local-file selection error/cancellation and metadata-read cancellation; keep the existing ViewModel, permissions, source lifetime and owner-authorized preview behavior.
 - Correct the existing local output destination picker feedback on cancel or launch failure; retain all product selected-state revalidation, existing privacy/integrity limits, staging and failure handling, no additional output capability.
 - Add display-only responsiveness and status tests, a synthetic destination-cancel test which writes no documents, and four light-theme captures on top of the existing twenty dark/other real emulator captures. Keep every existing product database ownership, manual review, model gate and screenshot foreground assertion.
 
 ## Conflicts disposition
 
-Retain the product baseline for database lifetime, aggregate count consistency, review and settings behavior, review labels, camera lifecycle, local lock and model gate. Adapt only the focused UI differences above; overlapping presentation changes and unnecessary refactors remain on the isolated UI source branch. Kilo remains an archival reviewed source, not a merge input. No app permissions, recognition logic, camera processing, background collection, tracking, model execution or external sending changed. Existing model/data decision remains PENDING.
+Retain the product baseline for database lifetime, aggregate count consistency, review and settings behavior, review labels, camera lifecycle, local lock and model gate. Adapt only the focused UI differences above; overlapping presentation changes and unnecessary refactors remain on the isolated UI source branch. Kilo remains an archival reviewed source, not a merge input. No app permissions, recognition logic, camera processing, background collection, tracking, model execution or external sending changed. Existing model/data path is owner-authorized with guards intact.
 
 ## Acceptance required
 
