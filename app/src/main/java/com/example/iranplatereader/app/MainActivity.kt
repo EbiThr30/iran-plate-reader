@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.example.iranplatereader.app.theme.nativeTimePickerTheme
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -84,6 +86,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.iranplatereader.R
 import com.example.iranplatereader.app.media.DecodeStatus
+import com.example.iranplatereader.app.media.canDismissPreview
+import com.example.iranplatereader.app.media.showPreviewResumeStatus
 import com.example.iranplatereader.app.media.LiveCameraPreview
 import com.example.iranplatereader.app.media.VideoImportViewModel
 import com.example.iranplatereader.app.media.VideoDocumentPicker
@@ -262,7 +266,8 @@ private fun AppHeader() {
         Surface(color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
             shape = RoundedCornerShape(12.dp)) {
             Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.lpi_ic_plate), contentDescription = null, modifier = Modifier.size(24.dp))
+                Image(painterResource(R.mipmap.ic_launcher), contentDescription = null,
+                    modifier = Modifier.size(38.dp).testTag("app-brand-icon"))
             }
         }
         Text("پلاک‌خوان", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -524,12 +529,14 @@ private fun ImportScreen(
             }
             Text("فرمت: ${it.mimeType} | اندازه: ${it.width} × ${it.height} | چرخش: ${it.rotationDegrees}°")
             Text("مدت: ${it.durationUs?.let { duration -> "${duration / 1_000_000} ثانیه" } ?: "نامشخص"}")
-            if (state.durableResume) {
-                Text("نقطهٔ ادامهٔ رمزگشایی دوره‌ای ذخیره می‌شود. بعد از بسته‌شدن برنامه، ادامه فقط فریم‌ها را می‌خواند؛ برای تشخیص از ابتدا فایل را دوباره انتخاب کنید.")
-            } else {
-                Text("دسترسی پایدار به فایل در دسترس نیست؛ ادامه فقط تا بسته‌شدن برنامه ممکن است.")
+            if (showPreviewResumeStatus(state.decodeStatus)) {
+                if (state.durableResume) {
+                    Text("نقطهٔ ادامهٔ رمزگشایی دوره‌ای ذخیره می‌شود. بعد از بسته‌شدن برنامه، ادامه فقط فریم‌ها را می‌خواند؛ برای تشخیص از ابتدا فایل را دوباره انتخاب کنید.")
+                } else {
+                    Text("دسترسی پایدار به فایل در دسترس نیست؛ ادامه فقط تا بسته‌شدن برنامه ممکن است.")
+                }
+                state.resumeWarning?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
             }
-            state.resumeWarning?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
             Text("فریم‌های خوانده‌شده: ${state.decodedFrames}")
             state.checkpoint?.let { checkpoint -> Text("زمان فریم منبع: ${checkpoint.presentationTimeUs / 1_000_000} ثانیه؛ مهر زمانی فایل، نه تاریخ و ساعت واقعی.") }
             state.preview?.let { preview ->
@@ -591,6 +598,13 @@ private fun ImportScreen(
                     Text("شروع رمزگشایی فریم‌ها")
                 }
             }
+            if (!busy && canDismissPreview(state.decodeStatus)) {
+                OutlinedButton(
+                    onClick = videoImport::cancel,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("dismiss-local-preview"),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("بستن پیش‌نمایش و پاک‌کردن ورودی") }
+            }
         }
     }
     if (featurePolicy.liveCameraEnabled) {
@@ -650,6 +664,7 @@ private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (Them
 @Composable
 private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (ThemeSettings) -> Unit) {
     val context = LocalContext.current
+    val pickerTheme = nativeTimePickerTheme(MaterialTheme.colorScheme.background.luminance() < 0.5f)
     var scheduleError by rememberSaveable { mutableStateOf<String?>(null) }
     if (saving) Text("در حال ذخیره تنظیمات…")
     val modes = listOf(
@@ -703,6 +718,7 @@ private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (The
         val stored = if (dark) settings.darkStart else settings.lightStart
         TimePickerDialog(
             context,
+            pickerTheme,
             { _, hour, minute ->
                 val value = hour * 60 + minute
                 val other = if (dark) settings.lightStart else settings.darkStart

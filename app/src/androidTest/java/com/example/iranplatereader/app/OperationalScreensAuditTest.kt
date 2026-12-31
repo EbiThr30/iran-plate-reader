@@ -187,6 +187,7 @@ class OperationalScreensAuditTest {
         }
         selectDarkTheme()
         screen("DASHBOARD", "داشبورد")
+        compose.onNodeWithTag("app-brand-icon").assertIsDisplayed()
         expect("پیش‌نمایش و رمزگشایی محلی")
         expect("برای خواندن پلاک، مدل آفلاین را در «بیشتر ← مدیریت مدل» نصب و آزمایش کنید. نتیجه‌ها نیاز به بازبینی دارند.")
         compose.waitUntil(10_000) {
@@ -312,6 +313,7 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("theme_LIGHT").assertTextContains("✓ روشن")
         snap("21-light-settings", compose.onNodeWithTag("page-title"))
         screen("DASHBOARD", "داشبورد")
+        compose.onNodeWithTag("app-brand-icon").assertIsDisplayed()
         expect("پیش‌نمایش و رمزگشایی محلی")
         expect("برای خواندن پلاک، مدل آفلاین را در «بیشتر ← مدیریت مدل» نصب و آزمایش کنید. نتیجه‌ها نیاز به بازبینی دارند.")
         compose.waitUntil(10_000) {
