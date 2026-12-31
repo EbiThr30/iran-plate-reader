@@ -397,6 +397,121 @@ class VideoImportViewModelTest {
         }
 
     @Test
+    fun concurrentViewModelsCannotReplaceOrClearIncumbentCheckpoint() =
+        withPersistableVideoGrant("synthetic.mp4") { uri ->
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            val app = context.applicationContext as Application
+            val resolver = context.contentResolver
+            val store = DecodeResumeStore(context)
+            val (digest, checkpoint) = runBlocking {
+                val sha = requireNotNull(resolver.openInputStream(uri)).use { sourceFingerprint(it) }
+                var position: DecodeCheckpoint? = null
+                VideoFrameDecoder(context).decode(uri) { _, frame ->
+                    if (frame.frameIndex == 1L) position = frame
+                }
+                sha to checkNotNull(position)
+            }
+            val saved = SavedDecode(uri, digest, checkpoint)
+            var owner: VideoImportViewModel? = null
+            var competitor: VideoImportViewModel? = null
+            try {
+                assertTrue(store.save(saved))
+                instrumentation.runOnMainSync { owner = VideoImportViewModel(app) }
+                val incumbent = checkNotNull(owner)
+                val restored = awaitState(incumbent) { !it.reading }
+                assertEquals(DecodeStatus.PAUSED, restored.decodeStatus)
+                assertEquals(saved.checkpoint, restored.checkpoint)
+
+                instrumentation.runOnMainSync {
+                    competitor = VideoImportViewModel(app)
+                    val other = checkNotNull(competitor)
+                    assertNotNull(other.state.value.error)
+                    assertFalse(other.state.value.reading)
+                    other.select(uri)
+                    assertNotNull(other.state.value.error)
+                    assertFalse(other.state.value.reading)
+                    assertNull(other.state.value.metadata)
+                    other.cancel()
+                }
+                assertEquals(saved, store.load())
+                assertEquals(restored, incumbent.state.value)
+                assertTrue(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+
+                val other = checkNotNull(competitor)
+                instrumentation.runOnMainSync {
+                    incumbent.startOrResume()
+                    assertEquals(DecodeStatus.RUNNING, incumbent.state.value.decodeStatus)
+                    other.select(uri)
+                    assertNotNull(other.state.value.error)
+                    assertFalse(other.state.value.reading)
+                }
+                val end = awaitState(incumbent) { it.decodeStatus in setOf(DecodeStatus.COMPLETE, DecodeStatus.ERROR) }
+                assertEquals(DecodeStatus.COMPLETE, end.decodeStatus)
+                assertEquals(5L, end.decodedFrames)
+                assertNull(store.load())
+                instrumentation.runOnMainSync { other.select(uri) }
+                val loaded = awaitState(other) { !it.reading }
+                assertNull(loaded.error)
+                assertNotNull(loaded.metadata)
+                assertEquals(5L, loaded.previousImport?.decodedFrames)
+            } finally {
+                instrumentation.runOnMainSync {
+                    owner?.cancel()
+                    competitor?.cancel()
+                }
+                store.clear()
+            }
+        }
+
+    @Test
+    fun previouslyBlockedViewModelPreservesRestorableSourceOnFailedReplacementAfterOwnerClears() =
+        withPersistableVideoGrant("synthetic.mp4") { uri ->
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val context = instrumentation.targetContext
+            val app = context.applicationContext as Application
+            val resolver = context.contentResolver
+            val store = DecodeResumeStore(context)
+            val holder = androidx.lifecycle.ViewModelStore()
+            val digest = runBlocking {
+                requireNotNull(resolver.openInputStream(uri)).use { sourceFingerprint(it) }
+            }
+            val saved = SavedDecode(uri, digest, DecodeCheckpoint(1, 42))
+            val invalid = File.createTempFile("competing-bad-", ".mp4", context.cacheDir)
+            var competitor: VideoImportViewModel? = null
+            try {
+                assertTrue(store.save(saved))
+                lateinit var owner: VideoImportViewModel
+                instrumentation.runOnMainSync {
+                    owner = androidx.lifecycle.ViewModelProvider(
+                        holder, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(app),
+                    )[VideoImportViewModel::class.java]
+                }
+                assertEquals(saved.checkpoint, awaitState(owner) { !it.reading }.checkpoint)
+                instrumentation.runOnMainSync {
+                    competitor = VideoImportViewModel(app)
+                    assertNotNull(checkNotNull(competitor).state.value.error)
+                    holder.clear()
+                }
+                val other = checkNotNull(competitor)
+                instrumentation.runOnMainSync { other.select(Uri.fromFile(invalid)) }
+                val state = awaitState(other) { !it.reading }
+                assertNotNull(state.error)
+                assertEquals(DecodeStatus.PAUSED, state.decodeStatus)
+                assertEquals(saved.checkpoint, state.checkpoint)
+                assertEquals(saved, store.load())
+                assertTrue(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+            } finally {
+                instrumentation.runOnMainSync {
+                    holder.clear()
+                    competitor?.cancel()
+                }
+                store.clear()
+                invalid.delete()
+            }
+        }
+
+    @Test
     fun renamedCopyFindsCompletedImportAndCanBeReprocessed() = withSyntheticVideo { context, uri ->
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = context.applicationContext as Application

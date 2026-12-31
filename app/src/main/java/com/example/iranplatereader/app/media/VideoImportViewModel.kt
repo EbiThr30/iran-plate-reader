@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +61,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
     internal fun setProcessingOptions(options: VideoProcessingOptions) {
         if (videoOptionsEditable(mutableState.value)) mutableOptions.value = options
     }
+    private val importOwner = Any()
+    private var finalizing = false
     private var restoring: SavedDecode? = null
     private var selecting = false
     private var selectedUri: Uri? = null
@@ -72,8 +75,19 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
     @Volatile private var discardOnStop = false
 
     init {
-        val saved = resumeStore.load()
-        if (saved != null) restore(saved)
+        if (VideoImportOwnership.tryAcquire(importOwner)) {
+            val saved = resumeStore.load()
+            if (saved != null) restore(saved)
+            else VideoImportOwnership.release(importOwner)
+        } else {
+            mutableState.value = mutableState.value.copy(error = ANOTHER_IMPORT_NOTICE)
+        }
+    }
+
+    private fun releaseIdleOwnership() {
+        if (!selecting && restoring == null && selectedUri == null) {
+            VideoImportOwnership.release(importOwner)
+        }
     }
 
     fun select(uri: Uri) {
@@ -81,6 +95,14 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             mutableState.value = mutableState.value.copy(error = "ابتدا رمزگشایی جاری را متوقف کنید.")
             return
         }
+        if (!VideoImportOwnership.tryAcquire(importOwner)) {
+            mutableState.value = mutableState.value.copy(error = ANOTHER_IMPORT_NOTICE)
+            return
+        }
+        // An older Activity may have finished clearing after this instance was
+        // originally rejected. Treat its now-restorable checkpoint as the
+        // incumbent: unsuccessful replacement must not erase it or its grant.
+        if (selectedUri == null && restoring == null) restoring = resumeStore.load()
         val previousUri = selectedUri ?: restoring?.uri
         abandonPendingRead(keepUri = uri)
         val currentRequest = requestId
@@ -143,6 +165,10 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             mutableState.value = current.copy(error = "رمزگشایی در حال انجام است.")
             return
         }
+        if (!VideoImportOwnership.owns(importOwner)) {
+            mutableState.value = current.copy(error = ANOTHER_IMPORT_NOTICE)
+            return
+        }
         val processingOptions = mutableOptions.value
         val paused = current.decodeStatus == DecodeStatus.PAUSED
         val checkpoint = if (paused) current.checkpoint else null
@@ -180,6 +206,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             if (inProcessMode == VideoRecognitionMode.LOCAL_MODEL)
                 checkNotNull(plateSession).snapshot(processingOptions) else null)
         decodeJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var finalized = false
             try {
                 var lastPreviewMs: Long? = null
                 var lastSaveMs: Long? = null
@@ -273,32 +300,42 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                         }
                     }
                 }
-                val completed = mutableState.value
-                val historySaved = withContext(Dispatchers.IO) {
-                    val saved = if (completed.decodedFrames == 0L) true else try {
-                        VideoImportLedger(getApplication<Application>()).use {
-                            it.record(fingerprint, CompletedVideoImport(
-                                plateSession?.groupId?.takeIf { completed.recognized > 0 },
-                                completed.recognized, completed.decodedFrames))
+                // Once the decoder has finished, commit the ledger, clear the resume
+                // slot and publish the terminal state as one non-cancellable transition.
+                // A late pause/cancel must not recreate a completed checkpoint.
+                finalizing = true
+                withContext(NonCancellable) {
+                    val completed = mutableState.value
+                    val historySaved = withContext(Dispatchers.IO) {
+                        val saved = if (completed.decodedFrames == 0L) true else try {
+                            VideoImportLedger(getApplication<Application>()).use {
+                                it.record(fingerprint, CompletedVideoImport(
+                                    plateSession?.groupId?.takeIf { completed.recognized > 0 },
+                                    completed.recognized, completed.decodedFrames))
+                            }
+                            true
+                        } catch (_: android.database.sqlite.SQLiteException) {
+                            false
                         }
-                        true
-                    } catch (_: android.database.sqlite.SQLiteException) {
-                        false
+                        resumeStore.clear()
+                        saved
                     }
-                    resumeStore.clear()
-                    saved
-                }
-                releasePersistableReadPermission(selectedUri)
-                selectedUri = null
-                selectedFingerprint = null
-                durableResume = false
-                mutableState.value = if (summary.frameCount == 0L && checkpoint == null) {
-                    mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, durableResume = false, error = "هیچ فریمی در ویدئو یافت نشد.")
-                } else {
-                    mutableState.value.copy(decodeStatus = DecodeStatus.COMPLETE, durableResume = false,
-                        resumeWarning = if (historySaved) completed.resumeWarning else "ذخیرهٔ سابقهٔ ویدئو ممکن نشد.")
+                    releasePersistableReadPermission(selectedUri)
+                    selectedUri = null
+                    selectedFingerprint = null
+                    durableResume = false
+                    mutableState.value = if (summary.frameCount == 0L && checkpoint == null) {
+                        mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, durableResume = false, error = "هیچ فریمی در ویدئو یافت نشد.")
+                    } else {
+                        mutableState.value.copy(decodeStatus = DecodeStatus.COMPLETE, durableResume = false, error = null,
+                            resumeWarning = if (historySaved) completed.resumeWarning else "ذخیرهٔ سابقهٔ ویدئو ممکن نشد.")
+                    }
+                    finalized = true
+                    VideoImportOwnership.release(importOwner)
                 }
             } catch (error: CancellationException) {
+                // Completion already consumed the checkpoint and released the lease.
+                if (finalized) throw error
                 // Returning from IO to a cancelled context can skip the terminal state update.
                 withContext(NonCancellable) {
                     val saveSucceeded = withContext(Dispatchers.IO) {
@@ -316,6 +353,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                     }
                     mutableState.value = if (discardOnStop) {
                         clearInProcessRecognition()
+                        VideoImportOwnership.release(importOwner)
                         VideoImportState()
                     } else {
                         mutableState.value.copy(
@@ -347,11 +385,17 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
                 reportDecodeError("رمزگشایی ممکن نیست؛ فایل یا کدک پشتیبانی نمی‌شود.")
             } catch (_: Exception) {
                 reportDecodeError("خطای پردازش مدل یا ذخیره شواهد")
+            } finally {
+                finalizing = false
             }
         }
     }
 
     fun pause() {
+        if (finalizing) {
+            mutableState.value = mutableState.value.copy(error = FINALIZING_NOTICE)
+            return
+        }
         if (mutableState.value.decodeStatus != DecodeStatus.RUNNING) {
             mutableState.value = mutableState.value.copy(error = "رمزگشایی فعالی برای توقف وجود ندارد.")
             return
@@ -362,12 +406,25 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun cancel() {
+        // Resetting an idle or rejected ViewModel is purely local: never clear
+        // a different owner's durable checkpoint or release its URI grant.
+        if (!VideoImportOwnership.owns(importOwner)) {
+            mutableState.value = VideoImportState()
+            return
+        }
+        if (finalizing) {
+            mutableState.value = mutableState.value.copy(error = FINALIZING_NOTICE)
+            return
+        }
         if (selecting) {
             // Cancel the candidate, not the paused source behind it.
             abandonPendingRead()
             val interrupted = restoring
             if (interrupted != null) restore(interrupted)
-            else mutableState.value = mutableState.value.copy(reading = false)
+            else {
+                mutableState.value = mutableState.value.copy(reading = false)
+                releaseIdleOwnership()
+            }
             return
         }
         if (mutableState.value.decodeStatus == DecodeStatus.RUNNING) {
@@ -387,7 +444,26 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
             durableResume = false
             clearInProcessRecognition()
             mutableState.value = VideoImportState()
+            VideoImportOwnership.release(importOwner)
         }
+    }
+
+    override fun onCleared() {
+        // Cancellation may still be saving the last recognition snapshot on IO.
+        // Hold ownership until every outstanding job has actually completed.
+        val jobs = listOfNotNull(readJob, decodeJob).distinct()
+        if (jobs.isEmpty()) {
+            VideoImportOwnership.release(importOwner)
+        } else {
+            val pending = AtomicInteger(jobs.size)
+            for (job in jobs) {
+                job.invokeOnCompletion {
+                    if (pending.decrementAndGet() == 0) VideoImportOwnership.release(importOwner)
+                }
+                job.cancel()
+            }
+        }
+        super.onCleared()
     }
 
     private fun resumeSaveFailureWarning(): String {
@@ -421,7 +497,10 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         if (uri != selectedUri && uri != restoring?.uri) releasePersistableReadPermission(uri)
         val interrupted = restoring
         if (interrupted != null) restore(interrupted, message)
-        else mutableState.value = mutableState.value.copy(reading = false, error = message)
+        else {
+            mutableState.value = mutableState.value.copy(reading = false, error = message)
+            releaseIdleOwnership()
+        }
     }
 
     private fun reportRestoreError(id: Long, uri: Uri, message: String) {
@@ -438,6 +517,7 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
         selectedFingerprint = null
         durableResume = false
         mutableState.value = mutableState.value.copy(decodeStatus = DecodeStatus.ERROR, durableResume = false, error = message)
+        VideoImportOwnership.release(importOwner)
     }
 
     private suspend fun fingerprint(uri: Uri): String =
@@ -535,6 +615,8 @@ class VideoImportViewModel(application: Application) : AndroidViewModel(applicat
 
     private companion object {
         const val SAVE_INTERVAL_MS = 2_000L
+        const val ANOTHER_IMPORT_NOTICE = "یک ویدئوی دیگر در حال بررسی یا پردازش است. ابتدا آن را به پایان برسانید یا لغو کنید."
+        const val FINALIZING_NOTICE = "رمزگشایی پایان یافته و سابقهٔ ویدئو در حال ذخیره است."
         const val DECODE_ONLY_RESUME_NOTICE =
             "ادامه فقط رمزگشایی فریم‌هاست؛ وضعیت تشخیص قبلی بازیابی نشده است. برای تشخیص از ابتدا فایل را دوباره انتخاب کنید."
     }
