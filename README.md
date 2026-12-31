@@ -1,6 +1,6 @@
 # Iranian Plate Reader (Android) — engineering candidate
 
-The current product is an offline Android V1 for explicit local input/preview and existing manual local review, with owner-authorized on-device model inference enabled for personal use. **No verified recognition or production release claim.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Model execution is enabled under owner risk acceptance, including Release inference on the owner's own devices; public, commercial and redistribution use are not authorized. Model weights are user-installed (not bundled), SHA-256 pinned, and all guards intact.
+The current product is an offline Android V1 for explicit local input/preview and existing manual local review, with owner-authorized on-device model inference enabled for personal use. **No verified recognition or production release claim.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Model execution is enabled under owner risk acceptance, including Release inference on the owner's own devices; public, commercial and redistribution use are not authorized. Ordinary debug/release APKs remain weight-free; the user installs the SHA-256-pinned model locally, with all guards intact. The owner can separately opt in to an [owner-only local private debug APK](docs/PRIVATE_DEBUG_APK.md), never for CI or distribution.
 
 ## Current maintainer entry points
 
@@ -15,6 +15,8 @@ The current product is an offline Android V1 for explicit local input/preview an
 ۱. از شاخهٔ فعلی با `./gradlew :app:assembleDebug` بیلد بگیرید. خروجی در `app/build/outputs/apk/debug/` است. بستهٔ قدیمی PR 15 برای فعال‌سازی مدل مناسب نیست. با خطای امضا، برنامه یا داده‌های قبلی را حذف نکنید.
 
 ۲. فقط برای استفادهٔ شخصی مالک، فایل مجاز `iran_lpr_yolov8_640.onnx` را به گوشی منتقل کنید. از «بیشتر ← مدیریت مدل ← انتخاب مدل آفلاین» فایل را انتخاب کنید. برنامه اندازه و هش را بررسی می‌کند، یک فریم خالی را اجرا می‌کند و سپس مدل را در فضای خصوصی ذخیره می‌کند. فایل در APK عمومی نیست.
+
+**اختیاری، فقط روی رایانهٔ شخصی مالک:** برای ساخت APK خصوصی با مدل همراه برنامه، به [راهنمای ساخت خصوصی](docs/PRIVATE_DEBUG_APK.md) مراجعه کنید. این خروجی را در GitHub یا هیچ کانال توزیع دیگری آپلود نکنید.
 
 ۳. «اجرای مدل تأیید شد» یعنی موتور روی همان دستگاه یک فریم خالی را پردازش کرده است. این پیام دقت خواندن را مشخص نمی‌کند. برای تست، دوربین را از نو شروع کنید یا یک ویدئوی ساختگی را از ابتدا انتخاب کنید. ادامهٔ جلسهٔ قدیمی ممکن است فقط پیش‌نمایش باشد. نتیجه‌ها را در «بازبینی کارت‌ها» بررسی کنید.
 

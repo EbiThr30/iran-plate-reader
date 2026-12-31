@@ -1,8 +1,10 @@
-"""Check the model contract and the actual contents of a distributable test APK.
+"""Check the model contract and APK contents (weight-free by default).
 
 No model weights are downloaded, loaded or published by this check.
 """
 from argparse import ArgumentParser
+import hashlib
+import os
 import json
 import re
 from pathlib import Path, PurePosixPath
@@ -10,7 +12,11 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 PIN = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
-WEIGHTS = {".onnx", ".pt", ".pth", ".tflite", ".h5", ".pb", ".ort"}
+WEIGHTS = {".onnx", ".pt", ".pth", ".tflite", ".h5", ".pb", ".ort", ".safetensors", ".ckpt", ".torchscript"}
+PRIVATE_MODEL_ASSET = "assets/lpi-model/iran-640.onnx"
+MAX_MODEL_BYTES = 16_000_000
+HOSTED_ENV_MARKERS = {"CI", "GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITLAB_CI", "JENKINS_URL",
+                      "TF_BUILD", "BUILD_BUILDID", "TEAMCITY_VERSION", "CIRCLECI", "CODEX_CI"}
 NATIVE = {"libonnxruntime.so", "libonnxruntime4j_jni.so"}
 LABEL_MANIFEST = Path("model-assets/labels/data.yaml")
 
@@ -64,10 +70,30 @@ def check_sources(root):
             require(path.suffix.lower() not in {".zip", ".tar", ".gz", ".7z"}, f"Dataset archive in {rel}")
 
 
-def check_apk(apk):
+def check_apk(apk, *, private_model=False):
+    """Private mode admits exactly the pinned asset; all normal APK checks reject weights."""
     with ZipFile(apk) as package:
-        files = [PurePosixPath(n) for n in package.namelist()]
-        require(not any(p.suffix.lower() in WEIGHTS for p in files), "Unexpected model weights in APK")
+        names = package.namelist()
+        require(len(names) == len(set(names)), "Duplicate APK members")
+        files = [PurePosixPath(n) for n in names]
+        weight_names = [name for name, path in zip(names, files) if path.suffix.lower() in WEIGHTS]
+        if private_model:
+            require(weight_names == [PRIVATE_MODEL_ASSET], "Private APK must contain only the exact pinned model asset")
+            info = package.getinfo(PRIVATE_MODEL_ASSET)
+            require(not info.is_dir() and 0 < info.file_size <= MAX_MODEL_BYTES, "Invalid private model size")
+            digest = hashlib.sha256()
+            total = 0
+            # Bound actual decompressed bytes, hash the contents and consume the full
+            # entry so zipfile also checks its CRC. Never extract the model to disk.
+            with package.open(info) as model:
+                for block in iter(lambda: model.read(65536), b""):
+                    total += len(block)
+                    require(total <= MAX_MODEL_BYTES, "Invalid private model size")
+                    digest.update(block)
+            require(total == info.file_size and total > 0, "Invalid private model size")
+            require(digest.hexdigest() == PIN, "Private model SHA-256 does not match the pinned candidate")
+        else:
+            require(not weight_names, "Unexpected model weights in APK")
         for abi in ("arm64-v8a", "x86_64"):
             libs = {p.name for p in files if p.parent == PurePosixPath("lib", abi)}
             require(NATIVE <= libs, f"{abi} missing native ONNX libraries: {sorted(NATIVE - libs)}")
@@ -76,10 +102,20 @@ def check_apk(apk):
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--apk", type=Path)
+    parser.add_argument("--private-model", action="store_true", help="Owner-local private debug APK only; require pinned bundled asset")
     args = parser.parse_args()
+    if args.private_model and args.apk is None:
+        parser.error("--private-model requires --apk")
+    if args.private_model and HOSTED_ENV_MARKERS & os.environ.keys():
+        parser.error("Private APK verification is permitted only on the owner's local computer")
     check_sources(ROOT)
     print("Source checks passed. Owner installation enabled. No weights or data archives found.")
     if args.apk is not None:
-        check_apk(args.apk)
-        print("APK includes ONNX Runtime and JNI for arm64-v8a and x86_64. No plate model bundled.")
+        check_apk(args.apk, private_model=args.private_model)
+        print("APK includes ONNX Runtime and JNI for arm64-v8a and x86_64.")
+        if args.private_model:
+            print(f"Private owner-only model asset verified: {PRIVATE_MODEL_ASSET}; SHA-256 {PIN}.")
+            print("Do not distribute or upload this APK.")
+        else:
+            print("No plate model bundled.")
     print("These checks do not measure on-device plate recognition.")

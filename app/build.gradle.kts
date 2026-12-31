@@ -1,6 +1,16 @@
 import java.nio.file.Files
 import java.security.MessageDigest
+import org.gradle.api.DefaultTask
 import org.gradle.api.JavaVersion
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 apply(plugin = "io.github.takahirom.roborazzi")
@@ -20,10 +30,80 @@ val modelRightsReviewed = true
 check(modelRightsReviewed || (approvedModelFile == null && modelDistributionNotice == null)) {
     "Model staging requires the owner-reviewed rights record and a documented distribution notice"
 }
-// Validation only: never copy a model into generated assets or an APK. The runtime model is
+// This existing validation route never generates model assets. Ordinarily the runtime model is
 // user-selected and installed into private no-backup storage by LocalModel.install().
 val validatedModelDir = layout.buildDirectory.dir("generated/lpi-model/validation")
 val pinnedModelSha256 = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
+
+// Separate, explicitly opted-in owner-only debug variant. Ordinary debug and release never
+// see this generated directory, even if an earlier private build left local outputs behind.
+val privateModelPath = providers.gradleProperty("lpiPrivateModel").orNull
+val privateModelFile = privateModelPath?.let { path ->
+    // Fail closed on CI and when invoking any generic, release, bundle or publishing task.
+    val hostedEnvironmentMarkers = listOf(
+        "CI", "GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITLAB_CI", "JENKINS_URL",
+        "TF_BUILD", "BUILD_BUILDID", "TEAMCITY_VERSION", "CIRCLECI", "CODEX_CI",
+    )
+    check(hostedEnvironmentMarkers.none { providers.environmentVariable(it).isPresent }) {
+        "Private model packaging is permitted only on the owner's local computer."
+    }
+    check(modelRightsReviewed) { "Private model packaging requires the existing owner decision." }
+    check(gradle.startParameter.projectProperties["lpiPrivateModel"] == path && path.isNotBlank()) {
+        "Supply -PlpiPrivateModel explicitly on the command line; never save it in Gradle properties."
+    }
+    check(gradle.startParameter.taskNames == listOf(":app:assemblePrivateDebug")) {
+        "The private model is permitted only with :app:assemblePrivateDebug."
+    }
+    check(!gradle.startParameter.isBuildCacheEnabled && !gradle.startParameter.isConfigurationCacheRequested &&
+        gradle.startParameter.isNoBuildScan) {
+        "Private model packaging requires --no-build-cache --no-configuration-cache --no-scan."
+    }
+    check(approvedModelFile == null && modelDistributionNotice == null) {
+        "Private model packaging and public model notice validation must be separate invocations."
+    }
+    val model = file(path).canonicalFile
+    check(model.isFile && !model.toPath().startsWith(rootProject.projectDir.canonicalFile.toPath())) {
+        "Select an existing local model file outside the repository checkout."
+    }
+    model
+}
+
+// Not cacheable; never normalize, re-export, fetch, or mutate the model. Validate the exact
+// bounded byte snapshot, then write only that snapshot into a dedicated task-owned asset.
+abstract class StagePrivateDebugModel : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val modelFile: RegularFileProperty
+
+    @get:Input
+    abstract val expectedSha256: Property<String>
+
+    @get:OutputDirectory
+    abstract val assetsDirectory: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val output = assetsDirectory.get().asFile
+        check(!output.exists() || output.deleteRecursively()) { "Could not clear previous private generated assets." }
+        val bytes = modelFile.get().asFile.inputStream().use { it.readNBytes(16_000_001) }
+        check(bytes.size in 1..16_000_000) { "Private model is empty or exceeds the size limit." }
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(digest == expectedSha256.get()) { "Private model SHA-256 does not match the pinned candidate." }
+        val target = output.resolve("lpi-model/iran-640.onnx")
+        check(target.parentFile.mkdirs()) { "Could not create the private generated assets directory." }
+        target.writeBytes(bytes)
+    }
+}
+
+val stagePrivateDebugModel = privateModelFile?.let { model ->
+    tasks.register<StagePrivateDebugModel>("stagePrivateDebugModel") {
+        modelFile.set(model)
+        expectedSha256.set(pinnedModelSha256)
+        assetsDirectory.set(layout.buildDirectory.dir("generated/lpi-private-model/assets"))
+        // Force a new digest check for every opt-in invocation, including after a prior failure.
+        outputs.upToDateWhen { false }
+    }
+}
 
 val validateApprovedModel = tasks.register("validateApprovedModel") {
     inputs.property("pinnedSha256", pinnedModelSha256)
@@ -93,6 +173,14 @@ android {
         release {
             buildConfigField("boolean", "DEMO", "false")
         }
+        if (privateModelFile != null) {
+            create("privateDebug") {
+                initWith(getByName("debug"))
+                isDebuggable = true
+                matchingFallbacks += listOf("debug")
+                buildConfigField("boolean", "DEMO", "true")
+            }
+        }
     }
 
     compileOptions {
@@ -117,6 +205,16 @@ android {
 
     lint {
         abortOnError = true
+    }
+}
+
+// Generated assets belong exclusively to the private variant. Never configure a
+// shared/main or ordinary debug source set with this path.
+androidComponents {
+    onVariants(selector().withBuildType("privateDebug")) { variant ->
+        checkNotNull(variant.sources.assets).addGeneratedSourceDirectory(
+            checkNotNull(stagePrivateDebugModel), StagePrivateDebugModel::assetsDirectory,
+        )
     }
 }
 
