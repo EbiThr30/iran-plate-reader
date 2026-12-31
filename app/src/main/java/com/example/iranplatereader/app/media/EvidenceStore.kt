@@ -2,6 +2,7 @@ package com.example.iranplatereader.app.media
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.export.EvidenceImageFormat
 import com.example.iranplatereader.core.export.EvidenceImageId
 import com.example.iranplatereader.core.export.EvidenceImageSource
@@ -34,6 +35,7 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
     private val directory = File(context.applicationContext.filesDir, "plate-evidence")
 
     private val archive = File(context.applicationContext.filesDir, "observation-pairs")
+    private val pending = File(context.applicationContext.filesDir, "pending-observations")
 
     // Test seam: inject failure into the Nth save() call (1-indexed).
     internal var failOnSaveNumber: Int? = null
@@ -48,8 +50,9 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
         saveCount = 0
     }
 
-    suspend fun save(bitmap: Bitmap): EvidenceImageId {
-        val id = EvidenceImageId(UUID.randomUUID())
+    suspend fun save(bitmap: Bitmap): EvidenceImageId = save(bitmap, EvidenceImageId(UUID.randomUUID()))
+
+    internal suspend fun save(bitmap: Bitmap, id: EvidenceImageId): EvidenceImageId {
         var published = false
         try {
             return withContext(Dispatchers.IO) {
@@ -138,18 +141,11 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
         val track = UUID.fromString(trackId)
         if ((!archive.isDirectory && !archive.mkdirs() && !archive.isDirectory) ||
             !Files.isDirectory(archive.toPath(), LinkOption.NOFOLLOW_LINKS)) throw IOException("Archive unavailable")
-        val data = ByteBuffer.allocate(PAIR_BYTES).apply {
-            for (id in listOf(obs, track, frame.value, crop.value)) {
-                putLong(id.mostSignificantBits)
-                putLong(id.leastSignificantBits)
-            }
-            putLong(ticks)
-        }.array()
+        val data = PendingPair(obs, track, ticks, frame, crop).bytes()
         val tmp = File.createTempFile("pending-", ".pair.tmp", archive)
         try {
             FileOutputStream(tmp).use { output ->
                 output.write(data)
-                output.write(MessageDigest.getInstance("SHA-256").digest(data))
                 output.fd.sync()
             }
             EvidenceFileOperations.publishAtomically(tmp.toPath(), File(archive, "$obs.pair").toPath())
@@ -161,6 +157,135 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
     /** Called only when the owning observation transaction fails. */
     internal fun forgetPair(observationId: String) {
         File(archive, "${UUID.fromString(observationId)}.pair").delete()
+    }
+
+    /** A durable reservation precedes either JPEG. Only these explicitly owned IDs may be
+     * reclaimed after interruption. Never infer ownership from a filename or missing row alone. */
+    internal data class PendingPair(
+        val observation: UUID, val track: UUID, val ticks: Long,
+        val frame: EvidenceImageId, val crop: EvidenceImageId,
+    ) {
+        fun bytes(): ByteArray {
+            val data = ByteBuffer.allocate(PAIR_BYTES).apply {
+                for (id in listOf(observation, track, frame.value, crop.value)) {
+                    putLong(id.mostSignificantBits)
+                    putLong(id.leastSignificantBits)
+                }
+                putLong(ticks)
+            }.array()
+            return data + MessageDigest.getInstance("SHA-256").digest(data)
+        }
+    }
+
+    /** Serialize the reservation, publication and Room commit against recovery across store
+     * instances. The app has a single process. Named Room databases have separate journals. */
+    internal suspend fun <T> withPendingPair(
+        db: PlateReaderDatabase, observation: String, track: String, ticks: Long,
+        block: suspend (PendingPair) -> T,
+    ): T = publicationLock.withLock {
+        val journal = journalDirectory(db)
+        if (journal != null) recoverPendingLocked(db, journal)
+        val pair = PendingPair(UUID.fromString(observation), UUID.fromString(track), ticks,
+            EvidenceImageId(UUID.randomUUID()), EvidenceImageId(UUID.randomUUID()))
+        // An existing ID is not ours to reserve, regardless of how it was created.
+        if (listOf(imageFile(pair.frame), imageFile(pair.crop), File(archive, "${pair.observation}.pair"))
+                .any { Files.exists(it.toPath(), LinkOption.NOFOLLOW_LINKS) }) {
+            throw IOException("Evidence reservation collides with existing file")
+        }
+        val marker = journal?.let { writeReservation(it, pair) }
+        val result = block(pair)
+        // If a committed marker cannot be removed, recovery checks Room next time.
+        try { if (marker != null) Files.deleteIfExists(marker) } catch (_: IOException) { }
+        result
+    }
+
+    internal suspend fun recoverPendingObservations(db: PlateReaderDatabase): Int = withContext(Dispatchers.IO) {
+        publicationLock.withLock {
+            val journal = journalDirectory(db) ?: return@withLock 0
+            recoverPendingLocked(db, journal)
+        }
+    }
+
+    private fun journalDirectory(db: PlateReaderDatabase): File? {
+        val name = db.openHelper.databaseName ?: return null // in-memory test DB
+        val digest = MessageDigest.getInstance("SHA-256").digest(name.toByteArray(Charsets.UTF_8))
+        val key = digest.joinToString("") { "%02x".format(it) }
+        return File(pending, key)
+    }
+
+    private fun writeReservation(journal: File, pair: PendingPair): Path {
+        if ((!pending.isDirectory && !pending.mkdirs() && !pending.isDirectory) ||
+            !Files.isDirectory(pending.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            (!journal.isDirectory && !journal.mkdirs() && !journal.isDirectory) ||
+            !Files.isDirectory(journal.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("Pending evidence journal unavailable")
+        }
+        val marker = File(journal, "${pair.observation}.txn").toPath()
+        val temporary = File.createTempFile("pending-", ".txn.tmp", journal)
+        try {
+            FileOutputStream(temporary).use { output ->
+                output.write(pair.bytes())
+                output.fd.sync()
+            }
+            EvidenceFileOperations.publishAtomically(temporary.toPath(), marker)
+            return marker
+        } finally { temporary.delete() }
+    }
+
+    private fun readReservation(path: Path): PendingPair? {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) != PAIR_BYTES + 32L) return null
+        val bytes = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readBytes() }
+        if (bytes.size != PAIR_BYTES + 32) return null
+        val buffer = ByteBuffer.wrap(bytes)
+        fun nextId() = UUID(buffer.long, buffer.long)
+        val observation = nextId()
+        val track = nextId()
+        val frame = EvidenceImageId(nextId())
+        val crop = EvidenceImageId(nextId())
+        val pair = PendingPair(observation, track, buffer.long, frame, crop)
+        return pair.takeIf { frame != crop && path.fileName.toString() == "${observation}.txn" &&
+            MessageDigest.isEqual(bytes, pair.bytes()) }
+    }
+
+    private suspend fun recoverPendingLocked(db: PlateReaderDatabase, journal: File): Int {
+        if (!Files.isDirectory(pending.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            !Files.isDirectory(journal.toPath(), LinkOption.NOFOLLOW_LINKS)) return 0
+        var removed = 0
+        Files.newDirectoryStream(journal.toPath(), "*.txn").use { entries ->
+            for (marker in entries) {
+                val pair = readReservation(marker) ?: continue
+                // An observation may be nonselected, but still owns its archived pair. A present
+                // observation or any result reference protects the entire pair, even if damaged.
+                if (db.plateObservationDao().findById(pair.observation.toString()) != null ||
+                    db.vehicleResultDao().referencesEvidence(pair.frame.toString()) ||
+                    db.vehicleResultDao().referencesEvidence(pair.crop.toString())) {
+                    Files.deleteIfExists(marker)
+                    continue
+                }
+                // A conflicting, symlinked or malformed manifest is not this reservation's property.
+                val manifest = File(archive, "${pair.observation}.pair").toPath()
+                if (Files.exists(archive.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+                    !Files.isDirectory(archive.toPath(), LinkOption.NOFOLLOW_LINKS)) continue
+                if (Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) {
+                    if (!Files.isRegularFile(manifest, LinkOption.NOFOLLOW_LINKS) || Files.size(manifest) != PAIR_BYTES + 32L ||
+                        !MessageDigest.isEqual(Files.newInputStream(manifest, LinkOption.NOFOLLOW_LINKS).use { it.readBytes() }, pair.bytes())) continue
+                }
+                val paths = listOf(imageFile(pair.frame).toPath(), imageFile(pair.crop).toPath())
+                if (Files.exists(directory.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+                    !Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) continue
+                // Refuse the reservation as a whole if an unexpected filesystem object appears.
+                if (paths.any { Files.exists(it, LinkOption.NOFOLLOW_LINKS) &&
+                        !Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }) continue
+                exportEvidenceLock.withLock {
+                    writerLock.withLock {
+                        paths.forEach { if (Files.deleteIfExists(it)) removed++ }
+                        Files.deleteIfExists(manifest)
+                        Files.deleteIfExists(marker) // Last: interruption during cleanup is idempotent.
+                    }
+                }
+            }
+        }
+        return removed
     }
 
     /** IO dispatcher. Legacy rows, damaged manifests and mismatched associations fail closed. */
@@ -226,6 +351,7 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
         const val STORAGE_RESERVE = 64L * 1024 * 1024
         val exportEvidenceLock = Mutex()
         // The manifest has one application process. Keep a single writer lock across store instances.
+        val publicationLock = Mutex()
         val writerLock = Mutex()
         val sweptDirectories = mutableSetOf<Path>()
     }

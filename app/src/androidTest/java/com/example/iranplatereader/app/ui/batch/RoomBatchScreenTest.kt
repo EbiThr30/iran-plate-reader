@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -185,6 +186,38 @@ class RoomBatchScreenTest {
         }
         assertSame(shared, LocalUiDatabase.get(context))
         assertTrue(shared.isOpen)
+    }
+
+    @Test
+    fun rowWithMissingEvidenceDisplaysSafeWarningInsteadOfAnotherImage() {
+        val store = EvidenceStore(ApplicationProvider.getApplicationContext<Context>())
+        val bitmap = Bitmap.createBitmap(24, 12, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.MAGENTA)
+        val unrelated = try { runBlocking { store.save(bitmap) } } finally { bitmap.recycle() }
+        try {
+            runBlocking {
+                db.projectDao().insert(ProjectEntity("p", "Synthetic", 1, 0, "LIVE_CAMERA", null, 1, 1))
+                db.vehicleTrackDao().upsert(VehicleTrackEntity("t", "p", 0, 1, 1, 1, 1))
+                db.vehicleResultDao().upsert(VehicleResultEntity("r", "t", null, null, null, "OPAQUE", 0.4,
+                    "needs_review", null, null, frameImageId = java.util.UUID.randomUUID().toString(),
+                    cropImageId = java.util.UUID.randomUUID().toString()))
+                db.batchDao().upsert(BatchEntity("b", "batch", "p", 1, 0))
+                db.plateEntryDao().upsert(PlateEntryEntity("e", "b", "t", "r"))
+            }
+            compose.setContent { MaterialTheme { RoomBatchScreen(db) } }
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("batch_b").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("batch_b").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("record_e").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("record_e").performScrollTo().performClick()
+            val warning = "فایل شواهد در دسترس یا معتبر نیست."
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(warning).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(warning).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithContentDescription("فریم کامل").assertDoesNotExist()
+            compose.onNodeWithContentDescription("برش پلاک").assertDoesNotExist()
+            compose.onNodeWithText("نمایش بزرگ‌تر فریم کامل").assertDoesNotExist()
+            compose.onNodeWithText("نمایش بزرگ‌تر برش پلاک").assertDoesNotExist()
+            assertTrue(store.openImage(unrelated)?.inputStream?.use { true } == true)
+        } finally { runBlocking { store.delete(unrelated) } }
     }
 
     @Test

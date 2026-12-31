@@ -82,6 +82,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.iranplatereader.R
@@ -116,6 +117,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(applicationContext))
         enableEdgeToEdge()
+        // Recover only the capture journal from the production database. The same lock
+        // covers all new evidence transactions, so startup may safely run off the UI thread.
+        lifecycleScope.launch(Dispatchers.IO) {
+            val db = com.example.iranplatereader.core.database.PlateReaderDatabase.create(applicationContext)
+            try {
+                com.example.iranplatereader.app.media.EvidenceStore(applicationContext).recoverPendingObservations(db)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                android.util.Log.w("EvidenceRecovery", "Pending evidence recovery deferred", failure)
+            } finally { db.close() }
+        }
         setContent {
             val window = this.window
             PlateReaderApp(repository) { dark ->

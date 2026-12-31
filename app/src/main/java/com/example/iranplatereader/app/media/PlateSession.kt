@@ -231,53 +231,57 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                 val name = (if (kind == SourceKind.VIDEO_FILE) "ویدئو " else "دوربین ") + now
                 // Complete the paired files and DB transaction together even if the UI leaves.
                 withContext(NonCancellable + Dispatchers.IO) {
-                    val frameId = store.save(evidenceFrame)
-                    try {
-                        val cropId = store.save(crop)
+                    store.withPendingPair(db, observation, track, ticks) { reservation ->
+                        val frameId = store.save(evidenceFrame, reservation.frame)
                         try {
-                            store.archivePair(observation, track, ticks, frameId, cropId)
-                            var frozen = false
-                            db.withTransaction {
-                                if (!contender || previous != null && db.plateEntryDao().getByVehicleResult(result)
-                                        .any { it.reviewStatus != "needs_review" || it.manualPlateText != null }) {
+                            val cropId = store.save(crop, reservation.crop)
+                            var archived = false
+                            try {
+                                store.archivePair(observation, track, ticks, frameId, cropId)
+                                archived = true
+                                var frozen = false
+                                db.withTransaction {
+                                    if (!contender || previous != null && db.plateEntryDao().getByVehicleResult(result)
+                                            .any { it.reviewStatus != "needs_review" || it.manualPlateText != null }) {
+                                        append()
+                                        frozen = true
+                                        return@withTransaction
+                                    }
+                                    if (count == 0) {
+                                        db.projectDao().insert(ProjectEntity(project,name,now.epochSecond,now.nano,
+                                            kind.name,locator,1,1_000_000))
+                                        db.batchDao().upsert(BatchEntity(project,name,project,now.epochSecond,now.nano))
+                                    }
                                     append()
-                                    frozen = true
-                                    return@withTransaction
+                                    db.vehicleResultDao().upsert(VehicleResultEntity(result,track,observation,
+                                        text,text.takeIf { reading.valid },text.takeIf { reading.valid },score,status,null,null,
+                                        frameImageId=frameId.toString(),cropImageId=cropId.toString(),
+                                        bboxX1=normalized.x1,bboxY1=normalized.y1,
+                                        bboxX2=normalized.x2,bboxY2=normalized.y2))
+                                    if (previous == null) db.plateEntryDao().upsert(PlateEntryEntity(UUID.randomUUID().toString(),project,track,result))
                                 }
-                                if (count == 0) {
-                                    db.projectDao().insert(ProjectEntity(project,name,now.epochSecond,now.nano,
-                                        kind.name,locator,1,1_000_000))
-                                    db.batchDao().upsert(BatchEntity(project,name,project,now.epochSecond,now.nano))
+                                if (frozen) {
+                                    // Keep both the selected pair and this independent observation.
+                                    previous!!.advance(ticks, b)
+                                    return@withPendingPair
                                 }
-                                append()
-                                db.vehicleResultDao().upsert(VehicleResultEntity(result,track,observation,
-                                    text,text.takeIf { reading.valid },text.takeIf { reading.valid },score,status,null,null,
-                                    frameImageId=frameId.toString(),cropImageId=cropId.toString(),
-                                    bboxX1=normalized.x1,bboxY1=normalized.y1,
-                                    bboxX2=normalized.x2,bboxY2=normalized.y2))
-                                if (previous == null) db.plateEntryDao().upsert(PlateEntryEntity(UUID.randomUUID().toString(),project,track,result))
-                            }
-                            if (frozen) {
-                                // Keep both the selected pair and this independent observation.
-                                previous!!.advance(ticks, b)
-                                return@withContext
+                            } catch (e: Exception) {
+                                if (archived) store.forgetPair(observation)
+                                store.delete(cropId)
+                                throw e
                             }
                         } catch (e: Exception) {
-                            store.forgetPair(observation)
-                            store.delete(cropId)
+                            store.delete(frameId)
                             throw e
                         }
-                    } catch (e: Exception) {
-                        store.delete(frameId)
-                        throw e
-                    }
-                    if (previous == null) {
-                        active += Active(track,result,ticks,reading,b,quality)
-                        count++
-                    } else {
-                        previous.best = reading
-                        previous.bestQuality = quality
-                        previous.advance(ticks, b)
+                        if (previous == null) {
+                            active += Active(track,result,ticks,reading,b,quality)
+                            count++
+                        } else {
+                            previous.best = reading
+                            previous.bestQuality = quality
+                            previous.advance(ticks, b)
+                        }
                     }
                 }
             } finally {

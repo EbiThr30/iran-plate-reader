@@ -107,6 +107,9 @@ abstract class VehicleResultDao {
         writeResult(result)
     }
 
+    @Query("SELECT EXISTS(SELECT 1 FROM vehicle_results WHERE frameImageId = :id COLLATE NOCASE OR cropImageId = :id COLLATE NOCASE)")
+    abstract suspend fun referencesEvidence(id: String): Boolean
+
     @Query("SELECT * FROM vehicle_results WHERE id = :id")
     abstract suspend fun findById(id: String): VehicleResultEntity?
 

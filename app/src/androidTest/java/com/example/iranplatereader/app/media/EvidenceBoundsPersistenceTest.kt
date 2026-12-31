@@ -20,7 +20,13 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.zip.ZipInputStream
+import androidx.room.withTransaction
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -29,6 +35,110 @@ import org.junit.runner.RunWith
 /** Persistent local DB and private files, synthetic geometry only, no model or identifiers. */
 @RunWith(AndroidJUnit4::class)
 class EvidenceBoundsPersistenceTest {
+    @Test
+    fun interruptedReservationsAreRecoveredWithoutDeletingCommittedOrUnjournaledImages() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "synthetic-journal-${UUID.randomUUID()}.db"
+        val store = EvidenceStore(context)
+        val bitmap = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.BLUE)
+        val ids = mutableListOf<EvidenceImageId>()
+        val observations = mutableListOf<String>()
+        class InterruptedPublication : Error()
+        suspend fun interrupt(stage: Int): EvidenceStore.PendingPair {
+            lateinit var pair: EvidenceStore.PendingPair
+            val observation = UUID.randomUUID().toString().also { observations += it }
+            val track = UUID.randomUUID().toString()
+            try {
+                withDb(context, name) { db ->
+                    store.withPendingPair(db, observation, track, 123L) { reservation ->
+                        pair = reservation
+                        ids += listOf(pair.frame, pair.crop)
+                        store.save(bitmap, pair.frame)
+                        if (stage >= 2) {
+                            store.save(bitmap, pair.crop)
+                            store.archivePair(observation, track, 123L, pair.frame, pair.crop)
+                        }
+                        if (stage >= 3) {
+                            // Same production Room rows as a selected observation, just before
+                            // the journal would normally be cleared after commit.
+                            db.withTransaction {
+                                db.projectDao().insert(com.example.iranplatereader.core.database.ProjectEntity(track, "Test", 1, 0, "LIVE_CAMERA", null, 1, 1))
+                                db.vehicleTrackDao().upsert(com.example.iranplatereader.core.database.VehicleTrackEntity(track, track, 123, 123, 1, 1, 1))
+                                if (stage == 3) db.plateObservationDao().upsert(com.example.iranplatereader.core.database.PlateObservationEntity(observation, track, 123, 1, 1, "OPAQUE", null, .4, "needs_review"))
+                                db.vehicleResultDao().upsert(com.example.iranplatereader.core.database.VehicleResultEntity(observation, track, observation.takeIf { stage == 3 }, "OPAQUE", null, null, .4, "needs_review", null, null,
+                                    frameImageId = pair.frame.toString(), cropImageId = pair.crop.toString()))
+                            }
+                        }
+                        // Deliberately skip normal journal clearing, simulating abrupt termination
+                        // at this boundary. This is not a real process-kill/power-loss test.
+                        throw InterruptedPublication()
+                    }
+                }
+                fail("Expected interruption")
+            } catch (_: InterruptedPublication) { }
+            return pair
+        }
+        fun exists(id: EvidenceImageId) = store.openImage(id)?.inputStream?.use { true } ?: false
+        suspend fun recover(): Int = withDb(context, name) { db -> EvidenceStore(context).recoverPendingObservations(db) }
+        try {
+            val unjournaled = store.save(bitmap).also { ids += it }
+            val first = interrupt(1)
+            assertTrue(exists(first.frame))
+            assertEquals(1, recover())
+            assertFalse(exists(first.frame))
+            assertTrue(exists(unjournaled))
+            val second = interrupt(2)
+            assertNotNull(store.archivedPair(second.observation.toString(), second.track.toString(), 123L))
+            assertEquals(2, recover())
+            assertFalse(exists(second.frame))
+            assertFalse(exists(second.crop))
+            assertNull(store.archivedPair(second.observation.toString(), second.track.toString(), 123L))
+            // A second store cannot sweep evidence while the first is between JPEG and Room.
+            val written = CompletableDeferred<EvidenceStore.PendingPair>()
+            val release = CompletableDeferred<Unit>()
+            val publication = async(Dispatchers.IO) {
+                try {
+                    withDb(context, name) { db ->
+                        val observation = UUID.randomUUID().toString().also { observations += it }
+                        store.withPendingPair(db, observation, UUID.randomUUID().toString(), 123L) { pair ->
+                            ids += listOf(pair.frame, pair.crop)
+                            store.save(bitmap, pair.frame)
+                            written.complete(pair)
+                            release.await()
+                            throw InterruptedPublication()
+                        }
+                    }
+                } catch (_: InterruptedPublication) { }
+            }
+            val active = withTimeout(5_000) { written.await() }
+            val sweeping = async(Dispatchers.IO) { recover() }
+            try {
+                assertNull(withTimeoutOrNull(250) { sweeping.await() })
+                assertTrue(exists(active.frame))
+            } finally { release.complete(Unit) }
+            publication.await()
+            assertEquals(1, sweeping.await())
+            assertFalse(exists(active.frame))
+            val committed = interrupt(3)
+            assertEquals(0, recover())
+            assertTrue(exists(committed.frame))
+            assertTrue(exists(committed.crop))
+            assertNotNull(store.archivedPair(committed.observation.toString(), committed.track.toString(), 123L))
+            val referenced = interrupt(4)
+            assertEquals(0, recover())
+            assertTrue(exists(referenced.frame))
+            assertTrue(exists(referenced.crop))
+            assertTrue(exists(unjournaled))
+            assertEquals(0, recover())
+        } finally {
+            ids.forEach { store.delete(it) }
+            observations.forEach { store.forgetPair(it) }
+            context.deleteDatabase(name)
+            bitmap.recycle()
+        }
+    }
+
     @Test
     fun productionFactoryMigratesActualV6SchemaWithoutGuessingLegacyCoordinates() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
