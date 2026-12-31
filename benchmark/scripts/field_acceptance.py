@@ -27,7 +27,7 @@ def evaluate_field_gate(data, minimum_per_condition=20):
             "PASS_EMPIRICAL" if below else "FAIL_EMPIRICAL"
         )
         groups[condition] = {
-            "expected_independent_passages": n,
+            "declared_independent_passages": n,
             "single_exact": exact, "errors": errors,
             "strict_error_rate": errors / n if n else None,
             "strictly_below_three_percent": below,

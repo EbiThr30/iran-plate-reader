@@ -60,7 +60,7 @@ Use authorized disposable personal test devices (S21 plus another Android device
 
 ## Metric definitions and recording protocol
 
-Predeclare the annotated frame/passage set, readable-plate eligibility, fixed one-to-one localization matching rule (including IoU or equivalent overlap criterion), normalization policy (e.g. digit/script representation and spacing), and acceptable accuracy/latency/RAM/thermal limits before testing. No numeric acceptance thresholds have been approved here. Use independent annotations; false or unreadable labels must not count as correct, and unmeasured categories remain NOT MEASURED.
+Predeclare the annotated frame/passage set, readable-plate eligibility, fixed one-to-one localization matching rule (including IoU or equivalent overlap criterion), normalization policy (e.g. digit/script representation and spacing), and acceptable accuracy/latency/RAM/thermal limits before testing. No other numeric acceptance thresholds have been approved here; the separate owner day/night error target is recorded below. Use independent annotations; false or unreadable labels must not count as correct, and unmeasured categories remain NOT MEASURED.
 
 | Metric | Definition |
 |---|---|
