@@ -231,6 +231,38 @@ class PlateSessionTest {
             assertEquals(2, db.plateEntryDao().getByBatch(session.groupId).size)
         }
 
+    @Test fun conflictingReadingSplitsOnceAndThenStabilizes() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 100f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+        val second = Reading(box, "12ب34568", .95f)
+        for (ticks in listOf(100_000L, 200_000L, 300_000L)) {
+            session.record(db, store, bitmap, ticks, second)
+        }
+        // The disagreement must create a separate review record, but it must
+        // not create a new record for every subsequently consistent frame.
+        val tracks = db.vehicleTrackDao().getByProject(session.groupId)
+        assertEquals(2, session.count)
+        assertEquals(listOf(1, 3), tracks.map { it.observationCount }.sorted())
+        assertEquals(4, tracks.sumOf { db.plateObservationDao().countByTrack(it.id) })
+    }
+
+    @Test fun sameFrameCompetitionRetiresOnlyStaleCompetingGroup() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 100f, 36f)
+        val original = Reading(box, "12ب34567", .83f)
+        val unseen = Reading(box.copy(y = 160f), "89ی12345", .9f)
+        session.recordFrame(db, store, bitmap, 0L, listOf(original, unseen))
+        val split = listOf(
+            Reading(box.copy(x = 135f), "12ب34567", .95f),
+            Reading(box.copy(x = 185f), "12ب34567", .90f),
+        )
+        session.recordFrame(db, store, bitmap, 100_000L, split)
+        session.recordFrame(db, store, bitmap, 200_000L, split + unseen)
+        val tracks = db.vehicleTrackDao().getByProject(session.groupId)
+        assertEquals(4, session.count)
+        assertEquals(listOf(1, 2, 2, 2), tracks.map { it.observationCount }.sorted())
+        assertEquals(7, tracks.sumOf { db.plateObservationDao().countByTrack(it.id) })
+    }
+
     @Test fun geometricallyAmbiguousObservationCannotBeDisambiguatedByOcrAlone() =
         withSession { session, db, store, bitmap ->
             val box = Hit(0, .9f, 150f, 100f, 100f, 36f)

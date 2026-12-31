@@ -157,6 +157,13 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                     (!reading.valid || !candidate.best.valid || candidate.best.text == reading.text)
             }
         }
+        // A competing or text-conflicting old track has lost its association.
+        // Leaving it active lets the stale region compete with the newly split
+        // group on every following frame, producing a fresh review record each
+        // time. Retire only tracks that were actually considered and rejected;
+        // genuinely unseen tracks keep the short missing-detection gap.
+        val retained = matches.filterNotNull().toSet()
+        active.removeAll { it in usage && it !in retained }
         readings.forEachIndexed { index, reading ->
             currentCoroutineContext().ensureActive()
             // Recover a commit made after the last durable checkpoint, including a partial frame.
