@@ -261,6 +261,10 @@ internal class Engine(file: File) : Closeable {
         }
         canvas.drawBitmap(image, null, bounds, paint)
         canvasImage.getPixels(pixels, 0, 640, 0, 0, 640, 640)
+        if (view != null && view.target != null) {
+            enhanceDarkRetry(pixels, 640, (view.target.w * view.scale).toInt().coerceIn(4, 640),
+                (view.target.h * view.scale).toInt().coerceIn(1, 640))
+        }
         for (i in pixels.indices) {
             val p = pixels[i]
             channels[i] = ((p shr 16) and 255) / 255f
