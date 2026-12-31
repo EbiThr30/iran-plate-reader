@@ -2,7 +2,7 @@
 
 User-supplied candidate names for review. Only public licensing/release metadata
 and text documentation were examined; no media or weights were downloaded.
-The **Release** model gate and real-data gates remain unchanged.
+Use the signed owner decision for the current scope.
 
 **Owner risk decision:** The project owner (Ebrahim Taheri) has signed a
 personal, non-commercial risk acceptance for the candidate
@@ -10,7 +10,7 @@ personal, non-commercial risk acceptance for the candidate
 `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd`).
 Per `docs/LICENSE_DECISION.md`:
 - Debug opt-in inference: YES (owner's own device only)
-- Release inference: NO (stays gated)
+- Release inference: personal owner devices only, under the recorded risk acceptance
 - Commercial use, redistribution, fine-tuning: NO
 - Upstream weight/data rights: NOT VERIFIED
 This is an owner risk acceptance, NOT a license and NOT legal clearance.

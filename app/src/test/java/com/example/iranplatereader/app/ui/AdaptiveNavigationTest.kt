@@ -60,13 +60,12 @@ class AdaptiveNavigationTest {
         compose.onNodeWithText("انتخاب فایل ویدئو").performScrollTo().assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithText("شروع دوربین موبایل").performScrollTo().assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithText("توقف دوربین").assertDoesNotExist()
-        // The owner enabled the model, so a larger font must show the import note
-        // without exposing a model activation control on the import page.
+        // Both the missing-model notice and the picker must be reachable at large font sizes.
         compose.onNodeWithText(
             "برای تشخیص، مدل آفلاین معتبر لازم است؛ بدون مدل فقط پیش‌نمایش ممکن است.",
             substring = true,
         ).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("انتخاب مدل آفلاین").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("انتخاب مدل آفلاین").performScrollTo().assertIsDisplayed().assertIsEnabled()
     }
 
     @Test

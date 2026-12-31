@@ -14,7 +14,9 @@ class GuardsTest {
             .filter { it.isFile && it.extension in setOf("kt", "java") }
             .joinToString("\n") { it.readText() }
 
-    private fun repoRoot(): File = File("../..").canonicalFile
+    private fun repoRoot(): File = File("..").canonicalFile.also {
+        check(it.resolve("settings.gradle.kts").isFile && it.resolve("app").canonicalFile == File(".").canonicalFile)
+    }
 
     private fun filesWithExtensions(root: File, extensions: Set<String>): List<File> =
         if (root.exists()) root.walkTopDown().filter { it.isFile && it.extension.lowercase() in extensions }.toList() else emptyList()
@@ -72,6 +74,7 @@ class GuardsTest {
             filesWithExtensions(File("src/androidTest/assets"), weightExtensions)
         assertTrue("no model assets: $unexpectedAssets", unexpectedAssets.isEmpty())
         val modelAssets = repoRoot().resolve("model-assets")
+        assertTrue("model-assets directory missing from repository", modelAssets.isDirectory)
         if (modelAssets.exists()) {
             val unexpected = modelAssets.walkTopDown().filter { it.isFile && it.name != ".gitkeep" && it.name != "manifest.json" }.toList()
             assertTrue("unexpected model-assets files: $unexpected", unexpected.isEmpty())

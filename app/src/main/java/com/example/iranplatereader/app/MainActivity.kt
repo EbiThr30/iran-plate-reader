@@ -414,9 +414,9 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
     GlassPanel {
         SectionLead(R.drawable.lpi_ic_plate, "پیش‌نمایش و رمزگشایی محلی")
         Text("پردازش محلی • بدون ارسال خودکار", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // This is the frozen V1 policy statement, not an inference result or a model-file probe.
+        // Direct the owner to the runtime check. This page does not load the model.
         Text(
-            "نسخهٔ مهندسی V1: مدل کاربر نصب میکند؛ تشخیص خودکار تخلف اعمال نمیشود.",
+            "برای خواندن پلاک، مدل آفلاین را در «بیشتر ← مدیریت مدل» نصب و آزمایش کنید. نتیجه‌ها نیاز به بازبینی دارند.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -516,7 +516,7 @@ private fun ImportScreen(
             when (state.recognitionMode) {
                 VideoRecognitionMode.NOT_STARTED -> Text(
                     if (com.example.iranplatereader.app.media.LocalModel.activationAllowed)
-                        "برای تشخیص پلاک، مدل آفلاین را انتخاب کنید."
+                        "با شروع پردازش، مدل نصب‌شده بررسی می‌شود. بدون مدل فقط فریم‌ها خوانده می‌شوند."
                     else "مجوز مدل در انتظار بررسی است؛ تشخیص غیرفعال است."
                 )
                 VideoRecognitionMode.DECODE_ONLY -> Text("تشخیص پلاک اجرا نشده است؛ فقط فریم‌های ویدئو خوانده می‌شوند.")

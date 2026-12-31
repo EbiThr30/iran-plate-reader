@@ -34,8 +34,8 @@ done
 "$ADB" -s "$SERIAL" shell input keyevent 82
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug.apk"
 "$ADB" -s "$SERIAL" install -t "$APKS/app-debug-androidTest.apk"
-# Explicit allowlist of tests using synthetic assets/Room. No model runtime test.
-CLASSES="com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.SyntheticV1FlowTest,com.example.iranplatereader.app.media.EvidenceBoundsPersistenceTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.ui.batch.RoomBatchRepositoryTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest"
+# Synthetic assets, Room and a weight-free ONNX operator. Never load owner weights in CI.
+CLASSES="com.example.iranplatereader.app.media.OnnxNativeSmokeTest,com.example.iranplatereader.app.media.AbstractVideoFixtureTest,com.example.iranplatereader.app.media.SyntheticV1FlowTest,com.example.iranplatereader.app.media.EvidenceBoundsPersistenceTest,com.example.iranplatereader.app.media.VideoFrameDecoderTest,com.example.iranplatereader.app.media.VideoFrameSourceTest,com.example.iranplatereader.app.media.VideoMetadataReaderTest,com.example.iranplatereader.app.media.VideoImportViewModelTest,com.example.iranplatereader.app.ui.batch.RoomBatchScreenTest,com.example.iranplatereader.app.ui.batch.RoomBatchRepositoryTest,com.example.iranplatereader.app.DemoNavigationTest,com.example.iranplatereader.app.OperationalScreensAuditTest"
 timeout 600 "$ADB" -s "$SERIAL" shell am instrument -w -r -e class "$CLASSES" \
   com.example.iranplatereader.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
 # Pull only predeclared app-private synthetic screenshots from the isolated emulator.
@@ -73,7 +73,8 @@ out=Path("instrumentation.log").read_text()
 match=re.search(r"^OK \(([1-9][0-9]*) tests?\)\s*$",out,re.MULTILINE)
 assert match and "FAILURES!!!" not in out and "INSTRUMENTATION_FAILED" not in out, "Synthetic instrumentation did not pass"
 assert "INSTRUMENTATION_STATUS_CODE: -3" not in out and "INSTRUMENTATION_STATUS_CODE: -4" not in out, "Skipped or assumption-failed test"
-print("Synthetic instrumentation passed:",match.group(1),"tests")
+assert "executesFloatNegationThroughAndroidJni" in out, "ONNX JNI test was not discovered"
+print("Synthetic instrumentation and ONNX JNI passed:",match.group(1),"tests")
 PY
 # The test writes measured in-process PSS and elapsed decoder throughput to a
 # predeclared app-private report. Do not query or print any operator data.

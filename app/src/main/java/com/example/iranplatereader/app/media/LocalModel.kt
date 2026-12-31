@@ -19,6 +19,7 @@ internal object LocalModel {
     const val DIGEST = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
     private const val BUNDLED_ROOT = "lpi-model"
     private const val BUNDLED_FILE = "iran-640.onnx"
+    private const val OWNER_FILE = "iran_lpr_yolov8_640.onnx"
     private val installLock = Any()
 
     // Owner risk acceptance recorded 2026-12-31. MODEL_RIGHTS_REVIEWED=true opens Debug and Release
@@ -32,10 +33,21 @@ internal object LocalModel {
     }
     private fun file(context: Context) = File(context.noBackupFilesDir, BUNDLED_FILE)
 
-    private fun hasBundledFile(context: Context): Boolean =
-        runCatching { context.assets.list(BUNDLED_ROOT)?.contains(BUNDLED_FILE) == true }.getOrDefault(false)
+    // Support both owner asset layouts. AssetManager paths are relative, never "/file".
+    private fun bundledPath(context: Context): String? {
+        if (!activationAllowed) return null
+        return try {
+            ownerAssetPath { context.assets.list(it).orEmpty().toList() }
+        } catch (_: java.io.IOException) { null }
+    }
 
-    fun bundled(context: Context): Boolean = activationAllowed && hasBundledFile(context)
+    internal fun ownerAssetPath(list: (String) -> List<String>): String? = when {
+        BUNDLED_FILE in list(BUNDLED_ROOT) -> "$BUNDLED_ROOT/$BUNDLED_FILE"
+        OWNER_FILE in list("") -> OWNER_FILE
+        else -> null
+    }
+
+    fun bundled(context: Context): Boolean = bundledPath(context) != null
 
     /** Inspects presence and SHA pin; never opens ORT while activation is not allowed. */
     fun inspectLocalArtifact(context: Context): LocalModelStatus {
@@ -54,6 +66,37 @@ internal object LocalModel {
 
     fun installed(context: Context) = activationAllowed &&
         (file(context).isFile || bundled(context))
+
+    /** Called on Dispatchers.IO. A matching digest alone is never a successful probe. */
+    fun checkRuntime(context: Context): LocalModelStatus = synchronized(installLock) {
+        val status = inspectLocalArtifact(context)
+        probeStatus(status) {
+            if (status == LocalModelStatus.BUNDLED_UNVERIFIED) {
+                installBundled(context)
+            } else {
+                blankFrameProbe(file(context))
+            }
+        }
+    }
+
+    internal fun probeStatus(status: LocalModelStatus, run: () -> Unit): LocalModelStatus {
+        if (status != LocalModelStatus.LOCAL_HASH_MATCH && status != LocalModelStatus.BUNDLED_UNVERIFIED) return status
+        return try {
+            run()
+            LocalModelStatus.RUNTIME_VERIFIED
+        } catch (cancelled: java.util.concurrent.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            LocalModelStatus.RUNTIME_FAILED
+        } catch (_: LinkageError) {
+            LocalModelStatus.RUNTIME_FAILED
+        }
+    }
+
+    private fun installBundled(context: Context) {
+        val path = requireNotNull(bundledPath(context)) { "Invalid or missing local model" }
+        materialize(context, { context.assets.open(path) }, ::blankFrameProbe, DIGEST)
+    }
 
     /** Internal test seam: same install logic with a caller-supplied digest and probe. */
     internal fun installStream(
@@ -74,7 +117,7 @@ internal object LocalModel {
     private fun blankFrameProbe(file: File) {
         val blank = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
         try {
-            Engine(file).use { it.predict(blank) }
+            Engine(file).use { check(it.predict(blank, keepUnreadable = true).isEmpty()) }
         } finally {
             blank.recycle()
         }
@@ -101,11 +144,13 @@ internal object LocalModel {
     fun open(context: Context): Engine = synchronized(installLock) {
         requireActivationAllowed()
         val artifact = file(context)
-        if (!verifyModelDigest(artifact, DIGEST)) {
-            require(bundled(context)) { "Invalid or missing local model" }
-            materialize(context, { context.assets.open("$BUNDLED_ROOT/$BUNDLED_FILE") }, { blankFrameProbe(it) }, DIGEST)
+        try {
+            if (!verifyModelDigest(artifact, DIGEST)) installBundled(context)
+            Engine(artifact)
+        } catch (error: LinkageError) {
+            // Camera and video sessions both handle failed model initialization as an exception.
+            throw IllegalStateException("ONNX Runtime unavailable on this device", error)
         }
-        Engine(artifact)
     }
 
 }
@@ -187,12 +232,22 @@ internal class Engine(file: File) : Closeable {
 
     fun predict(image: Bitmap, keepUnreadable: Boolean = false): List<Reading> {
         val lb = letterboxFor(image.width, image.height)
-        val scale = lb.scale
-        val dx = lb.dx
-        val dy = lb.dy
+        val first = detections(image, lb)
+        return IranianYolo.readWithRetry(first, keepUnreadable) { view ->
+            detections(image, view.fromOriginal(lb))
+        }.mapNotNull { r ->
+            val b = r.box
+            if (b.x !in lb.dx..(640 - lb.dx) || b.y !in lb.dy..(640 - lb.dy)) return@mapNotNull null
+            val (x, y) = modelToImage(b.x, b.y, lb)
+            Reading(b.copy(x = x, y = y, w = b.w / lb.scale, h = b.h / lb.scale), r.text, r.confidence, r.valid)
+        }
+    }
+
+    private fun detections(image: Bitmap, lb: Letterbox): List<Hit> {
         val canvas = Canvas(canvasImage)
         canvas.drawColor(Color.rgb(114,114,114))
-        canvas.drawBitmap(image, null, RectF(dx, dy, 640-dx, 640-dy), paint)
+        val bounds = RectF(lb.dx, lb.dy, lb.dx + image.width * lb.scale, lb.dy + image.height * lb.scale)
+        canvas.drawBitmap(image, null, bounds, paint)
         canvasImage.getPixels(pixels, 0, 640, 0, 0, 640, 640)
         for (i in pixels.indices) {
             val p = pixels[i]
@@ -204,11 +259,8 @@ internal class Engine(file: File) : Closeable {
             session.run(mapOf(session.inputNames.single() to input)).use { outputs ->
                 @Suppress("UNCHECKED_CAST")
                 val rows = (outputs[0].value as Array<Array<FloatArray>>).single()
-                return IranianYolo.decode(rows, keepUnreadable).mapNotNull { r ->
-                    val b = r.box
-                    if (b.x !in dx..(640-dx) || b.y !in dy..(640-dy)) return@mapNotNull null
-                    Reading(b.copy(x=(b.x-dx)/scale, y=(b.y-dy)/scale, w=b.w/scale, h=b.h/scale),
-                        r.text, r.confidence, r.valid)
+                return IranianYolo.detections(rows).filter {
+                    it.x in bounds.left..bounds.right && it.y in bounds.top..bounds.bottom
                 }
             }
         }

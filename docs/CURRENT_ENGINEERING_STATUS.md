@@ -2,7 +2,15 @@
 
 **Scope:** offline Android V1 engineering candidate with owner-authorized on-device model inference enabled for personal, non-commercial use on owner's own devices. Not a production release or verified real recognizer. This page supersedes older status assertions, while preserving historical revisions.
 
-## Verified code and artifacts
+## Checking this activation build
+
+The offline picker verifies the pinned file and probes the engine before replacing any prior installation. Open **بیشتر → مدیریت مدل** to run the check again. A matching hash is insufficient. The status **اجرای مدل تأیید شد** requires a real blank-frame inference on this device.
+
+An incomplete single-plate frame can trigger at most one rescaled retry. The decoder requires a measured plate box, a complete supported glyph sequence from one pass and successful grammar validation to promote a retry. It never joins characters across frames. Manual review still applies. Synthetic checks do not establish field accuracy.
+
+Android CI checks APK native libraries, runs JVM tests and can run the weight-free JNI smoke on an emulator. The contract jobs do not execute the owner's weights. See [phone checks](PHONE_TEST.md) for the separate physical-device step.
+
+## Historical code and artifacts
 
 | Evidence | Result |
 |---|---|

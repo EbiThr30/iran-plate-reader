@@ -23,7 +23,7 @@ nonidentifying synthetic/blank clip.
    page; verify no background preview/collection. No external camera or GPS.
 4. Check settings: theme choices, sampling and evidence resolution choices,
    and their documented session/persistence behavior. Verify unsupported
-   controls are absent or explicitly labeled. If a user-provided model is installed, the model screen must report hash match or invalid; no model is bundled.
+   controls are absent or explicitly labeled. If a user-provided model is installed, the model screen checks the digest and runs a blank frame off the UI thread. No model is bundled.
 5. Check Review, Report, History, filters, selected count, disabled ZIP when
    no eligible data; do not invent an actual record from a synthetic decode-only
    fixture. The separate instrumented synthetic Room test verifies manual
@@ -55,7 +55,7 @@ change a production device's installation or data. No model file is needed.
 | G | If later granting permission on test device: point at blank wall → شروع دوربین موبایل → توقف دوربین → خانه | Preview stops on action and on navigation, no background capture. |
 | H | بازبینی → بیشتر → گزارش و خروجی → تاریخچه | Empty or valid local test group state; ZIP disabled when no eligible records. |
 | I | بیشتر → تنظیمات → inspect sampling, evidence size, themes, light/dark schedule | Choices are explicit; record session/persistence behavior and unsupported settings. |
-| J | بیشتر → مدیریت مدل | Model absent/invalid; if a user-provided model is present, status must report hash match or invalid; do not select an unverified file. |
+| J | بیشتر → مدیریت مدل | Without weights expect «فقط پیش‌نمایش». A bad digest must never report success. With the pinned personal model expect «اجرای مدل تأیید شد» only after a successful blank-frame run. |
 
 For a new run, copy this blank record locally. Use `PASS`, `FAIL`,
 or `NOT MEASURED` with expected and observed details; do not fill blanks

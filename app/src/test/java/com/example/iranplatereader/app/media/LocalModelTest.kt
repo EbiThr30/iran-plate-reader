@@ -24,6 +24,38 @@ class LocalModelTest {
     private fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
+    @Test fun bothOwnerAssetLayoutsUseRelativePathsAndPreferTheCanonicalFile() {
+        val owner = "iran_lpr_yolov8_640.onnx"
+        assertNull(LocalModel.ownerAssetPath { emptyList() })
+        assertEquals(owner, LocalModel.ownerAssetPath { if (it.isEmpty()) listOf(owner) else emptyList() })
+        assertEquals("lpi-model/iran-640.onnx", LocalModel.ownerAssetPath {
+            if (it.isEmpty()) listOf(owner) else listOf("iran-640.onnx")
+        })
+    }
+
+    @Test fun runtimeRequiresAnActualProbeAndReportsNativeFailures() {
+        for (state in listOf(LocalModelStatus.LOCAL_HASH_MATCH, LocalModelStatus.BUNDLED_UNVERIFIED)) {
+            var calls = 0
+            assertEquals(LocalModelStatus.RUNTIME_VERIFIED, LocalModel.probeStatus(state) { calls++ })
+            assertEquals(1, calls)
+            assertEquals(LocalModelStatus.RUNTIME_FAILED, LocalModel.probeStatus(state) { error("probe failed") })
+            assertEquals(LocalModelStatus.RUNTIME_FAILED, LocalModel.probeStatus(state) { throw UnsatisfiedLinkError() })
+            assertThrows(java.util.concurrent.CancellationException::class.java) {
+                LocalModel.probeStatus(state) { throw java.util.concurrent.CancellationException() }
+            }
+        }
+    }
+
+    @Test fun missingAndInvalidCandidatesNeverRunInference() {
+        assertEquals(LocalModelStatus.ABSENT, LocalModel.checkRuntime(context))
+        modelFile.writeText("not a model")
+        assertEquals(LocalModelStatus.LOCAL_INVALID, LocalModel.checkRuntime(context))
+        assertEquals("not a model", modelFile.readText())
+        for (state in listOf(LocalModelStatus.ABSENT, LocalModelStatus.LOCAL_INVALID)) {
+            assertEquals(state, LocalModel.probeStatus(state) { fail("must not probe") })
+        }
+    }
+
     @Test fun pinnedDigestIs64LowerHex() {
         assertEquals(64, LocalModel.DIGEST.length)
         assertTrue(LocalModel.DIGEST.all { c -> (c in '0'..'9') || (c in 'a'..'f') })
