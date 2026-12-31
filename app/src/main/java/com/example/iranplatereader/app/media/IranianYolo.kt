@@ -56,7 +56,9 @@ internal object IranianYolo {
     private fun suppressDuplicates(hits: List<Hit>): List<Hit> {
         val kept = mutableListOf<Hit>()
         for (hit in hits.sortedByDescending { it.score }.take(1000)) {
-            if (kept.none { (it.label == 0) == (hit.label == 0) && it.overlaps(hit) }) kept += hit
+            // Suppress repeated detections of the same class, not competing glyph
+            // classes. Choosing the higher score here would hide an ambiguous read.
+            if (kept.none { it.label == hit.label && it.overlaps(hit) }) kept += hit
         }
         return kept
     }
@@ -105,7 +107,13 @@ internal object IranianYolo {
         val plates = kept.filter { it.label == 0 }
         return plates.mapNotNull { plate ->
             val chars = kept.filter { it.label != 0 && plate.contains(it) }.sortedBy { it.x }
-            if (chars.isEmpty() || chars.size > 12 || chars.any { c -> c.label !in 1..labels.length ||
+            val competingGlyphs = chars.size <= 12 && chars.indices.any { i ->
+                (i + 1 until chars.size).any { j ->
+                    chars[i].label != chars[j].label && chars[i].overlaps(chars[j])
+                }
+            }
+            if (chars.isEmpty() || chars.size > 12 || competingGlyphs ||
+                chars.any { c -> c.label !in 1..labels.length ||
                     plates.any { it !== plate && it.contains(c) } }) {
                 // A video can have a real box with no safe OCR. Save the location for manual review.
                 return@mapNotNull if (keepUnreadable) Reading(plate, "", plate.score, false) else null

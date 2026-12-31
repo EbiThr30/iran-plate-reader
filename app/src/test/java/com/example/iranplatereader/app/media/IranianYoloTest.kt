@@ -117,6 +117,29 @@ class IranianYoloTest {
         assertTrue(IranianYolo.read(glyphs, keepUnreadable = true).isEmpty())
     }
 
+    @Test fun competingGlyphBoxesCannotAppearAsValidText() {
+        // Same-class duplicates remain suppressible; a different digit over the
+        // same slot is unresolved, even if its detector score is lower.
+        val competing = glyphs.first().copy(label = 10, score = .80f)
+        val tensor = tensorOf(plate, *glyphs.toTypedArray(), competing)
+        assertTrue(IranianYolo.decode(tensor).none { it.valid })
+        val review = IranianYolo.decode(tensor, keepUnreadable = true).single()
+        assertEquals("", review.text)
+        assertFalse(review.valid)
+        assertEquals(plate, review.box)
+    }
+
+    @Test fun supportedPersianCodepointsStayInVisualSlotOrder() {
+        // Synthetic detector output: هیچ تصویر واقعی یا وزن مدل لازم نیست.
+        for ((label, expected) in listOf(12 to 'ب', 13 to 'پ', 23 to 'ع',
+            25 to 'ق', 26 to 'ک', 28 to 'ل', 33 to 'ی')) {
+            val row = glyphs.toMutableList().also { it[2] = it[2].copy(label = label) }
+            val reading = IranianYolo.decode(tensorOf(plate, *row.reversed().toTypedArray())).single()
+            assertEquals("12${expected}34567", reading.text)
+            assertTrue(reading.valid)
+        }
+    }
+
     @Test fun plateWithNoGlyphsProducesNoInventedText() {
         val plate = Hit(0, .95f, 160f, 200f, 240f, 60f)
         assertTrue(IranianYolo.decode(tensorOf(plate)).isEmpty())
