@@ -1,5 +1,7 @@
 package com.example.iranplatereader.core.export
 
+import com.example.iranplatereader.core.model.ObservationId
+import com.example.iranplatereader.core.model.SourceTimestamp
 import com.example.iranplatereader.core.model.ExportSession
 import com.example.iranplatereader.core.model.Exporter
 import com.example.iranplatereader.core.model.ExportResult
@@ -19,6 +21,24 @@ interface ZipDestination {
     fun openOutputStream(): OutputStream?
 }
 
+/** An observation of the owning record's track; the caller must scope these to the selection. */
+data class ZipObservationRow(
+    val id: ObservationId,
+    val timestamp: SourceTimestamp,
+    val rawOcr: String,
+    val normalizedOcr: String?,
+    val confidence: Double,
+    val status: String,
+)
+
+/** Pair numbers are local to the selected export; never carry an unselected partner's ID. */
+data class ZipDuplicateDecisionRow(val pairNumber: Int, val action: String, val decidedAtMillis: Long) {
+    init {
+        require(pairNumber > 0)
+        require(action in setOf("MERGE", "KEEP_SEPARATE", "UNDO"))
+    }
+}
+
 /**
  * IDs and roles must come from the authoritative record owner. The exporter cannot verify
  * that a supplied image depicts the record or that the caller has not swapped its roles.
@@ -33,6 +53,8 @@ data class ZipEvidenceAssociation(
     val observationCount: Int? = null,
     val duplicateDecisions: String? = null,
     val observationTimes: String? = null,
+    val observations: List<ZipObservationRow> = emptyList(),
+    val decisionHistory: List<ZipDuplicateDecisionRow> = emptyList(),
 )
 
 /** Limits bound the in-memory evidence retained while constructing the embedded workbook. */
@@ -57,6 +79,8 @@ class ZipVerifier(private val entries: Set<String>) {
     fun verify(session: ExportSession, evidenceRecords: Int) {
         requireEntry("PlateReport/README.txt")
         requireEntry("PlateReport/report.csv")
+        requireEntry("PlateReport/Observations.csv")
+        requireEntry("PlateReport/DuplicateDecisions.csv")
         requireEntry("PlateReport/report.json")
         requireEntry("PlateReport/report.xlsx")
         requireEntry("PlateReport/session/session_metadata.json")
@@ -209,6 +233,8 @@ class ZipExporter(
             }
             entry("PlateReport/README.txt") { zip.utf8(readme(streaming)) }
             entry("PlateReport/report.csv") { writeCsv(zip, session, files) }
+            entry("PlateReport/Observations.csv") { writeObservationHistory(zip, session, files) }
+            entry("PlateReport/DuplicateDecisions.csv") { writeDecisionHistory(zip, session, files) }
             entry("PlateReport/report.json") {
                 zip.utf8("[")
                 records.forEachIndexed { index, record ->
@@ -258,9 +284,22 @@ class ZipExporter(
             "Each exported record requires an explicit evidence association and no extra associations"
         }
         val imageIds = HashSet<EvidenceImageId>()
+        val observationIds = HashSet<ObservationId>()
         return records.mapIndexed { index, record ->
             checkCancelled()
             val association = evidenceAssociations.getValue(record.id)
+            if (association.observations.isNotEmpty()) {
+                require(association.observationCount == null || association.observationCount == association.observations.size) {
+                    "Observation history count does not match the record"
+                }
+                require(record.selectedObservationId != null && association.observations.any { it.id == record.selectedObservationId }) {
+                    "Selected observation is missing from history"
+                }
+                association.observations.forEach {
+                    checkCancelled()
+                    require(observationIds.add(it.id)) { "Duplicate observation ID in export histories" }
+                }
+            }
             require(imageIds.add(association.bestFrame) && imageIds.add(association.plateCrop)) {
                 "Evidence IDs must be unique across records and image roles"
             }
@@ -348,7 +387,13 @@ class ZipExporter(
     private fun readme(streaming: Boolean): String =
         """PlateReport
 This archive contains a tabular report and per-record evidence images.
-The text reports use UTF-8; the CSV file includes a BOM for Excel compatibility.
+The text reports use UTF-8; all CSV files include a BOM for Excel compatibility.
+Observations.csv contains one row per supplied observation, with the original relative timebase.
+DuplicateDecisions.csv contains one row per supplied human decision per selected record, ordered
+by audit sequence within the record. Pair numbers are local to this export and identify the same
+comparison across selected records without revealing an unselected partner. Legacy callers with
+only compact history strings retain those strings in report.csv/report.json/report.xlsx; the new
+tables contain structured histories supplied by the app.
 Evidence links are relative to the PlateReport folder. Each record includes its source metadata.
 Evidence IDs and image roles are supplied by the caller; JPEG boundary markers are checked, not image decoding.
 Exports are limited to 2 MiB per image${if (streaming) "." else " and 8 MiB total image bytes."}
@@ -400,6 +445,41 @@ the JSON report retains the original values.
             output.utf8("\n")
             output.utf8(recordValues(session, record, files[index],
                     if (archiveLinks) files[index].archiveReference else null).joinToString(",") { csvField(it.orEmpty()) })
+        }
+    }
+
+    private fun writeHistoryHeader(output: OutputStream, columns: List<String>) {
+        output.write(CsvExportContract.utf8BomBytes)
+        output.utf8(columns.joinToString(",") { csvField(it) })
+    }
+
+    private fun writeHistoryRow(output: OutputStream, fields: List<String?>) {
+        checkCancelled()
+        output.utf8("\n")
+        output.utf8(fields.joinToString(",") { csvField(it.orEmpty()) })
+    }
+
+    private fun writeObservationHistory(output: OutputStream, session: ExportSession, files: List<EvidenceFiles>) {
+        writeHistoryHeader(output, listOf("recordId", "trackId", "observationId", "selected", "relativeTime",
+            "ticks", "timebaseNumerator", "timebaseDenominator", "rawOcr", "normalizedOcr", "confidence", "status"))
+        session.recordList.forEachIndexed { index, record ->
+            files[index].association.observations.forEach { row ->
+                writeHistoryRow(output, listOf(record.id.toString(), record.trackId.toString(), row.id.toString(),
+                    (row.id == record.selectedObservationId).toString(), row.timestamp.toIso8601Duration(),
+                    row.timestamp.ticks.toString(), row.timestamp.timebase.secondsPerTickNumerator.toString(),
+                    row.timestamp.timebase.secondsPerTickDenominator.toString(), row.rawOcr, row.normalizedOcr,
+                    row.confidence.toString(), row.status))
+            }
+        }
+    }
+
+    private fun writeDecisionHistory(output: OutputStream, session: ExportSession, files: List<EvidenceFiles>) {
+        writeHistoryHeader(output, listOf("recordId", "trackId", "pair", "action", "decidedAtEpochMillis"))
+        session.recordList.forEachIndexed { index, record ->
+            files[index].association.decisionHistory.forEach { row ->
+                writeHistoryRow(output, listOf(record.id.toString(), record.trackId.toString(),
+                    "pair-${row.pairNumber}", row.action, row.decidedAtMillis.toString()))
+            }
         }
     }
 

@@ -1,6 +1,9 @@
 package com.example.iranplatereader.core.export
 
 import com.example.iranplatereader.core.model.ExportSession
+import com.example.iranplatereader.core.model.ObservationId
+import com.example.iranplatereader.core.model.SourceTimebase
+import com.example.iranplatereader.core.model.SourceTimestamp
 import com.example.iranplatereader.core.model.ProjectId
 import com.example.iranplatereader.core.model.RecognitionStatus
 import com.example.iranplatereader.core.model.TrackId
@@ -43,6 +46,62 @@ class ZipExporterTest {
         gpsLat = 35.7,
         gpsLon = 51.4,
     )
+
+    @Test
+    fun structuredHistorySidecarsPreserveSelectionTimeOrderAndFormulaSafety() {
+        val firstId = ObservationId.newId()
+        val secondId = ObservationId.newId()
+        val thirdId = ObservationId.newId()
+        val first = record(1).copy(status = RecognitionStatus.HUMAN_CONFIRMED, selectedObservationId = secondId)
+        val second = record(2).copy(status = RecognitionStatus.HUMAN_CONFIRMED, selectedObservationId = thirdId)
+        val unselected = record(99)
+        val base = SourceTimebase(1, 1_000_000)
+        val firstPair = association().copy(observationCount = 2, observations = listOf(
+            ZipObservationRow(firstId, SourceTimestamp(1234, base), "=formula,\"آ\"", null, .3, "needs_review"),
+            ZipObservationRow(secondId, SourceTimestamp(1357, base), "آب", "آب", .8, "needs_review"),
+        ), decisionHistory = listOf(ZipDuplicateDecisionRow(1, "MERGE", 100), ZipDuplicateDecisionRow(1, "UNDO", 200)))
+        val secondPair = association().copy(observationCount = 1, observations = listOf(
+            ZipObservationRow(thirdId, SourceTimestamp(2468, base), "نو", null, .5, "needs_review"),
+        ), decisionHistory = listOf(ZipDuplicateDecisionRow(1, "MERGE", 100), ZipDuplicateDecisionRow(1, "UNDO", 200),
+            ZipDuplicateDecisionRow(2, "KEEP_SEPARATE", 300)))
+        val pairs = mapOf(first.id to firstPair, second.id to secondPair)
+        val evidence = mapOf(firstPair.bestFrame to jpeg(Color.RED), firstPair.plateCrop to jpeg(Color.BLUE),
+            secondPair.bestFrame to jpeg(Color.GREEN), secondPair.plateCrop to jpeg(Color.YELLOW))
+        val session = ExportSession(ProjectId.newId(), listOf(first, second))
+        val bytes = ByteArrayOutputStream()
+        val result = ZipExporter(destination(bytes), source(evidence), pairs).exportStreaming(session)
+        val entries = unzip(bytes.toByteArray())
+        assertEquals(13, result.fileCount)
+        for (entry in listOf("Observations.csv", "DuplicateDecisions.csv")) {
+            assertArrayEquals(CsvExportContract.utf8BomBytes, entries.getValue("PlateReport/$entry").copyOfRange(0, 3))
+        }
+        val observations = entries.getValue("PlateReport/Observations.csv").toText().removePrefix("\uFEFF").lines()
+        assertEquals(listOf(
+            "recordId,trackId,observationId,selected,relativeTime,ticks,timebaseNumerator,timebaseDenominator,rawOcr,normalizedOcr,confidence,status",
+            "${first.id},${first.trackId},$firstId,false,PT0.001S,1234,1,1000000,\"'=formula,\"\"آ\"\"\",,0.3,needs_review",
+            "${first.id},${first.trackId},$secondId,true,PT0.001S,1357,1,1000000,آب,آب,0.8,needs_review",
+            "${second.id},${second.trackId},$thirdId,true,PT0.002S,2468,1,1000000,نو,,0.5,needs_review",
+        ), observations)
+        val decisions = entries.getValue("PlateReport/DuplicateDecisions.csv").toText().removePrefix("\uFEFF").lines()
+        assertEquals(listOf("recordId,trackId,pair,action,decidedAtEpochMillis",
+            "${first.id},${first.trackId},pair-1,MERGE,100", "${first.id},${first.trackId},pair-1,UNDO,200",
+            "${second.id},${second.trackId},pair-1,MERGE,100", "${second.id},${second.trackId},pair-1,UNDO,200",
+            "${second.id},${second.trackId},pair-2,KEEP_SEPARATE,300"), decisions)
+        assertFalse((observations + decisions).any { it.contains(unselected.id.toString()) })
+        val workbook = unzip(entries.getValue("PlateReport/report.xlsx"))
+        assertTrue(workbook.getValue("xl/worksheets/sheet1.xml").toText().contains("rightToLeft=\"1\""))
+
+        // The exporter also rejects any extra association before opening a destination.
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), source(evidence), pairs + (unselected.id to association()))
+                .exportStreaming(session)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), source(evidence),
+                pairs + (first.id to firstPair.copy(observations = firstPair.observations.dropLast(1), observationCount = 1)))
+                .exportStreaming(session)
+        }
+    }
 
     @Test
     fun completeLongHistoriesFitExcelCellsAndKeepImagePositions() {
@@ -249,7 +308,7 @@ class ZipExporterTest {
                 assertArrayEquals(image, entries.getValue(path))
             }
         assertEquals(output.size().toLong(), result.sizeBytes)
-        assertEquals(5 + expectedEvidence.size, result.fileCount)
+        assertEquals(7 + expectedEvidence.size, result.fileCount)
 
         val csv = entries.getValue("PlateReport/report.csv")
         assertArrayEquals(CsvExportContract.utf8BomBytes, csv.copyOfRange(0, 3))
@@ -506,7 +565,7 @@ class ZipExporterTest {
         }
         val result = ZipExporter(destination, source, associations)
             .exportStreaming(ExportSession(ProjectId.newId(), records))
-        assertEquals(14, result.fileCount)
+        assertEquals(16, result.fileCount)
         assertEquals(output.size().toLong(), result.sizeBytes)
         assertEquals(ids.associateWith { 3 }, opens)
 
@@ -575,7 +634,7 @@ class ZipExporterTest {
                 ZipExporter(target, source, pairs).exportStreaming(ExportSession(ProjectId.newId(), records))
             }
             assertTrue(destinationOpened)
-            assertEquals(5 + records.size * 3, result.fileCount)
+            assertEquals(7 + records.size * 3, result.fileCount)
             assertEquals(result.sizeBytes, archive.length())
             assertTrue(archive.length() > totalImageBytes * 2)
             assertTrue(archive.length() <= StagedFileExport.MAX_STAGE_BYTES)

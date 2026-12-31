@@ -72,11 +72,11 @@ internal fun ExportScreen(
                         val count = withContext(Dispatchers.IO) {
                             val store = EvidenceStore(context)
                             val decisions = com.example.iranplatereader.app.ui.batch.DuplicateAuditStore(context).use {
-                                it.selectedHistory(selected)
+                                it.selectedExportHistory(selected)
                             }
                             store.keepImagesDuringExport {
                                 writeBatch(database, owner, extension, store, selected, expected,
-                                    stagingDirectory = context.cacheDir, decisions = decisions) {
+                                    stagingDirectory = context.cacheDir, decisionHistory = decisions) {
                                     checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
                                 }
                             }
@@ -130,10 +130,15 @@ internal fun ExportScreen(
 internal suspend fun writeBatch(
     db: PlateReaderDatabase, batchId: String, extension: String,
     evidence: EvidenceImageSource, selected: Set<String>, expected: List<ReviewRecord>? = null,
-    stagingDirectory: File? = null, decisions: Map<String, String> = emptyMap(), open: () -> OutputStream,
+    stagingDirectory: File? = null, decisions: Map<String, String> = emptyMap(),
+    decisionHistory: Map<String, List<ZipDuplicateDecisionRow>> = emptyMap(), open: () -> OutputStream,
 ): Int {
     require(selected.isNotEmpty())
+    require(decisions.keys.all { it in selected } && decisionHistory.keys.all { it in selected }) {
+        "Duplicate history contains an unselected record"
+    }
     val timelines = mutableMapOf<String, String>()
+    val observationsByTrack = mutableMapOf<String, List<ZipObservationRow>>()
     val (batch, trackData, source) = db.withTransaction {
         val data = RoomBatchRepository(db).load(batchId)
         val currentBatch = requireNotNull(data.batch)
@@ -151,20 +156,27 @@ internal suspend fun writeBatch(
             require(observation.trackId == track.id)
             val times = db.plateObservationDao().getByTrackInTimestampOrder(track.id)
             val job = currentCoroutineContext()
-            timelines[track.id] = times.joinToString(",", "[", "]") { item ->
+            val rows = times.map { item ->
                 job.ensureActive()
-                val timestamp = SourceTimestamp(item.timestampTicks,
-                    SourceTimebase(item.timebaseNumerator, item.timebaseDenominator))
+                require(item.trackId == track.id)
+                ZipObservationRow(ObservationId.parse(item.id), SourceTimestamp(item.timestampTicks,
+                    SourceTimebase(item.timebaseNumerator, item.timebaseDenominator)), item.rawOcrText,
+                    item.normalizedOcrText, item.confidence, item.status)
+            }
+            observationsByTrack[track.id] = rows
+            timelines[track.id] = rows.joinToString(",", "[", "]") { row ->
+                job.ensureActive()
+                val timestamp = row.timestamp
                 org.json.JSONObject()
-                    .put("id", item.id)
+                    .put("id", row.id.toString())
                     .put("time", timestamp.toIso8601Duration())
-                    .put("ticks", item.timestampTicks)
-                    .put("numerator", item.timebaseNumerator)
-                    .put("denominator", item.timebaseDenominator)
-                    .put("raw", item.rawOcrText)
-                    .put("normalized", item.normalizedOcrText ?: org.json.JSONObject.NULL)
-                    .put("confidence", item.confidence)
-                    .put("status", item.status).toString()
+                    .put("ticks", timestamp.ticks)
+                    .put("numerator", timestamp.timebase.secondsPerTickNumerator)
+                    .put("denominator", timestamp.timebase.secondsPerTickDenominator)
+                    .put("raw", row.rawOcr)
+                    .put("normalized", row.normalizedOcr ?: org.json.JSONObject.NULL)
+                    .put("confidence", row.confidence)
+                    .put("status", row.status).toString()
             }
             Triple(record, track, observation)
         }
@@ -195,8 +207,13 @@ internal suspend fun writeBatch(
         )
         val trackTimebase = SourceTimebase(track.timebaseNumerator, track.timebaseDenominator)
         fun trackTime(ticks: Long) = ExportTimestamp.fromSource(SourceTimestamp(ticks, trackTimebase), source)
+        val selectedDecisions = decisionHistory[entry.id].orEmpty()
+        val compactDecisions = decisions[entry.id] ?: selectedDecisions.takeIf { it.isNotEmpty() }?.joinToString(" | ") {
+            "pair-${it.pairNumber}:${it.action}@${it.decidedAtMillis}"
+        }
         images[id] = ZipEvidenceAssociation(frame, crop, source.kind, frameTime,
-            trackTime(track.firstSeenTicks), trackTime(track.lastSeenTicks), track.observationCount, decisions[entry.id], timelines[track.id])
+            trackTime(track.firstSeenTicks), trackTime(track.lastSeenTicks), observationsByTrack.getValue(track.id).size,
+            compactDecisions, timelines[track.id], observationsByTrack.getValue(track.id), selectedDecisions)
         VehicleResult(id, trackId, result.selectedObservationId?.let { ObservationId.parse(it) },
             result.originalOcrText, result.normalizedOcrText, record.plate, result.confidence,
             status, entry.reviewedAtSeconds?.let { Instant.ofEpochSecond(it, entry.reviewedAtNanos?.toLong() ?: 0L) },
