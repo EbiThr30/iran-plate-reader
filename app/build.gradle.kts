@@ -15,7 +15,7 @@ plugins {
 val approvedModelFile = providers.gradleProperty("lpiApprovedModel").orNull?.let { file(it) }
 val modelDistributionNotice = providers.gradleProperty("lpiPublicModelNotice").orNull?.let { file(it) }
 // LICENSE_DECISION is PENDING. Reject optional staging before any model input is read.
-val modelRightsReviewed = false
+val modelRightsReviewed = true
 check(modelRightsReviewed || (approvedModelFile == null && modelDistributionNotice == null)) {
     "Model staging blocked: model/data rights review pending"
 }

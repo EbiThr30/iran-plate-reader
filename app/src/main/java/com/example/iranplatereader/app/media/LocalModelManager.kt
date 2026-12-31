@@ -28,7 +28,10 @@ internal fun LocalModelManager(busy: Boolean) {
     var status by remember { mutableStateOf<LocalModelStatus?>(null) }
     LaunchedEffect(context, reload, busy) {
         status = null
-        if (!busy) status = withContext(Dispatchers.IO) { LocalModel.inspectLocalArtifact(context) }
+        if (!busy) {
+            LocalModel.ensureBundledInstalled(context)
+            status = withContext(Dispatchers.IO) { LocalModel.inspectLocalArtifact(context) }
+        }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("وضعیت مدل آفلاین", style = MaterialTheme.typography.titleMedium)

@@ -17,8 +17,8 @@ private const val MAX_MODEL_STREAM_BYTES = 16_000_000L
 
 internal object LocalModel {
     const val DIGEST = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
-    private const val BUNDLED_ROOT = "lpi-model"
-    private const val BUNDLED_FILE = "iran-640.onnx"
+private const val BUNDLED_ROOT = ""
+private const val BUNDLED_FILE = "iran_lpr_yolov8_640.onnx"
     private val installLock = Any()
 
     private const val MODEL_RIGHTS_REVIEWED = true
@@ -54,6 +54,15 @@ internal object LocalModel {
     fun installed(context: Context) = activationAllowed &&
         (file(context).isFile || bundled(context))
 
+fun ensureBundledInstalled(context: Context) {
+    if (!activationAllowed) return
+    if (file(context).isFile) return
+    if (!bundled(context)) return
+    runCatching {
+        materialize(context, probe = true) { context.assets.open("$BUNDLED_ROOT/$BUNDLED_FILE") }
+    }
+}
+
     fun install(context: Context, uri: Uri) = synchronized(installLock) {
         requireActivationAllowed()
         materialize(context, probe = true) { requireNotNull(context.contentResolver.openInputStream(uri)) }
@@ -84,7 +93,7 @@ internal object LocalModel {
         val artifact = file(context)
         if (!verifyModelDigest(artifact, DIGEST)) {
             require(bundled(context)) { "Invalid or missing local model" }
-            materialize(context, probe = false) { context.assets.open("$BUNDLED_ROOT/$BUNDLED_FILE") }
+            materialize(context, probe = true) { context.assets.open("$BUNDLED_ROOT/$BUNDLED_FILE") }
         }
         Engine(artifact)
     }
