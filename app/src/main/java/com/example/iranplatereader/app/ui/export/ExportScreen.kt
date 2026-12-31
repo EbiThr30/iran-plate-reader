@@ -1,7 +1,6 @@
 package com.example.iranplatereader.app.ui.export
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,12 +53,13 @@ internal fun ExportScreen(
             else -> "خروجی ${selected.size} رکورد تأییدشدهٔ انتخابی"
         }, warning = selected.isNotEmpty() && !canExport)
         ReviewSupportingText("ZIP: جدول و فایل‌های تصاویر؛ XLSX: جدول و تصاویر؛ CSV: جدول")
+        ReviewSupportingText("فقط پوشهٔ محلی دستگاه را انتخاب کنید؛ مقصد ابری ممکن است همگام‌سازی شود. اگر ذخیره قطع شود، فایل مقصد ممکن است ناقص بماند؛ آن را بررسی کنید.")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     for ((extension, mime) in listOf(
         "csv" to "text/csv", "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "zip" to "application/zip",
     )) {
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mime)) { uri ->
+        val picker = rememberLauncherForActivityResult(LocalExportDocument(mime)) { uri ->
             val owner = pending
             val expected = frozenPreview
             pending = null
