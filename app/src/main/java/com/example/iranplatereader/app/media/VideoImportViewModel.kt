@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.iranplatereader.core.database.PlateReaderDatabase
@@ -79,6 +80,8 @@ data class VideoImportState(
     val recognitionMode: VideoRecognitionMode = VideoRecognitionMode.NOT_STARTED,
     // Set only by a successful recognition run, never by a prior-import hint.
     val completedGroupId: String? = null,
+    // Provider metadata only; never derive a filename from the URI/path or persist it.
+    val displayName: String? = null,
 )
 
 class VideoImportViewModel internal constructor(
@@ -157,13 +160,14 @@ class VideoImportViewModel internal constructor(
         readJob = viewModelScope.launch {
             try {
                 val persisted = persistReadPermission(uri)
-                val (metadata, fingerprint, prior) = withContext(Dispatchers.IO) {
+                val (source, fingerprint, prior) = withContext(Dispatchers.IO) {
                     val metadata = reader.read(uri)
                     decoder.verifyFirstFrame(uri)
                     val digest = fingerprint(uri)
                     val prior = VideoImportLedger(getApplication<Application>()).use { it.previous(digest) }
-                    Triple(metadata, digest, prior)
+                    Triple(metadata to displayName(uri), digest, prior)
                 }
+                val (metadata, name) = source
                 if (currentRequest == requestId) {
                     if (previousUri != null && !resumeStore.clear()) {
                         reportReadError(currentRequest, uri, "تعویض ویدئو ممکن نشد؛ فضای ذخیره‌سازی را بررسی کنید.")
@@ -178,7 +182,7 @@ class VideoImportViewModel internal constructor(
                     selectedFingerprint = fingerprint
                     durableResume = persisted
                     mutableState.value = VideoImportState(metadata = metadata, durableResume = persisted,
-                        previousImport = prior)
+                        previousImport = prior, displayName = name)
                 }
             } catch (error: CancellationException) {
                 if (currentRequest == requestId) abandonPendingRead()
@@ -614,6 +618,24 @@ class VideoImportViewModel internal constructor(
         (getApplication<Application>().contentResolver.openInputStream(uri)
             ?: throw IOException("Unable to open video")).use { sourceFingerprint(it) }
 
+    private fun displayName(uri: Uri): String? {
+        if (uri.scheme != "content") return null
+        return try {
+            getApplication<Application>().contentResolver.query(
+                uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
+            )?.use { cursor ->
+                val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (column < 0 || !cursor.moveToFirst()) null
+                else cursor.getString(column)?.trim()?.takeIf { name ->
+                    name.isNotEmpty() && name.none { it.isISOControl() || it == '/' || it == '\\' }
+                }?.let { name -> if (name.length <= 160) name else name.take(159) + "…" }
+            }
+        } catch (_: RuntimeException) {
+            // Some document providers do not supply display metadata.
+            null
+        }
+    }
+
     private fun persistReadPermission(uri: Uri): Boolean {
         if (uri.scheme != "content") return false
         val resolver = getApplication<Application>().contentResolver
@@ -643,7 +665,7 @@ class VideoImportViewModel internal constructor(
         mutableState.value = VideoImportState(reading = true)
         readJob = viewModelScope.launch {
             try {
-                val (metadata, recovered) = withContext(Dispatchers.IO) {
+                val (source, recovered) = withContext(Dispatchers.IO) {
                     val permissions = getApplication<Application>().contentResolver.persistedUriPermissions
                     if (permissions.none { it.uri == saved.uri && it.isReadPermission }) {
                         throw SecurityException("Video permission expired")
@@ -658,8 +680,9 @@ class VideoImportViewModel internal constructor(
                             database.close()
                         }
                     }
-                    metadata to recovered
+                    (metadata to displayName(saved.uri)) to recovered
                 }
+                val (metadata, name) = source
                 if (id == requestId) {
                     pendingReadUri = null
                     selecting = false
@@ -675,7 +698,7 @@ class VideoImportViewModel internal constructor(
                     }
                     inProcessMode = if (recovered == null) VideoRecognitionMode.DECODE_ONLY else VideoRecognitionMode.LOCAL_MODEL
                     mutableState.value = VideoImportState(
-                        metadata = metadata, decodeStatus = DecodeStatus.PAUSED, error = selectionError,
+                        metadata = metadata, displayName = name, decodeStatus = DecodeStatus.PAUSED, error = selectionError,
                         checkpoint = saved.checkpoint.takeUnless { saved.beforeFirstFrame },
                         decodedFrames = if (saved.beforeFirstFrame) 0L else saved.checkpoint.frameIndex + 1,
                         recognized = plateSession?.count ?: 0,

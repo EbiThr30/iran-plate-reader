@@ -236,6 +236,28 @@ class VideoImportViewModelTest {
     }
 
     @Test
+    fun selectedVideoUsesOnlyProviderDisplayNameAndRejectsPaths() =
+        withPersistableVideoGrant("display-name-test.mp4") { named ->
+            withPersistableVideoGrant("display-name-invalid.mp4") { invalid ->
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                val app = instrumentation.targetContext.applicationContext as Application
+                val model = VideoImportViewModel(app)
+                try {
+                    instrumentation.runOnMainSync { model.select(named) }
+                    val loaded = awaitState(model) { !it.reading }
+                    assertNull(loaded.error)
+                    assertEquals("synthetic-provider-name.mp4", loaded.displayName)
+                    instrumentation.runOnMainSync { model.select(invalid) }
+                    val unnamed = awaitState(model) { !it.reading }
+                    assertNull(unnamed.error)
+                    assertNull(unnamed.displayName)
+                } finally {
+                    instrumentation.runOnMainSync { model.cancel() }
+                }
+            }
+        }
+
+    @Test
     fun terminalDecodeStatesReleasePersistableContentUriPermission() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val contentUri = Uri.parse("content://com.example.iranplatereader.test.video/synthetic.mp4")

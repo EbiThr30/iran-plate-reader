@@ -537,6 +537,7 @@ private fun ImportScreen(
     if (!state.reading) state.metadata?.let {
         GlassPanel {
             SectionLead(R.drawable.lpi_ic_file, "ویدئوی انتخاب‌شده")
+            Text("نام فایل: ${state.displayName ?: "نامشخص"}")
             if (state.decodeStatus == DecodeStatus.IDLE) state.previousImport?.let { prior ->
                 Text("این ویدئو قبلاً پردازش شده است. ${prior.decodedFrames} فریم، ${prior.recognized} مورد برای بازبینی")
                 prior.projectId?.let { id ->
