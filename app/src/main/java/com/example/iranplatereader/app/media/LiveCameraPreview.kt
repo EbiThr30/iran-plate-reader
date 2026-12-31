@@ -42,7 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
@@ -168,20 +170,7 @@ fun LiveCameraPreview() {
             onClick = { stopPreview() },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("camera_stop"),
         ) { Text("توقف دوربین") }
-        when (session.recognition) {
-            CameraRecognitionStatus.PREVIEW_ONLY ->
-                Text("مدل محلی در دسترس نیست؛ فقط پیش‌نمایش، بدون تشخیص یا ثبت پلاک.")
-            CameraRecognitionStatus.CHECKING_MODEL ->
-                Text("در انتظار بررسی مدل و دریافت فریم؛ تشخیص هنوز تأیید نشده است.")
-            CameraRecognitionStatus.PROCESSING ->
-                Text("پردازش مدل محلی؛ موارد ثبت‌شده نیازمند بازبینی هستند.")
-            CameraRecognitionStatus.FAILED ->
-                Text("تشخیص متوقف است؛ برای تلاش دوباره دوربین را متوقف و از نو شروع کنید.")
-            CameraRecognitionStatus.IDLE -> Unit
-        }
-        session.records?.let {
-            Text("موارد ثبت‌شده برای بازبینی در این نوبت: $it")
-        }
+        CameraRecognitionSummary(session.recognition, session.records)
         session.processingMetrics?.let { metrics ->
             Text("زمان پردازش آخرین فریم (تبدیل تصویر، مدل و ذخیره‌سازی): ${metrics.lastProcessingNs / 1_000_000} میلی‌ثانیه",
                 modifier = Modifier.testTag("camera_processing_time"))
@@ -265,6 +254,35 @@ fun LiveCameraPreview() {
     permissionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     session.cameraError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     session.recognitionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+}
+
+/** Recognition text is a stable, polite live region for state transitions only.
+ * Counts and per-frame cadence are not live regions: screen readers must not
+ * announce every captured or processed frame. Keep the existing visual layout. */
+@Composable
+internal fun CameraRecognitionSummary(recognition: CameraRecognitionStatus, records: Int?) {
+    if (recognition == CameraRecognitionStatus.IDLE) return
+    CameraRecognitionStatusText(recognition)
+    // A real zero is meaningful only after an actual processor result.
+    records?.let {
+        Text("موارد ثبت‌شده برای بازبینی در این نوبت: $it",
+            modifier = Modifier.testTag("camera_review_count"))
+    }
+}
+
+@Composable
+private fun CameraRecognitionStatusText(recognition: CameraRecognitionStatus) {
+    // This subcomposition depends only on the enum, not the current frame,
+    // metrics, timestamp or recognition count.
+    val text = when (recognition) {
+        CameraRecognitionStatus.PREVIEW_ONLY -> "مدل محلی در دسترس نیست؛ فقط پیش‌نمایش، بدون تشخیص یا ثبت پلاک."
+        CameraRecognitionStatus.CHECKING_MODEL -> "در انتظار بررسی مدل و دریافت فریم؛ تشخیص هنوز تأیید نشده است."
+        CameraRecognitionStatus.PROCESSING -> "پردازش مدل محلی؛ موارد ثبت‌شده نیازمند بازبینی هستند."
+        CameraRecognitionStatus.FAILED -> "تشخیص متوقف است؛ برای تلاش دوباره دوربین را متوقف و از نو شروع کنید."
+        CameraRecognitionStatus.IDLE -> return
+    }
+    Text(text, modifier = Modifier.testTag("camera_recognition_status")
+        .semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 private data class CameraSampleUpdate(
