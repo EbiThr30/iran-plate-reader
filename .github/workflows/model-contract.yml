@@ -11,31 +11,43 @@ on:
       - 'app/src/main/java/com/example/iranplatereader/app/media/ModelSnapshot.kt'
       - 'app/src/main/java/com/example/iranplatereader/app/media/ModelTensorContract.kt'
       - 'app/src/main/java/com/example/iranplatereader/app/media/IranianYolo.kt'
+  pull_request:
 permissions: {}
 jobs:
   report-gate:
-    name: Report BLOCKED model license gate
+    name: Report model license gate state
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Record SKIP (no model validation executed)
+      - name: Record gate state
         run: |
           {
-            echo '## Model artifact contract: SKIP / BLOCKED'
-            echo 'Model/data license decision is PENDING (docs/LICENSE_DECISION.md).'
-            echo 'Candidate revision: 7f974565b3eee64b2b1ec21ee37c0a6c471237a6 (UNAPPROVED).'
-            echo 'Candidate SHA-256: 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd (UNAPPROVED).'
+            echo '## Model artifact contract: guard-pass / SKIP-if-no-model'
+            echo 'Owner risk acceptance recorded in docs/LICENSE_DECISION.md (personal, non-commercial only).'
+            echo 'Candidate revision: 7f974565b3eee64b2b1ec21ee37c0a6c471237a6 (owner-reviewed, publisher license NOT asserted).'
+            echo 'Candidate SHA-256: 548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd (LocalModel.kt DIGEST).'
             echo 'No artifact was acquired and no model inference or compatibility test was executed.'
+            echo 'Real on-device inference is NOT measured in CI; guard checks only.'
           } | tee -a "$GITHUB_STEP_SUMMARY"
   smoke:
-    name: Model artifact validation (SKIPPED - license pending)
-    # No dispatch input, variable, secret or license-string check can enable this job.
-    # A separately authorized change must replace the blocked placeholder itself.
-    if: ${{ false }}
+    name: Model artifact validation guard
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Fail closed if placeholder is accidentally enabled
+      - name: Verify pinned SHA and absence of model artifacts
         run: |
-          echo 'BLOCKED: no approved model validation path' >&2
-          exit 1
+          set -euo pipefail
+          PIN=548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd
+          grep -Fq "$PIN" app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt
+          grep -Fq "$PIN" app/build.gradle.kts
+          if find . -type f \( -name '*.onnx' -o -name '*.pt' -o -name '*.pth' -o -name '*.tflite' -o -name '*.h5' -o -name '*.pb' \) \
+              -not -path './.git/*' -not -path './build/*' -not -path './.gradle/*' | grep -q .; then
+            echo 'Model weights found in repo' >&2
+            exit 1
+          fi
+          if [ -n "$(find model-assets -type f ! -name .gitkeep ! -name manifest.json 2>/dev/null)" ]; then
+            echo 'Unexpected model-assets content' >&2
+            exit 1
+          fi
+          echo 'Model artifact validation guard: PASS (pin present; no weights or model assets)'
+          echo 'Runtime validation SKIP: no model artifact in CI; deferred to local owner verification.'

@@ -416,7 +416,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
         Text("پردازش محلی • بدون ارسال خودکار", color = MaterialTheme.colorScheme.onSurfaceVariant)
         // This is the frozen V1 policy statement, not an inference result or a model-file probe.
         Text(
-            "نسخهٔ مهندسی V1: مدل غیرفعال است؛ تشخیص خودکار انجام نمی‌شود.",
+            "نسخهٔ مهندسی V1: مدل کاربر نصب میکند؛ تشخیص خودکار تخلف اعمال نمیشود.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )

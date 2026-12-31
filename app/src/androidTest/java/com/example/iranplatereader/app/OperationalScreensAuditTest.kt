@@ -188,7 +188,7 @@ class OperationalScreensAuditTest {
         selectDarkTheme()
         screen("DASHBOARD", "داشبورد")
         expect("پیش‌نمایش و رمزگشایی محلی")
-        expect("نسخهٔ مهندسی V1: مدل غیرفعال است؛ تشخیص خودکار انجام نمی‌شود.")
+        expect("نسخهٔ مهندسی V1: مدل کاربر نصب میکند؛ تشخیص خودکار تخلف اعمال نمیشود.")
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasTestTag("dashboard_count_0") and hasText("0")).fetchSemanticsNodes().isNotEmpty()
         }
@@ -311,7 +311,7 @@ class OperationalScreensAuditTest {
         snap("21-light-settings", compose.onNodeWithTag("page-title"))
         screen("DASHBOARD", "داشبورد")
         expect("پیش‌نمایش و رمزگشایی محلی")
-        expect("نسخهٔ مهندسی V1: مدل غیرفعال است؛ تشخیص خودکار انجام نمی‌شود.")
+        expect("نسخهٔ مهندسی V1: مدل کاربر نصب میکند؛ تشخیص خودکار تخلف اعمال نمیشود.")
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasTestTag("dashboard_count_0") and hasText("0")).fetchSemanticsNodes().isNotEmpty()
         }
