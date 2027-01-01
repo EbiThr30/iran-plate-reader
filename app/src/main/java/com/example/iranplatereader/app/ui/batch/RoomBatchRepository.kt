@@ -69,7 +69,11 @@ internal class RoomBatchRepository(
     /** Inform the UI before the operator decides; the decision always checks again. */
     suspend fun reviewEvidenceStatus(record: ReviewRecord): ReviewEvidenceStatus {
         val store = evidence ?: return ReviewEvidenceStatus.INVALID
-        return store.keepImagesDuringExport { verifyReviewEvidence(store, record.result) }
+        if (record.result?.trackId != record.entry.trackId) return ReviewEvidenceStatus.INVALID
+        return store.keepImagesDuringExport {
+            val observation = record.result?.selectedObservationId?.let { db.plateObservationDao().findById(it) }
+            verifyReviewEvidence(store, record.result, observation)
+        }
     }
 
     suspend fun savePlateReviewed(expected: ReviewRecord, text: String) = db.withTransaction {
@@ -148,7 +152,7 @@ internal class RoomBatchRepository(
 
     private suspend fun decideInternal(entryId: String, approved: Boolean, expected: ReviewRecord?) {
         if (!approved) {
-            db.withTransaction { persistDecision(currentDecision(entryId, false, expected), false) }
+            db.withTransaction { persistDecision(currentDecision(entryId, false, expected).record, false) }
             return
         }
         val store = evidence ?: throw ReviewEvidenceException()
@@ -156,18 +160,22 @@ internal class RoomBatchRepository(
         // Do not hold a database transaction during image decoding, or reacquire this mutex inside it.
         store.keepImagesDuringExport {
             val candidate = db.withTransaction { currentDecision(entryId, true, expected) }
-            if (!verifyReviewEvidence(store, candidate.result).usable) throw ReviewEvidenceException()
+            if (!verifyReviewEvidence(store, candidate.record.result, candidate.observation).usable) throw ReviewEvidenceException()
             db.withTransaction {
-                // Capture may have changed the selected pair or metadata while we decoded.
-                // Recheck the exact selected record before persisting the explicit human decision.
-                persistDecision(currentDecision(entryId, true, candidate), true)
+                // Recheck the exact selected record AND selected observation/timestamp after
+                // decoding. A stale evidence manifest must not approve changed source metadata.
+                val current = currentDecision(entryId, true, candidate.record)
+                if (current.observation != candidate.observation) throw StaleReviewException()
+                persistDecision(current.record, true)
             }
         }
     }
 
+    private data class DecisionCandidate(val record: ReviewRecord, val observation: PlateObservationEntity?)
+
     private suspend fun currentDecision(
         entryId: String, approved: Boolean, expected: ReviewRecord?,
-    ): ReviewRecord {
+    ): DecisionCandidate {
         val entry = db.plateEntryDao().findById(entryId)
             ?: if (expected != null) throw StaleReviewException() else throw IllegalArgumentException("Record unavailable")
         val record = load(entry.batchId).records.singleOrNull { it.entry.id == entryId }
@@ -175,15 +183,16 @@ internal class RoomBatchRepository(
         if (expected != null && record != expected) throw StaleReviewException()
         require(entry.reviewStatus != "rejected" || !approved)
         require(!approved || !record.plate.isNullOrBlank())
-        if (approved) {
+        val selected = if (approved) {
             val linked = requireNotNull(record.result)
             require(linked.trackId == entry.trackId)
             require(!linked.frameImageId.isNullOrBlank() && !linked.cropImageId.isNullOrBlank() && linked.frameImageId != linked.cropImageId)
             val observation = requireNotNull(linked.selectedObservationId?.let { db.plateObservationDao().findById(it) })
             require(observation.trackId == entry.trackId)
             require(!record.violation.isNullOrBlank() && !record.address.isNullOrBlank())
-        }
-        return record
+            observation
+        } else null
+        return DecisionCandidate(record, selected)
     }
 
     private suspend fun persistDecision(record: ReviewRecord, approved: Boolean) {

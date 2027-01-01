@@ -338,6 +338,34 @@ class EvidenceStore(context: Context) : EvidenceImageSource {
         }
     }
 
+    /** Approval/export must agree with any existing exact observation manifest. Older rows
+     * with no manifest keep their prior DB-reference/manual-review path; unreadable, corrupt,
+     * or conflicting manifests are never treated as legacy absence. No files are modified. */
+    internal fun selectedPairConsistentWithArchive(
+        observationId: String, trackId: String, ticks: Long, frame: EvidenceImageId, crop: EvidenceImageId,
+    ): Boolean = try {
+        val root = archive.toPath()
+        if (Files.notExists(root, LinkOption.NOFOLLOW_LINKS)) true
+        else if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) false
+        else {
+            // Old non-UUID observation IDs have no canonical archive path. Never resolve
+            // arbitrary identifiers as filenames. The selected DB references still apply.
+            val id = runCatching { UUID.fromString(observationId) }.getOrNull()
+            if (id == null || !id.toString().equals(observationId, ignoreCase = true)) true
+            else {
+                val manifest = File(archive, "$id.pair").toPath()
+                if (Files.notExists(manifest, LinkOption.NOFOLLOW_LINKS)) true
+                else archivedPair(observationId, trackId, ticks) == (frame to crop)
+            }
+        }
+    } catch (_: IOException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    } catch (_: UnsupportedOperationException) {
+        false
+    }
+
     /** Only incomplete temp filenames are eligible; published UUID JPEGs are never swept. */
     internal suspend fun cleanupAbandonedTemporaryFiles(): Int = withContext(Dispatchers.IO) {
         writerLock.withLock {

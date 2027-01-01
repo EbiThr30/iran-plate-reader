@@ -27,6 +27,7 @@ import com.example.iranplatereader.core.database.toDomain
 import com.example.iranplatereader.core.export.*
 import com.example.iranplatereader.core.model.*
 import java.io.OutputStream
+import java.io.InputStream
 import java.io.File
 import java.time.Instant
 import java.util.UUID
@@ -77,15 +78,21 @@ internal fun ExportScreen(
                             }
                             store.keepImagesDuringExport {
                                 writeBatch(database, owner, extension, store, selected, expected,
-                                    stagingDirectory = context.cacheDir, decisionHistory = decisions) {
+                                    stagingDirectory = context.cacheDir, decisionHistory = decisions,
+                                    readBack = { checkNotNull(context.contentResolver.openInputStream(uri)) }) {
                                     checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
                                 }
                             }
                         }
-                        status = "ذخیره شد ($extension) — $count رکورد"
+                        status = "ذخیره شد و تأیید شد ($extension) — $count رکورد"
                     } catch (e: CancellationException) {
                         // Never delete a provider URI: whether it was an existing document is not guaranteed.
                         throw e
+                    } catch (_: ExportDestinationVerificationException) {
+                        status = "فایل مقصد نوشته شد، اما بازخوانی برای تأیید موفق نبود. ممکن است ناقص یا متفاوت باشد؛ فایل را بررسی کنید."
+                    } catch (failure: ExportStageCleanupException) {
+                        status = if (failure.destinationVerified) "فایل مقصد ذخیره و تأیید شد؛ پاک‌سازی فایل موقت خصوصی انجام نشد."
+                            else "فایل مقصد نوشته شد؛ پاک‌سازی فایل موقت خصوصی انجام نشد."
                     } catch (_: ExportHistoryTooLargeException) {
                         status = "تاریخچهٔ موارد انتخابی برای یک خروجی بیش از حد حجیم است. رکوردهای کمتری انتخاب کنید؛ اگر یک رکورد هم همین خطا را دارد، تاریخچهٔ آن فعلاً یک‌جا قابل خروجی نیست. مقصد بازنویسی نشد."
                     } catch (_: Exception) {
@@ -135,8 +142,10 @@ internal suspend fun writeBatch(
     evidence: EvidenceImageSource, selected: Set<String>, expected: List<ReviewRecord>? = null,
     stagingDirectory: File? = null, decisions: Map<String, String> = emptyMap(),
     decisionHistory: Map<String, List<ZipDuplicateDecisionRow>> = emptyMap(),
-    historyBudget: ExportHistoryBudget = ExportHistoryBudget(), open: () -> OutputStream,
+    historyBudget: ExportHistoryBudget = ExportHistoryBudget(), readBack: (() -> InputStream)? = null,
+    open: () -> OutputStream,
 ): Int {
+    require(stagingDirectory != null || readBack == null) { "Read-back requires a completed private stage" }
     require(selected.isNotEmpty())
     require(decisions.keys.all { it in selected } && decisionHistory.keys.all { it in selected }) {
         "Duplicate history contains an unselected record"
@@ -202,9 +211,9 @@ internal suspend fun writeBatch(
     }
     // Approval checked the pair then; local corruption may occur afterward.
     if (evidence is EvidenceStore) {
-        for ((record, _, _) in trackData) {
+        for ((record, _, observation) in trackData) {
             currentCoroutineContext().ensureActive()
-            if (!verifyReviewEvidence(evidence, record.result).usable) throw ReviewEvidenceException()
+            if (!verifyReviewEvidence(evidence, record.result, observation).usable) throw ReviewEvidenceException()
         }
         currentCoroutineContext().ensureActive()
     }
@@ -257,7 +266,7 @@ internal suspend fun writeBatch(
     // The active UI always supplies the app cache. Direct stream use remains only for
     // existing synthetic tests; no new destination transport is introduced.
     return if (stagingDirectory == null) build(open)
-        else StagedFileExport.write(stagingDirectory, open, checkCancelled, verifyZip = extension != "csv", build = ::build)
+        else StagedFileExport.write(stagingDirectory, open, checkCancelled, verifyZip = extension != "csv", readBack = readBack, build = ::build)
 }
 
 internal fun ReviewRecord.isEligibleForExport(): Boolean {

@@ -443,6 +443,24 @@ class EvidenceBoundsPersistenceTest {
                     }
                 }
                 assertTrue(foundFrame && foundCrop)
+                // The exact archived pair belongs to the original observation timestamp.
+                // A DB row with the same ID/track but changed ticks must not relabel its images.
+                val selected = requireNotNull(db.plateObservationDao().findById(requireNotNull(result.selectedObservationId)))
+                db.plateObservationDao().upsert(selected.copy(timestampTicks = selected.timestampTicks + 1))
+                try {
+                    for (format in listOf("csv", "xlsx", "zip")) {
+                        var opened = false
+                        val failure = runCatching {
+                            writeBatch(db, batchId, format, reopenedStore,
+                                setOf(approved.entry.id), listOf(approved), context.cacheDir) {
+                                opened = true
+                                ByteArrayOutputStream()
+                            }
+                        }.exceptionOrNull()
+                        assertTrue("Stale manifest timestamp accepted by $format", failure is ReviewEvidenceException)
+                        assertFalse(opened)
+                    }
+                } finally { db.plateObservationDao().upsert(selected) }
                 val cropFile = File(context.filesDir, "plate-evidence/${ids[1].value}.jpg")
                 try {
                     cropFile.writeBytes(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 7, 0xff.toByte(), 0xd9.toByte()))
@@ -542,6 +560,31 @@ class EvidenceBoundsPersistenceTest {
                 db.vehicleResultDao().upsert(original.copy(bboxX2 = 0.8))
                 assertDenied()
                 db.vehicleResultDao().upsert(original)
+
+                // A different, decodable crop of the same dimensions must fail the exact
+                // archive role binding, even though dimensions alone would accept it.
+                val foreignCrop = Bitmap.createBitmap(24, 12, Bitmap.Config.ARGB_8888)
+                foreignCrop.eraseColor(Color.BLUE)
+                val foreignId = try { store.save(foreignCrop) } finally { foreignCrop.recycle() }
+                cleanup += foreignId
+                db.vehicleResultDao().upsert(original.copy(cropImageId = foreignId.toString()))
+                assertDenied()
+                db.vehicleResultDao().upsert(original)
+
+                // Distinguish corrupted existing manifests from legacy rows with no manifest.
+                val observationId = requireNotNull(original.selectedObservationId)
+                val manifest = File(context.filesDir, "observation-pairs/$observationId.pair")
+                val manifestBytes = manifest.readBytes()
+                try {
+                    manifest.writeBytes(manifestBytes.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() })
+                    assertDenied()
+                } finally { manifest.writeBytes(manifestBytes) }
+                val hidden = File(manifest.parentFile, "$observationId.synthetic-legacy-test")
+                assertTrue(manifest.renameTo(hidden))
+                try {
+                    assertEquals(ReviewEvidenceStatus.VALID_KNOWN_BOUNDS,
+                        repository.reviewEvidenceStatus(repository.load(batchId).records.single()))
+                } finally { assertTrue(hidden.renameTo(manifest)) }
 
                 // A marker-only check would accept this malformed JPEG; the decoder must reject it.
                 val cropFile = File(context.filesDir, "plate-evidence/${cropId.value}.jpg")

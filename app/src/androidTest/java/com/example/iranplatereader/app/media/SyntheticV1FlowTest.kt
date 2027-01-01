@@ -152,7 +152,8 @@ class SyntheticV1FlowTest {
                     for (format in listOf("csv", "xlsx", "zip")) {
                         val file = File.createTempFile("lpi-synthetic-check-", ".$format", context.cacheDir)
                         files += file
-                        assertEquals(1, writeBatch(db, batch.id, format, store, ids, listOf(approved), stagingDirectory = context.cacheDir, decisionHistory = duplicateHistory) {
+                        assertEquals(1, writeBatch(db, batch.id, format, store, ids, listOf(approved), stagingDirectory = context.cacheDir,
+                            decisionHistory = duplicateHistory, readBack = { file.inputStream() }) {
                             file.outputStream()
                         })
                         assertTrue(file.length() > 0)

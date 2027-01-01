@@ -104,6 +104,72 @@ class ZipExporterTest {
     }
 
     @Test
+    fun `selected frame timestamp must match exact selected observation even at equal rounded time`() {
+        val id = ObservationId.newId()
+        val record = record(1).copy(status = RecognitionStatus.HUMAN_CONFIRMED, selectedObservationId = id)
+        val base = SourceTimebase(1, 1_000_000)
+        val projectSource = com.example.iranplatereader.core.model.ProjectSource(
+            com.example.iranplatereader.core.model.SourceKind.VIDEO_FILE, "synthetic", base)
+        val selected = SourceTimestamp(1357, base)
+        val stale = SourceTimestamp(1234, base)
+        assertEquals(selected.toIso8601Duration(), stale.toIso8601Duration())
+        val pair = association().copy(observationCount = 1,
+            observations = listOf(ZipObservationRow(id, selected, "synthetic", null, .8, "needs_review")),
+            frameTimestamp = ExportTimestamp.fromSource(stale, projectSource))
+        val images = mapOf(pair.bestFrame to jpeg(Color.RED), pair.plateCrop to jpeg(Color.BLUE))
+        val session = ExportSession(ProjectId.newId(), listOf(record))
+        val unopened = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream = error("Mismatched timestamp opened destination")
+        }
+        val invalid = ZipExporter(unopened, source(images), mapOf(record.id to pair))
+        assertThrows(IllegalArgumentException::class.java) { invalid.exportCsv(session) }
+        assertThrows(IllegalArgumentException::class.java) { invalid.exportWorkbookStreaming(session) }
+        assertThrows(IllegalArgumentException::class.java) { invalid.exportStreaming(session) }
+        val matching = pair.copy(frameTimestamp = ExportTimestamp.fromSource(selected, projectSource))
+        val output = ByteArrayOutputStream()
+        ZipExporter(destination(output), source(images), mapOf(record.id to matching)).exportStreaming(session)
+        assertTrue(unzip(output.toByteArray()).getValue("PlateReport/report.json").toText().contains("\"frameTicks\":\"1357\""))
+    }
+
+    @Test
+    fun `streaming staged export rejects decodable evidence that changes between passes`() {
+        val approved = record(1).copy(status = RecognitionStatus.HUMAN_CONFIRMED)
+        val pair = association()
+        val session = ExportSession(ProjectId.newId(), listOf(approved))
+        // ZIP writes the pair three times (preflight, inner workbook, outer archive),
+        // standalone XLSX twice. Mutate the last read in each case.
+        for ((format, mutateOn) in listOf("xlsx" to 2, "zip" to 2, "zip" to 3)) {
+            val cache = java.nio.file.Files.createTempDirectory("changed-evidence-stage-").toFile()
+            try {
+                var frameOpens = 0
+                var openedDestination = false
+                val evidence = EvidenceImageSource { id ->
+                    val bytes = if (id == pair.bestFrame) {
+                        frameOpens++
+                        jpeg(if (frameOpens >= mutateOn) Color.GREEN else Color.RED)
+                    } else jpeg(Color.BLUE)
+                    ExportEvidenceImage(EvidenceImageFormat.JPEG, bytes.inputStream())
+                }
+                val failure = assertThrows(IllegalStateException::class.java) {
+                    StagedFileExport.write(cache, destination = {
+                        openedDestination = true
+                        error("Changed evidence must not reach selected document")
+                    }, verifyZip = true) { open ->
+                        val target = object : ZipDestination {
+                            override fun openOutputStream() = open()
+                        }
+                        val exporter = ZipExporter(target, evidence, mapOf(approved.id to pair))
+                        if (format == "xlsx") exporter.exportWorkbookStreaming(session) else exporter.exportStreaming(session)
+                    }
+                }
+                assertEquals("Evidence changed after export preflight", failure.message)
+                assertFalse(openedDestination)
+                assertEquals(0, cache.listFiles()!!.size)
+            } finally { cache.deleteRecursively() }
+        }
+    }
+
+    @Test
     fun completeLongHistoriesFitExcelCellsAndKeepImagePositions() {
         val record = record(7).copy(status = RecognitionStatus.HUMAN_CONFIRMED)
         val observations = (1..4000).joinToString("|") { "observation-$it" }

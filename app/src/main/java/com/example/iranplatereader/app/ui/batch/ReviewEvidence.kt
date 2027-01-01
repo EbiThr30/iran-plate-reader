@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import com.example.iranplatereader.app.media.EvidenceStore
 import com.example.iranplatereader.core.database.VehicleResultEntity
+import com.example.iranplatereader.core.database.PlateObservationEntity
 import com.example.iranplatereader.core.export.EvidenceImageId
 import com.example.iranplatereader.core.export.ZipExportLimits
 import java.io.ByteArrayOutputStream
@@ -36,12 +37,16 @@ private const val MAX_REVIEW_PIXELS = 4096L * 2160L
 internal suspend fun verifyReviewEvidence(
     store: EvidenceStore,
     result: VehicleResultEntity?,
+    observation: PlateObservationEntity?,
 ): ReviewEvidenceStatus = withContext(Dispatchers.IO) {
-    if (result == null) return@withContext ReviewEvidenceStatus.INVALID
+    if (result == null || observation == null || result.selectedObservationId != observation.id ||
+        result.trackId != observation.trackId) return@withContext ReviewEvidenceStatus.INVALID
     try {
         val frameId = canonicalId(result.frameImageId)
         val cropId = canonicalId(result.cropImageId)
         require(frameId != cropId)
+        require(store.selectedPairConsistentWithArchive(observation.id, observation.trackId,
+            observation.timestampTicks, frameId, cropId))
         val frame = decodeDimensions(store, frameId)
         val crop = decodeDimensions(store, cropId)
         // Reject obviously inverted roles even if coordinates were unavailable in a legacy record.

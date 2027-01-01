@@ -13,6 +13,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -162,18 +163,12 @@ class ZipExporter(
         }
         validateWorksheetCells(records)
         val files = evidenceFiles(records)
-        fun load(index: Int, bestFrame: Boolean): ByteArray =
-            loadJpeg(index, files[index].imageId(bestFrame), imageName(bestFrame), ZipExportLimits.MAX_IMAGE_BYTES)
-
-        files.indices.forEach { index ->
-            load(index, true)
-            load(index, false)
-        }
+        val load = preflightStreamingEvidence(files)
         checkCancelled()
         val output = destination.openOutputStream()
             ?: throw IllegalStateException("XLSX destination could not be opened")
         val counted = CountingOutputStream(output)
-        writeWorkbook(counted, session, files, archiveLinks = false, load = ::load)
+        writeWorkbook(counted, session, files, archiveLinks = false, load = load)
         checkCancelled()
         return counted.bytesWritten
     }
@@ -201,14 +196,8 @@ class ZipExporter(
         }
         validateWorksheetCells(records)
         val files = evidenceFiles(records)
-        fun load(index: Int, bestFrame: Boolean): ByteArray =
-            loadJpeg(index, files[index].imageId(bestFrame), imageName(bestFrame), ZipExportLimits.MAX_IMAGE_BYTES)
-
-        files.indices.forEach { index ->
-            load(index, true)
-            load(index, false)
-        }
-        return writeArchive(session, files, streaming = true, ::load)
+        val load = preflightStreamingEvidence(files)
+        return writeArchive(session, files, streaming = true, load)
     }
 
     private fun writeArchive(
@@ -292,8 +281,12 @@ class ZipExporter(
                 require(association.observationCount == null || association.observationCount == association.observations.size) {
                     "Observation history count does not match the record"
                 }
-                require(record.selectedObservationId != null && association.observations.any { it.id == record.selectedObservationId }) {
-                    "Selected observation is missing from history"
+                val selected = association.observations.singleOrNull { it.id == record.selectedObservationId }
+                require(selected != null) { "Selected observation is missing or duplicated in history" }
+                // Legacy callers may have no selected-frame timestamp, but a supplied one
+                // must match the exact selected observation ticks AND timebase.
+                require(association.frameTimestamp == null || association.frameTimestamp.sourceTimestamp == selected.timestamp) {
+                    "Selected frame timestamp does not match the selected observation"
                 }
                 association.observations.forEach {
                     checkCancelled()
@@ -307,6 +300,27 @@ class ZipExporter(
                 .filterNotNull().forEach(::xmlText)
             EvidenceFiles(evidencePrefix(index), association)
         }
+    }
+
+    /** Preflight the bounded images and retain only their SHA-256 fingerprints. If a
+     * source reopens a different decodable JPEG, fail instead of emitting two different
+     * images for the same observation (e.g. embedded workbook vs outer ZIP). */
+    private fun preflightStreamingEvidence(files: List<EvidenceFiles>): (Int, Boolean) -> ByteArray {
+        val fingerprints = arrayOfNulls<ByteArray>(files.size * 2)
+        fun load(index: Int, bestFrame: Boolean): ByteArray {
+            val bytes = loadJpeg(index, files[index].imageId(bestFrame), imageName(bestFrame), ZipExportLimits.MAX_IMAGE_BYTES)
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
+            val slot = index * 2 + if (bestFrame) 0 else 1
+            val prior = fingerprints[slot]
+            if (prior == null) fingerprints[slot] = hash
+            else check(MessageDigest.isEqual(prior, hash)) { "Evidence changed after export preflight" }
+            return bytes
+        }
+        files.indices.forEach { index ->
+            load(index, true)
+            load(index, false)
+        }
+        return ::load
     }
 
     /** Table-only preflight preserves the 8 MiB cumulative limit without retaining image bytes. */
