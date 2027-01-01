@@ -429,6 +429,15 @@ internal fun RoomBatchScreen(
                             }
                             if (agreement.hasManualValue) ReviewSupportingText("مقدار دستی یا بازبینی‌شده مستقل از این شمارش است و تغییر نمی‌کند.")
                             ReviewSupportingText("توافق بین فریم‌ها معیار دقت نیست و هرگز به تأیید خودکار منجر نمی‌شود.")
+                            val frames = remember(rows) { trackFrameCounts(rows) }
+                            if (frames == null) {
+                                ReviewNotice("زمان یا شناسهٔ مسیر ناسازگار است. شمار فریم‌ها قابل محاسبه نیست.", warning = true)
+                            } else {
+                                Text("فریم‌های متمایز این مسیر", style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.testTag("review_track_frames"))
+                                ReviewSupportingText("ثبت‌شده: ${frames.detected} | واجد شرایط ورود به رأی‌گیری: ${frames.eligible} | خوانش معتبر از نظر قالب و امتیاز: ${frames.usable}")
+                                ReviewSupportingText("این شمارش فقط برای همین مسیر است. ممکن است یک عبور چند مسیر داشته باشد یا اصلاً ثبت نشده باشد.")
+                            }
                             val observationsPage = reviewPage(rows, observationPage, pageSize = 10)
                             var expandedId by remember(recordId, observationsPage.index) { mutableStateOf<String?>(null) }
                             observationsPage.records.forEach { observation ->
