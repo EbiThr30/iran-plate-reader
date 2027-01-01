@@ -125,7 +125,9 @@ internal fun DuplicateReviewPanel(database: PlateReaderDatabase, inMemory: Boole
                 if (page.records.isEmpty()) ReviewNotice("پیشنهاد یا تصمیم قابل نمایش وجود ندارد.")
                 page.records.forEach { candidate ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(reviewPlateLabel(candidate.first.record.plate), style = MaterialTheme.typography.titleMedium)
+                        val record = candidate.first.record
+                        Text(reviewCardPlateLabel(record.plate, record.result != null, record.result?.originalOcrText),
+                            style = MaterialTheme.typography.titleMedium)
                         ReviewSupportingText("${candidate.first.batch.name} — ${candidate.second.batch.name}")
                         ReviewStateForPair(candidate)
                         OutlinedButton(onClick = { selected = candidate.key },
@@ -163,7 +165,11 @@ private fun decisionLabel(action: DuplicateDecision): String = when (action) {
 private fun DuplicateRecordCard(title: String, value: DuplicateRecord) {
     val record = value.record
     ReviewPanel(title) {
-        Text(reviewPlateLabel(record.plate), style = MaterialTheme.typography.titleLarge)
+        Text(reviewCardPlateLabel(record.plate, record.result != null, record.result?.originalOcrText),
+            style = MaterialTheme.typography.titleLarge)
+        reviewPlateOriginLabel(record.entry.manualPlateText, record.result?.plateText,
+            record.result?.normalizedOcrText, record.result?.originalOcrText, record.entry.reviewStatus)
+            ?.let { ReviewSupportingText(it) }
         ReviewSupportingText("گروه: ${value.batch.name} | منبع: ${batchSourceLabel(record.sourceKind)}")
         ReviewSupportingText("ثبت محلی: " + isolateReviewTimeForRtl(registrationLabel(value.batch, ZoneId.systemDefault())))
         record.track?.let { track ->

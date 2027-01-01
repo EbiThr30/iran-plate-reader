@@ -30,6 +30,9 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -57,6 +60,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.iranplatereader.core.database.BatchEntity
 import com.example.iranplatereader.core.database.PlateEntryEntity
+import com.example.iranplatereader.core.database.PlateObservationEntity
+import com.example.iranplatereader.app.ui.system.UiSystemTokens
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.database.ProjectEntity
 import com.example.iranplatereader.core.database.VehicleResultEntity
@@ -417,4 +422,65 @@ class RoomBatchScreenTest {
         }
         assertEquals("needs_review", runBlocking { db.vehicleResultDao().findById("r")?.status })
     }
+
+    @Test
+    fun rawOnlyAndMissingResultStayDistinctAndBulkConfirmationCannotFollowSelection() {
+        runBlocking {
+            db.projectDao().insert(ProjectEntity("p", "Synthetic", 1, 0, "VIDEO_FILE", null, 1, 1))
+            db.vehicleTrackDao().upsert(VehicleTrackEntity("ta", "p", 0, 1, 1, 1, 2))
+            db.vehicleTrackDao().upsert(VehicleTrackEntity("tb", "p", 0, 1, 1, 1, 0))
+            db.plateObservationDao().upsert(PlateObservationEntity("oa", "ta", 0, 1, 1, "12[D]34567", null, .7, "needs_review"))
+            db.plateObservationDao().upsert(PlateObservationEntity("ob", "ta", 1, 1, 1, "", null, .7, "needs_review"))
+            db.vehicleResultDao().upsert(VehicleResultEntity("ra", "ta", "oa", "12[D]34567", null, null, .7,
+                "needs_review", null, null))
+            db.batchDao().upsert(BatchEntity("b", "batch", "p", 1, 0))
+            db.plateEntryDao().upsert(PlateEntryEntity("ea", "b", "ta", "ra"))
+            db.plateEntryDao().upsert(PlateEntryEntity("eb", "b", "tb", null))
+        }
+        val dark = mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MaterialTheme(colorScheme = if (dark.value) UiSystemTokens.darkColorScheme() else UiSystemTokens.lightColorScheme()) {
+                    RoomBatchScreen(db, initialBatchId = "b")
+                }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("record_ea").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("بازبینی — فقط خوانش پیشنهادی ثبت شده").assertExists()
+        compose.onNodeWithText("بازبینی — نتیجهٔ تشخیص متصل نیست").assertExists()
+        compose.onNodeWithText("خوانش پیشنهادی تأییدنشده:", substring = true).assertExists()
+        val first = compose.onNodeWithTag("record_select_ea")
+        val second = compose.onNodeWithTag("record_select_eb")
+        val confirm = compose.onNodeWithTag("confirm_changes")
+        val bulkCommit = compose.onNodeWithText("ثبت تغییرات دستی")
+        first.performScrollTo().assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithTag("change_address").performScrollTo().performClick().assertIsOn()
+        // Select the row label, not a difficult-to-hit unlabeled checkbox.
+        confirm.performScrollTo().assertIsEnabled().performClick().assertIsOn()
+        bulkCommit.assertIsEnabled()
+        compose.runOnIdle { dark.value = true }
+        confirm.assertIsOn()
+        second.performScrollTo().performClick().assertIsOn()
+        confirm.performScrollTo().assertIsOff()
+        bulkCommit.assertIsNotEnabled()
+        second.performScrollTo().performClick().assertIsOff()
+        confirm.performScrollTo().assertIsOff() // Returning to the earlier IDs does not restore authorization.
+        confirm.performClick().assertIsOn()
+        compose.onNodeWithTag("filter_plate").performScrollTo().performTextInput("not-matching")
+        confirm.performScrollTo().assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithTag("clear_review_filters").performScrollTo().performClick()
+        confirm.performScrollTo().assertIsOff()
+        bulkCommit.assertIsNotEnabled()
+        compose.onNodeWithTag("record_ea").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("review_ocr_agreement").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("page-title").assertIsDisplayed() // opening detail does not inherit the low list offset
+        compose.onNodeWithText("بدون متن ثبت‌شده: 1", substring = true).assertExists()
+        compose.onNodeWithText("متن قابل اتکا ثبت نشده؛ علت مشخص نیست.", substring = true).assertExists()
+        compose.onNodeWithText("بازگشت به رکوردها").performScrollTo().performClick()
+        compose.onNodeWithTag("record_eb").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("مشاهده‌ای ثبت نشده است؛ توافق خوانش‌ها قابل محاسبه نیست.").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("review_ocr_agreement").assertDoesNotExist()
+        assertEquals(listOf("needs_review", "needs_review"), runBlocking { db.plateEntryDao().getByBatch("b").map { it.reviewStatus } })
+    }
+
 }

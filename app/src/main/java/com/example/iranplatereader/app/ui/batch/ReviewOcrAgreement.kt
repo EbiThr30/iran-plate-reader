@@ -17,7 +17,7 @@ internal data class ReviewOcrAgreement(
     val selectedModelText: String?,
     val supportingSelected: Int?,
     val differingComplete: Int?,
-    val unreadable: Int,
+    val withoutStoredText: Int,
     val incompleteOrAmbiguous: Int,
     val hasManualValue: Boolean,
 ) {
@@ -25,7 +25,7 @@ internal data class ReviewOcrAgreement(
     override fun toString() =
         "ReviewOcrAgreement(total=$total, complete=$complete, distinctComplete=$distinctComplete, " +
             "supportingSelected=$supportingSelected, differingComplete=$differingComplete, " +
-            "unreadable=$unreadable, incompleteOrAmbiguous=$incompleteOrAmbiguous, hasManualValue=$hasManualValue)"
+            "withoutStoredText=$withoutStoredText, incompleteOrAmbiguous=$incompleteOrAmbiguous, hasManualValue=$hasManualValue)"
 }
 
 /**
@@ -49,14 +49,16 @@ internal fun summarizeReviewOcrAgreement(
     val counts = mutableMapOf<String, Int>()
     var total = 0
     var complete = 0
-    var unreadable = 0
+    var withoutStoredText = 0
     var incomplete = 0
     for (observation in observations) {
         total++
         val raw = observation.rawText
         val normalized = observation.normalizedText
         when {
-            raw.isBlank() && normalized.isNullOrBlank() -> unreadable++
+            // Blank text may result from ambiguity rejection as well as an unreadable crop.
+            // The stored row does not say which; count its absence, not an inferred cause.
+            raw.isBlank() && normalized.isNullOrBlank() -> withoutStoredText++
             raw.isBlank() || !isComplete(normalized) -> incomplete++
             else -> {
                 val exact = requireNotNull(normalized)
@@ -67,5 +69,5 @@ internal fun summarizeReviewOcrAgreement(
     }
     val support = proposal?.let { counts[it] ?: 0 }
     return ReviewOcrAgreement(total, complete, counts.size, proposal, support, support?.let { complete - it },
-        unreadable, incomplete, !manualText.isNullOrBlank())
+        withoutStoredText, incomplete, !manualText.isNullOrBlank())
 }

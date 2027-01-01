@@ -18,7 +18,7 @@ class ReviewOcrAgreementTest {
         assertEquals(plate, summary.selectedModelText)
         assertEquals(3, summary.supportingSelected)
         assertEquals(0, summary.differingComplete)
-        assertEquals(1, summary.unreadable)
+        assertEquals(1, summary.withoutStoredText)
         assertEquals(0, summary.incompleteOrAmbiguous)
         assertFalse(summary.conflictingCompleteReads)
     }
@@ -68,7 +68,7 @@ class ReviewOcrAgreementTest {
         assertEquals(8, summary.total)
         assertEquals(1, summary.complete)
         assertEquals(1, summary.supportingSelected)
-        assertEquals(2, summary.unreadable)
+        assertEquals(2, summary.withoutStoredText)
         assertEquals(5, summary.incompleteOrAmbiguous)
         assertFalse(summary.conflictingCompleteReads)
     }

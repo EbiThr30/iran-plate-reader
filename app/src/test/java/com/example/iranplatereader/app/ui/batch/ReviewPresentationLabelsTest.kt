@@ -39,4 +39,29 @@ class ReviewPresentationLabelsTest {
         val raw = "12ب34567"
         assertEquals("خوانش پیشنهادی تأییدنشده: " + reviewPlateLabel(raw), reviewUnconfirmedReadingLabel(null, raw))
     }
+
+    @Test fun missingResultBlankAndRawOnlyAreDistinctWithoutInventingAPlate() {
+        assertEquals("نتیجهٔ تشخیص متصل نیست", reviewCardPlateLabel(null, false, null))
+        assertEquals("متن قابل اتکا ثبت نشده", reviewCardPlateLabel(null, true, ""))
+        assertEquals("فقط خوانش پیشنهادی ثبت شده", reviewCardPlateLabel(null, true, "12[taxi]34567"))
+        assertEquals("\u2066MANUAL\u2069", reviewCardPlateLabel("MANUAL", false, null))
+        val raw = "12ب34567"
+        assertEquals(reviewPlateLabel(raw), reviewCardPlateLabel(raw, true, raw))
+    }
+
+    @Test fun originAndObservationLabelsKeepUnconfirmedRawAndManualValuesSeparate() {
+        val raw = "12[D]34567"
+        assertEquals("متن خام تأییدنشده: \u2066$raw\u2069", reviewObservationReadingLabel(raw, null))
+        assertEquals("متن قابل اتکا ثبت نشده؛ علت مشخص نیست.", reviewObservationReadingLabel("", null))
+        assertTrue(reviewObservationReadingLabel("", "12ب34567").contains("نیازمند بازبینی"))
+        assertEquals("متن خام ثبت‌شده: " + reviewPlateLabel("12ب34567"), reviewObservationReadingLabel("12ب34567", "12ب34567"))
+        assertEquals("مقدار دستی ثبت‌شده", reviewPlateOriginLabel("MANUAL", raw, raw, raw, "needs_review"))
+        assertEquals("مقدار پیشنهادی مدل (تأیید نشده)", reviewPlateOriginLabel(null, raw, raw, raw, "needs_review"))
+        assertEquals("مقدار مدل با تأیید دستی", reviewPlateOriginLabel(null, raw, raw, raw, "human_confirmed"))
+        assertEquals("مقدار پیشنهادی مدل (رد شده)", reviewPlateOriginLabel(null, raw, raw, raw, "rejected"))
+        assertNull(reviewPlateOriginLabel(null, null, null, null, "needs_review"))
+        assertEquals("مقدار ثبت‌شده (منشأ خوانش نامعلوم)", reviewPlateOriginLabel(null, raw, null, null, "needs_review"))
+        assertEquals("مقدار ثبت‌شده (منشأ خوانش نامعلوم)", reviewPlateOriginLabel(null, raw, raw, "", "human_confirmed"))
+    }
+
 }

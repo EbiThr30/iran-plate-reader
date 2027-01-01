@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -97,8 +100,13 @@ internal fun RoomBatchScreen(
     var customAddress by remember(batchId) { mutableStateOf("") }
     var changeViolation by remember(batchId) { mutableStateOf(false) }
     var changeAddress by remember(batchId) { mutableStateOf(false) }
-    var confirmReplace by remember(batchId) { mutableStateOf(false) }
-    LaunchedEffect(selected) { confirmReplace = false }
+    var confirmedChange by remember(batchId) { mutableStateOf<BulkReviewChange?>(null) }
+    val currentChange = BulkReviewChange(selected, changeViolation, overrideViolation, changeAddress, customAddress)
+    val confirmReplace = confirmedChange?.authorizes(currentChange) == true
+    fun selectCards(ids: Set<String>) {
+        if (selected != ids) confirmedChange = null
+        selected = ids
+    }
     var newViolation by remember { mutableStateOf("") }
     var newAddress by remember { mutableStateOf("") }
     var dateStart by remember { mutableStateOf("") }
@@ -140,15 +148,15 @@ internal fun RoomBatchScreen(
                     defaultViolation = updated.batch?.defaultViolationTypeId
                     defaultAddress = updated.batch?.defaultAddressPresetId
                 }
-                selected = if (clearSelection) emptySet() else selected.intersect(updated.records.map { it.entry.id }.toSet())
-                if (clearSelection) confirmReplace = false
+                selectCards(if (clearSelection) emptySet() else selected.intersect(updated.records.map { it.entry.id }.toSet()))
+                confirmedChange = null
             } catch (failure: SQLiteException) {
                 error = storageError(failure)
             } catch (failure: IOException) {
                 error = storageError(failure)
             } catch (failure: StaleReviewException) {
-                selected = emptySet()
-                confirmReplace = false
+                selectCards(emptySet())
+                confirmedChange = null
                 // The old displayed records must not remain actionable after a stale decision.
                 snapshot = null
                 plate = ""
@@ -173,7 +181,8 @@ internal fun RoomBatchScreen(
         try {
             val loaded = withContext(Dispatchers.IO) { repository.load(batchId) }
             snapshot = loaded
-            selected = emptySet()
+            selectCards(emptySet())
+            confirmedChange = null
             defaultViolation = loaded.batch?.defaultViolationTypeId
             defaultAddress = loaded.batch?.defaultAddressPresetId
         } catch (failure: SQLiteException) {
@@ -192,8 +201,20 @@ internal fun RoomBatchScreen(
         else if (recordId != null) recordId = null else { snapshot = null; batchId = null }
     }
 
+    // A detail opened from a low card must start at its heading, not inherit the
+    // old list offset. Returning to the same batch restores its ordinary scroll.
+    val groupsScroll = rememberScrollState()
+    val cardsScroll = remember(batchId, pageIndex) { ScrollState(0) }
+    val detailScroll = remember(batchId, recordId) { ScrollState(0) }
+    val duplicateScroll = remember(duplicatesOpen) { ScrollState(0) }
+    val screenScroll = when {
+        duplicatesOpen -> duplicateScroll
+        recordId != null -> detailScroll
+        batchId != null -> cardsScroll
+        else -> groupsScroll
+    }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().verticalScroll(screenScroll),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(pageTitle, modifier = Modifier.testTag("page-title").semantics { heading() },
@@ -289,7 +310,11 @@ internal fun RoomBatchScreen(
                 OutlinedButton(onClick = { recordId = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("بازگشت به رکوردها") }
                 ReviewPanel("بازبینی رکورد", Modifier.testTag("review_detail_panel")) {
                     ReviewStateLabel(record.entry.reviewStatus, prefix = "وضعیت بازبینی این رکورد: ")
-                    Text(reviewPlateLabel(record.plate), style = MaterialTheme.typography.titleLarge)
+                    Text(reviewCardPlateLabel(record.plate, record.result != null, record.result?.originalOcrText),
+                        style = MaterialTheme.typography.titleLarge)
+                    reviewPlateOriginLabel(record.entry.manualPlateText, record.result?.plateText,
+                        record.result?.normalizedOcrText, record.result?.originalOcrText, record.entry.reviewStatus)
+                        ?.let { ReviewSupportingText(it) }
                     record.track?.let { track ->
                         ReviewSupportingText("بازهٔ عبور در ساعت منبع: " + isolateReviewTimeForRtl(sourceClockLabel(track.firstSeenTicks, track.timebaseNumerator, track.timebaseDenominator)) +
                             " تا " + isolateReviewTimeForRtl(sourceClockLabel(track.lastSeenTicks, track.timebaseNumerator, track.timebaseDenominator)))
@@ -319,7 +344,8 @@ internal fun RoomBatchScreen(
                     }
                     if (record.plate.isNullOrBlank()) {
                         Text(reviewUnconfirmedReadingLabel(record.plate, record.result?.originalOcrText)
-                            ?: "پلاک خوانده نشده؛ تصویر را بررسی کنید.")
+                            ?: if (record.result == null) "نتیجهٔ تشخیص متصل نیست."
+                                else "متن قابل اتکا ثبت نشده؛ از روی داده‌ها علت مشخص نیست. تصویر را بررسی کنید.")
                     }
                 }
                 ReviewPanel("ثبت دستی", Modifier.testTag("review_manual_panel")) {
@@ -328,10 +354,12 @@ internal fun RoomBatchScreen(
                         Button(onClick = { runOperation { repository.reopenReviewed(record) } },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("بازکردن دوباره برای بازبینی") }
                     } else {
-                    OutlinedButton(onClick = { selected = setOf(record.entry.id); recordId = null },
+                    OutlinedButton(onClick = { selectCards(setOf(record.entry.id)); recordId = null },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("انتخاب این کارت برای ثبت تخلف و نشانی") }
                     Text("پلاک دستی و تصمیم فقط برای این رکورد ذخیره می‌شوند.")
-                    OutlinedTextField(plate, { plate = it }, label = { Text("پلاک دستی") }, modifier = Modifier.fillMaxWidth().testTag("manual_plate"))
+                    OutlinedTextField(plate, { plate = it }, label = { Text("پلاک دستی") }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
+                        modifier = Modifier.fillMaxWidth().testTag("manual_plate"))
                     Button(onClick = { runOperation { repository.savePlateReviewed(record, plate) } }, enabled = plate.isNotBlank(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text("ذخیره پلاک و نیازمند بازبینی")
@@ -358,45 +386,52 @@ internal fun RoomBatchScreen(
                 }
                 ReviewPanel("مشاهدات OCR", Modifier.testTag("review_observations_panel")) {
                     ReviewSupportingText("زمان منبع؛ جفت تصاویر هر مشاهده در صورت موجود بودن از بایگانی خوانده می‌شود. در رکوردهای قدیمی ممکن است تصاویر این لحظه در دسترس نباشند.")
-                    if (observationFailed) Text("مشاهدات در دسترس نیستند.")
+                    if (observationFailed) ReviewNotice("مشاهدات در دسترس نیستند.", warning = true)
                     else observationRows?.let { rows ->
-                        if (rows.isEmpty()) Text("مشاهده‌ای ثبت نشده است.")
-                        val agreement = remember(rows, record.result?.normalizedOcrText, record.entry.manualPlateText) {
-                            summarizeReviewOcrAgreement(record.result?.normalizedOcrText, record.entry.manualPlateText,
-                                rows.asSequence().map { ReviewObservedOcr(it.rawOcrText, it.normalizedOcrText) })
-                        }
-                        Text("توافق خوانش‌های ثبت‌شده", style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.testTag("review_ocr_agreement"))
-                        ReviewSupportingText("${agreement.total} مشاهده | خوانش کامل: ${agreement.complete} | متن‌های کامل متمایز: ${agreement.distinctComplete}")
-                        agreement.selectedModelText?.let { modelText ->
-                            ReviewSupportingText("خوانش مدل منتخب: ${reviewPlateLabel(modelText)}")
-                            ReviewSupportingText("مشاهدهٔ کامل یکسان با این خوانش: ${agreement.supportingSelected} | متفاوت: ${agreement.differingComplete}")
-                        } ?: ReviewSupportingText("خوانش مدل منتخب کامل نیست؛ متنی از روی شمارش انتخاب نمی‌شود.")
-                        ReviewSupportingText("ناخوانا: ${agreement.unreadable} | ناقص یا مبهم: ${agreement.incompleteOrAmbiguous}")
-                        if (agreement.conflictingCompleteReads) {
-                            ReviewNotice("خوانش‌های کامل با یکدیگر یا خوانش منتخب اختلاف دارند؛ شواهد را دستی بررسی کنید.", warning = true)
-                        } else if (agreement.supportingSelected == 0) {
-                            ReviewNotice("خوانش مدل منتخب در مشاهده‌های کامل ثبت‌شده یافت نشد؛ شواهد را دستی بررسی کنید.", warning = true)
-                        }
-                        if (agreement.hasManualValue) ReviewSupportingText("مقدار دستی یا بازبینی‌شده مستقل از این شمارش است و تغییر نمی‌کند.")
-                        ReviewSupportingText("توافق بین فریم‌ها معیار دقت نیست و هرگز به تأیید خودکار منجر نمی‌شود.")
-                        val observationsPage = reviewPage(rows, observationPage, pageSize = 10)
-                        var expandedId by remember(recordId, observationsPage.index) { mutableStateOf<String?>(null) }
-                        observationsPage.records.forEach { observation ->
-                            val winner = observation.id == record.result?.selectedObservationId
-                            Text((if (winner) "مشاهدهٔ منتخب: " else "مشاهده: ") +
-                                isolateReviewTimeForRtl(sourceClockLabel(observation.timestampTicks, observation.timebaseNumerator, observation.timebaseDenominator)) +
-                                " | خوانش: " + observation.rawOcrText.ifBlank { "نامعلوم" })
-                            val expanded = expandedId == observation.id
-                            OutlinedButton(onClick = { expandedId = if (expanded) null else observation.id }) {
-                                Text(if (expanded) "بستن تصاویر" else "مشاهدهٔ تصاویر این لحظه")
+                        if (rows.isEmpty()) {
+                            ReviewSupportingText("مشاهده‌ای ثبت نشده است؛ توافق خوانش‌ها قابل محاسبه نیست.")
+                        } else {
+                            val selectedModel = record.result?.let { result ->
+                                result.normalizedOcrText?.takeIf { !result.originalOcrText.isNullOrBlank() }
                             }
-                            if (expanded) ArchivedObservation(observation)
-                        }
-                        if (observationsPage.count > 1) Row {
-                            OutlinedButton(enabled = observationsPage.index > 0, onClick = { observationPage = observationsPage.index - 1 }) { Text("قبلی") }
-                            Text("${observationsPage.index + 1} از ${observationsPage.count}")
-                            OutlinedButton(enabled = observationsPage.index + 1 < observationsPage.count, onClick = { observationPage = observationsPage.index + 1 }) { Text("بعدی") }
+                            val agreement = remember(rows, selectedModel, record.entry.manualPlateText) {
+                                summarizeReviewOcrAgreement(selectedModel, record.entry.manualPlateText,
+                                    rows.asSequence().map { ReviewObservedOcr(it.rawOcrText, it.normalizedOcrText) })
+                            }
+                            Text("توافق خوانش‌های ثبت‌شده", style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.testTag("review_ocr_agreement"))
+                            ReviewSupportingText("${agreement.total} مشاهده | خوانش کامل: ${agreement.complete} | متن‌های کامل متمایز: ${agreement.distinctComplete}")
+                            agreement.selectedModelText?.let { modelText ->
+                                ReviewSupportingText("خوانش مدل منتخب: ${reviewPlateLabel(modelText)}")
+                                ReviewSupportingText("مشاهدهٔ کامل یکسان با این خوانش: ${agreement.supportingSelected} | متفاوت: ${agreement.differingComplete}")
+                            } ?: ReviewSupportingText("خوانش مدل منتخب کامل نیست؛ متنی از روی شمارش انتخاب نمی‌شود.")
+                            ReviewSupportingText("بدون متن ثبت‌شده: ${agreement.withoutStoredText} | ناقص، مبهم یا ناسازگار: ${agreement.incompleteOrAmbiguous}")
+                            ReviewSupportingText("نبود متن ثبت‌شده لزوماً به معنی نبود پلاک نیست؛ علت خوانش نامعلوم است.")
+                            if (agreement.conflictingCompleteReads) {
+                                ReviewNotice("خوانش‌های کامل با یکدیگر یا خوانش منتخب اختلاف دارند؛ شواهد را دستی بررسی کنید.", warning = true)
+                            } else if (agreement.supportingSelected == 0) {
+                                ReviewNotice("خوانش مدل منتخب در مشاهده‌های کامل ثبت‌شده یافت نشد؛ شواهد را دستی بررسی کنید.", warning = true)
+                            }
+                            if (agreement.hasManualValue) ReviewSupportingText("مقدار دستی یا بازبینی‌شده مستقل از این شمارش است و تغییر نمی‌کند.")
+                            ReviewSupportingText("توافق بین فریم‌ها معیار دقت نیست و هرگز به تأیید خودکار منجر نمی‌شود.")
+                            val observationsPage = reviewPage(rows, observationPage, pageSize = 10)
+                            var expandedId by remember(recordId, observationsPage.index) { mutableStateOf<String?>(null) }
+                            observationsPage.records.forEach { observation ->
+                                val winner = observation.id == record.result?.selectedObservationId
+                                Text((if (winner) "مشاهدهٔ منتخب: " else "مشاهده: ") +
+                                    isolateReviewTimeForRtl(sourceClockLabel(observation.timestampTicks, observation.timebaseNumerator, observation.timebaseDenominator)) +
+                                    " | " + reviewObservationReadingLabel(observation.rawOcrText, observation.normalizedOcrText))
+                                val expanded = expandedId == observation.id
+                                OutlinedButton(onClick = { expandedId = if (expanded) null else observation.id }) {
+                                    Text(if (expanded) "بستن تصاویر" else "مشاهدهٔ تصاویر این لحظه")
+                                }
+                                if (expanded) ArchivedObservation(observation)
+                            }
+                            if (observationsPage.count > 1) Row {
+                                OutlinedButton(enabled = observationsPage.index > 0, onClick = { observationPage = observationsPage.index - 1 }) { Text("قبلی") }
+                                Text("${observationsPage.index + 1} از ${observationsPage.count}")
+                                OutlinedButton(enabled = observationsPage.index + 1 < observationsPage.count, onClick = { observationPage = observationsPage.index + 1 }) { Text("بعدی") }
+                            }
                         }
                     } ?: Text("در حال خواندن مشاهدات…")
                 }
@@ -415,15 +450,17 @@ internal fun RoomBatchScreen(
                 val visibleSelection = selected.isNotEmpty() && selected.all { it in filteredIds }
                 val chosen = data.records.filter { it.entry.id in selected }
                 ReviewPanel("خلاصهٔ گروه", Modifier.testTag("review_summary_panel")) {
-                    Text("کل: ${data.records.size} | نمایش: ${filtered.size} | انتخاب: ${selected.size}",
+                    Text("کل: ${data.records.size} | مطابق فیلتر: ${filtered.size} | انتخاب: ${selected.size}",
                         style = MaterialTheme.typography.titleMedium)
                     ReviewSupportingText("نیازمند بازبینی: ${data.records.count { it.entry.reviewStatus == "needs_review" }} | تأیید دستی: ${data.records.count { it.entry.reviewStatus == "human_confirmed" }} | رد: ${data.records.count { it.entry.reviewStatus == "rejected" }}")
                     ReviewSupportingText("بدون تخلف: ${data.records.count { it.violation.isNullOrBlank() }} | بدون نشانی: ${data.records.count { it.address.isNullOrBlank() }}")
                 }
                 ReviewPanel("جستجو و فیلتر", Modifier.testTag("review_filters_panel")) {
-                    OutlinedTextField(search, { search = it }, label = { Text("جستجوی پلاک") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("filter_plate"))
-                    OutlinedTextField(violationSearch, { violationSearch = it }, label = { Text("فیلتر تخلف") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("filter_violation"))
-                    OutlinedTextField(addressSearch, { addressSearch = it }, label = { Text("فیلتر نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("filter_address"))
+                    OutlinedTextField(search, { search = it; confirmedChange = null }, label = { Text("جستجوی پلاک") }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
+                        modifier = Modifier.fillMaxWidth().testTag("filter_plate"))
+                    OutlinedTextField(violationSearch, { violationSearch = it; confirmedChange = null }, label = { Text("فیلتر تخلف") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("filter_violation"))
+                    OutlinedTextField(addressSearch, { addressSearch = it; confirmedChange = null }, label = { Text("فیلتر نشانی") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("filter_address"))
                     listOf(null, "needs_review", "human_confirmed", "rejected").chunked(2).forEach { choices ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             choices.forEach { value ->
@@ -431,10 +468,10 @@ internal fun RoomBatchScreen(
                                 val label = "${if (active) "✓ " else ""}${if (value == null) "همه وضعیت‌ها" else statusLabel(value)}"
                                 val target = Modifier.weight(1f).heightIn(min = 48.dp)
                                     .testTag("review_status_${value ?: "all"}").semantics { this.selected = active }
-                                if (active) Button(onClick = { status = value },
+                                if (active) Button(onClick = { status = value; confirmedChange = null },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     modifier = target) { Text(label) }
-                                else OutlinedButton(onClick = { status = value },
+                                else OutlinedButton(onClick = { status = value; confirmedChange = null },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     modifier = target) { Text(label) }
                             }
@@ -442,24 +479,24 @@ internal fun RoomBatchScreen(
                     }
                 }
                 OutlinedButton(onClick = {
-                    search = ""; violationSearch = ""; addressSearch = ""; status = null
+                    search = ""; violationSearch = ""; addressSearch = ""; status = null; confirmedChange = null
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("clear_review_filters")) {
                     Text("پاک‌کردن فیلترها")
                 }
                 ReviewPanel("انتخاب کارت‌ها", Modifier.testTag("review_selection_panel")) {
-                    if (selected.isNotEmpty() && !visibleSelection) ReviewNotice("انتخاب پنهان یا نامعتبر است؛ انتخاب را پاک یا جایگزین کنید.", warning = true)
-                    else ReviewSupportingText("تعداد انتخاب: ${selected.size}")
+                    if (selected.isNotEmpty() && !visibleSelection) ReviewNotice("بخشی از انتخاب خارج از فیلتر یا نامعتبر است؛ انتخاب را پاک یا جایگزین کنید.", warning = true)
+                    else ReviewSupportingText("تعداد انتخاب: ${selected.size} (در همین صفحه: ${page.records.count { it.entry.id in selected }})")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { selected = page.records.map { it.entry.id }.toSet() },
+                        OutlinedButton(onClick = { selectCards(page.records.map { it.entry.id }.toSet()) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("جایگزینی با همین صفحه") }
-                        OutlinedButton(onClick = { selected = emptySet() },
+                        OutlinedButton(onClick = { selectCards(emptySet()) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("پاک‌کردن انتخاب") }
                     }
                     OutlinedButton(
                         enabled = approvedFiltered.isNotEmpty(),
-                        onClick = { selected = approvedFiltered.toSet() },
+                        onClick = { selectCards(approvedFiltered.toSet()) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) { Text("جایگزینی با ${approvedFiltered.size} مورد تأییدشدهٔ این فیلتر") }
                 }
@@ -467,7 +504,7 @@ internal fun RoomBatchScreen(
                     visibleSelection && chosen.size == selected.size && chosen.all { it.isEligibleForExport() }, chosen)
                 if (data.records.isEmpty()) ReviewNotice("این گروه رکوردی ندارد.")
                 else if (filtered.isEmpty()) ReviewNotice("رکوردی با این فیلتر پیدا نشد.")
-                page.records.forEach { record ->
+                page.records.forEachIndexed { index, record ->
                     androidx.compose.runtime.key(record.entry.id) {
                         OutlinedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
@@ -476,14 +513,20 @@ internal fun RoomBatchScreen(
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(checked = record.entry.id in selected, onCheckedChange = { checked ->
-                                        selected = if (checked) selected + record.entry.id else selected - record.entry.id
-                                    }, modifier = Modifier.semantics { contentDescription = "انتخاب این کارت" })
+                                        selectCards(if (checked) selected + record.entry.id else selected - record.entry.id)
+                                    }, modifier = Modifier.heightIn(min = 48.dp)
+                                        .testTag("record_select_${record.entry.id}").semantics {
+                                            contentDescription = "انتخاب کارت ${page.index * 8 + index + 1} از ${filtered.size} برای عملیات گروهی"
+                                        })
                                     OutlinedButton(onClick = { recordId = record.entry.id },
                                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("record_${record.entry.id}")) {
-                                        Text("بازبینی — ${reviewPlateLabel(record.plate)}")
+                                        Text("بازبینی — ${reviewCardPlateLabel(record.plate, record.result != null, record.result?.originalOcrText)}")
                                     }
                                 }
                                 ReviewStateLabel(record.entry.reviewStatus)
+                                reviewPlateOriginLabel(record.entry.manualPlateText, record.result?.plateText,
+                                    record.result?.normalizedOcrText, record.result?.originalOcrText, record.entry.reviewStatus)
+                                    ?.let { ReviewSupportingText(it) }
                                 reviewUnconfirmedReadingLabel(record.plate, record.result?.originalOcrText)?.let {
                                     ReviewSupportingText(it)
                                 }
@@ -511,20 +554,29 @@ internal fun RoomBatchScreen(
                 }
                 ReviewPanel("ثبت دستی برای ${selected.size} کارت انتخاب‌شده", Modifier.testTag("review_bulk_panel")) {
                     Text("فیلدهای علامت‌نخورده بدون تغییر می‌مانند. تغییر اطلاعات نیاز به تأیید مجدد دارد.")
-                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(changeViolation, { changeViolation = it; confirmReplace = false }, modifier = Modifier.testTag("change_violation")); Text("تغییر تخلف") }
+                    ReviewToggleRow("تغییر تخلف", changeViolation, "change_violation") {
+                        changeViolation = it; confirmedChange = null
+                    }
                     if (changeViolation) ChoiceButtons("تخلف", overrideViolation,
-                        data.violations.filter { it.isActive }.map { it.id to it.label }) { overrideViolation = it; confirmReplace = false }
-                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(changeAddress, { changeAddress = it; confirmReplace = false }, modifier = Modifier.testTag("change_address")); Text("تغییر نشانی") }
+                        data.violations.filter { it.isActive }.map { it.id to it.label }) { overrideViolation = it; confirmedChange = null }
+                    ReviewToggleRow("تغییر نشانی", changeAddress, "change_address") {
+                        changeAddress = it; confirmedChange = null
+                    }
                     if (changeAddress) {
-                        OutlinedTextField(customAddress, { customAddress = it; confirmReplace = false },
+                        OutlinedTextField(customAddress, { customAddress = it; confirmedChange = null },
                             label = { Text("نشانی دستی (خالی یعنی پاک‌کردن)") }, modifier = Modifier.fillMaxWidth().testTag("address_manual"))
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(confirmReplace, { confirmReplace = it }, modifier = Modifier.testTag("confirm_changes")); Text("تغییر فیلدهای علامت‌خورده برای همین ${selected.size} مورد را تأیید می‌کنم") }
+                    ReviewToggleRow("تغییر فیلدهای علامت‌خورده برای همین ${selected.size} مورد را تأیید می‌کنم",
+                        confirmReplace, "confirm_changes", enabled = visibleSelection && (changeViolation || changeAddress) &&
+                            chosen.none { it.entry.reviewStatus == "rejected" }) {
+                        confirmedChange = if (it) currentChange.copy(ids = currentChange.ids.toSet()) else null
+                    }
                     Button(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         enabled = visibleSelection && confirmReplace && (changeViolation || changeAddress) &&
                             chosen.none { it.entry.reviewStatus == "rejected" },
                         onClick = {
+                            if (confirmedChange?.authorizes(currentChange) != true) return@Button
                             val ids = selected.toSet()
                             val violation = overrideViolation
                             val address = customAddress
@@ -618,14 +670,27 @@ internal fun ReviewStateLabel(status: String?, prefix: String = "") {
     }
 }
 
+/** One accessible toggle target; tapping the label also changes the checkbox. */
+@Composable
+private fun ReviewToggleRow(label: String, checked: Boolean, tag: String, enabled: Boolean = true, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
+        .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        Text(label, modifier = Modifier.weight(1f).padding(start = 8.dp))
+    }
+}
+
 @Composable
 private fun ChoiceButtons(label: String, selected: String?, options: List<Pair<String, String>>, change: (String?) -> Unit) {
     Text(label)
-    OutlinedButton(onClick = { change(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    OutlinedButton(onClick = { change(null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .semantics { this.selected = selected == null }) {
         Text("${if (selected == null) "✓ " else ""}پیش‌فرض / بدون انتخاب")
     }
     options.forEach { (id, name) ->
-        OutlinedButton(onClick = { change(id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        OutlinedButton(onClick = { change(id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .semantics { this.selected = selected == id }) {
             Text("${if (selected == id) "✓ " else ""}$name")
         }
     }
