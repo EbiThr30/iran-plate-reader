@@ -47,9 +47,13 @@ internal object BundledModels {
     val reader = PinnedAsset("ocr_crnn.onnx", 10452525,
         "45f8c45f29eb1ee91f6274cb8d9c328da1a2050ea7d8596bae61f4a6b9f9fb1e")
 
-    fun present(context: Context): Boolean = try {
-        context.assets.list("models").orEmpty().any { it == detector.name || it == reader.name }
-    } catch (_: java.io.IOException) { false }
+    fun inventory(context: Context): Set<String> = try {
+        context.assets.list("models").orEmpty().filterTo(mutableSetOf()) {
+            it == detector.name || it == reader.name
+        }
+    } catch (_: java.io.IOException) { emptySet() }
+
+    fun present(context: Context) = inventory(context).isNotEmpty()
 
     fun verified(context: Context): PlatrixEngine {
         val first = detector.open(context)

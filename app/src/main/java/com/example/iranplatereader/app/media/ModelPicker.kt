@@ -16,6 +16,7 @@ internal fun ModelPicker(
     onInstalled: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val hasPlatrix = remember(context) { BundledModels.present(context) }
     val scope = rememberCoroutineScope()
     var installed by remember(context, busy) { mutableStateOf(LocalModel.installed(context)) }
     var installing by remember { mutableStateOf(false) }
@@ -51,6 +52,9 @@ internal fun ModelPicker(
             }
         }
     }
+    if (hasPlatrix) {
+        Text("انتخاب فایل فقط برای مدل تک‌مرحله‌ای جایگزین است. مدل‌های داخلی Platrix تغییر نمی‌کنند.")
+    }
     Text(when {
         installing -> "بررسی مدل…"
         localArtifactInvalid -> "فایل قبلی معتبر نیست؛ می‌توانید فایل آفلاین مجاز و مطابق قرارداد را انتخاب کنید."
@@ -64,7 +68,7 @@ internal fun ModelPicker(
     // invalid private file there too. The installer still enforces the pin.
     OutlinedButton(enabled = LocalModel.activationAllowed && !busy && !installing,
         onClick = { picker.launch(arrayOf("*/*")) }) {
-        Text(modelPickerActionLabel(present, localArtifactInvalid))
+        Text(if (hasPlatrix) "انتخاب فایل مدل تک‌مرحله‌ای" else modelPickerActionLabel(present, localArtifactInvalid))
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

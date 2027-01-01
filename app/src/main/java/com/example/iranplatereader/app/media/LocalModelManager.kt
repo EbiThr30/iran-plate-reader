@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun LocalModelManager(busy: Boolean) {
     val context = LocalContext.current.applicationContext
+    val inventory = remember(context) { BundledModels.inventory(context) }
     var reload by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf<LocalModelStatus?>(null) }
     var internalActive by remember { mutableStateOf(false) }
@@ -34,15 +35,15 @@ internal fun LocalModelManager(busy: Boolean) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("وضعیت مدل آفلاین", style = MaterialTheme.typography.titleMedium)
         LocalModelStatusContent(busy, status)
-        if (BundledModels.present(context)) {
-            Text("مدل داخلی Platrix · Dibachain")
-            listOf(BundledModels.detector, BundledModels.reader).forEach { asset ->
-                Text("\u2066${asset.name} · ${asset.size} B · SHA256 ${asset.digest.take(12)}\u2069")
-            }
-            Text("اولویت با مدل داخلی است. فایل نصب‌شده در صورت نبودن یا خرابی مدل داخلی استفاده می‌شود.")
+        if (inventory.isNotEmpty()) {
+            PlatrixInventory(inventory, !busy && status == LocalModelStatus.RUNTIME_VERIFIED && internalActive)
         }
         if (!busy) when (status) {
-            LocalModelStatus.RUNTIME_VERIFIED -> Text(if (internalActive) "مدل داخلی فعال" else "مدل نصب‌شدهٔ مالک")
+            LocalModelStatus.RUNTIME_VERIFIED -> Text(when {
+                internalActive -> "مدل داخلی فعال"
+                inventory.isNotEmpty() -> "فقط مدل تک‌مرحله‌ای جایگزین آزمون را گذراند. Platrix فعال نیست."
+                else -> "مدل نصب‌شدهٔ مالک"
+            })
             LocalModelStatus.LOCAL_INVALID -> Text("مدل نامعتبر")
             LocalModelStatus.ABSENT -> Text("بدون مدل")
             else -> Unit
@@ -86,4 +87,26 @@ internal fun LocalModelStatusContent(busy: Boolean, status: LocalModelStatus?) {
     }
     OperationalStatusPanel(title, detail, modifier = Modifier.testTag("model_status"),
         tone = tone, announceChanges = true)
+}
+
+@Composable
+internal fun PlatrixInventory(names: Set<String>, verified: Boolean) {
+    val pair = listOf(BundledModels.detector, BundledModels.reader)
+    val ready = verified && pair.all { it.name in names }
+    Text("مدل داخلی Platrix · Dibachain", style = MaterialTheme.typography.titleMedium)
+    pair.forEach { asset ->
+        val role = if (asset == BundledModels.detector) "تشخیص محل پلاک • YOLO" else "خواندن نویسه‌ها • CRNN"
+        val state = when {
+            asset.name !in names -> "فایل موجود نیست"
+            ready -> "هش و اجرای آزمایشی تأیید شد"
+            else -> "فایل موجود است"
+        }
+        Column(Modifier.fillMaxWidth().testTag("platrix_" + asset.name)) {
+            Text(role, style = MaterialTheme.typography.titleSmall)
+            Text(state)
+            Text("\u2066${asset.name}\u2069", style = MaterialTheme.typography.bodySmall)
+            if (ready) Text("\u2066${asset.size} B · SHA-256 ${asset.digest.take(12)}…\u2069",
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
