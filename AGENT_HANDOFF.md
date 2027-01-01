@@ -2,7 +2,7 @@
 
 ## Resume on integration/ET-final-completion
 
-**Engineering candidate. Final release blocked.** Continue on this branch. Before editing, fetch origin, inspect status and compare HEAD with origin/main. The last verified implementation was `222ed6aa070a645e0d1cee6c7f0184e12ed25829` against main `b1d1efa`. Check newer runs separately.
+**Engineering candidate. Final release blocked.** Continue on this branch. Before editing, fetch origin, inspect status and compare HEAD with origin/main. The last verified app implementation was `fbe694031528b4b6f2a0af2f8461950a92662fc8` against main `b1d1efa`. Check newer runs separately.
 
 ### Selected offline pair
 
@@ -17,7 +17,7 @@ The detector is the primary bundled choice despite its filename. It produced non
 
 ### Verified baseline and next work
 
-[Android CI #277](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53151661339) passed with 412 JVM tests and 73 + 14 synthetic emulator tests. Both APKs were weight-free. Local Python suites passed 40 + 20 + 38 tests. Recheck with:
+[Android CI #279](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53155760623) passed with 415 JVM tests and 73 + 14 synthetic emulator tests. Both APKs were weight-free. Local Python suites passed 47 + 20 + 38 tests. The [real-weight host smoke](docs/BUNDLED_PLATRIX.md#optional-host-test-with-real-weights-and-synthetic-cards) at 29512fe persisted eight pending proposals in the right fields, but only four matched the single synthetic label. Keep manual review and collect independent evidence before tuning. Recheck with:
 
 ```sh
 python3 tools/check_android_model.py
@@ -26,7 +26,7 @@ for suite in tools data-collection/tests benchmark/tests; do
 done
 ```
 
-1. On the owner's computer follow [the private build guide](docs/BUNDLED_PLATRIX.md). Hosted packaging stopped at CODEX_CI. Preserve that guard. Retain the private verification receipt, signer and APK hash locally. No verified private APK exists in this handoff.
+1. Run `python3 tools/check_repository_hygiene.py --staged` before committing. On the owner's computer follow [the private build guide](docs/BUNDLED_PLATRIX.md). Hosted packaging stopped at CODEX_CI. Preserve that guard. Retain the private verification receipt, signer and APK hash locally. No verified private APK exists in this handoff.
 2. Follow [the Persian S21 checklist](docs/S21_ACCEPTANCE_FA.md). ADB saw no device. Confirm both stages without legacy fallback, measure exposure, latency and PSS, then verify Excel/ZIP recovery after process death.
 3. Collect the independent labeled holdout and run both benchmark commands in the guide. Day and night each have zero measured samples. No error-rate claim is supported.
 4. Keep versionCode 1 until the issuance inventory is available. Record subsequent evidence by revision and keep unresolved rights visible before any release decision.
