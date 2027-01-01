@@ -7,7 +7,7 @@ Baseline: `d27cca7`; scope: personal, non-commercial, offline Android engineerin
 | Field | Existing implementation / evidence |
 |---|---|
 | Candidate | `iran_lpr_yolov8_640.onnx` (owner-supplied Iranian plate + glyph detector; not a whole-vehicle detector) |
-| Provenance | Candidate documented in [MODEL_GATE_DECISION](MODEL_GATE_DECISION.md); upstream weight and dataset rights not verified |
+| Provenance | Candidate documented in [MODEL_GATE_DECISION](MODEL_GATE_DECISION.md); publisher metadata now confirms the identical SHA-256 (see [model research](MODEL_CANDIDATES_RESEARCH.md)); upstream weight and dataset rights not verified |
 | Exact pin | `548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd` |
 | File cap | 16,000,000 bytes. Actual graph metadata, operator compatibility and host inference belong to the separate principal integration report; no weight file opened by this specialist. |
 | Android | Android 10+ (minSdk 29), ONNX Runtime Android dependency 1.22.0, CPU (two intra-op threads); no GPU execution provider selected |
