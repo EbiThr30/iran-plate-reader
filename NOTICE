@@ -10,16 +10,29 @@ text is bundled at `app/src/main/assets/licenses/vazirmatn-ofl.txt`. Source:
 https://github.com/rastikerdar/vazirmatn at commit
 `6e553e33489a8f9dfaccc76860a2e3f3c1e66de7`; font files are unmodified.
 
-Planned entries: Gradle/Android/Kotlin dependencies (P0 step 0.4), model weights and datasets (P4+).
+Planned entries: Gradle/Android/Kotlin dependencies (P0 step 0.4).
 
-Owner-local Pelak Test only, no redistribution. Source Dibachain / AliAkrami1375
+Platrix two-stage assets for personal, non-commercial owner use only
+Publisher Dibachain / AliAkrami1375
 https://huggingface.co/Dibachain/Platrix/tree/7684c9c53e82d6a4a97e96798b8262d9b713ab37
-The card declares MIT. The detector graph explicitly declares Ultralytics AGPL-3.0
-(https://www.gnu.org/licenses/agpl-3.0.html). Treat it as AGPL for personal use.
-Dataset rights and redistribution clearance are not independently established.
+Source files are at the repository root. APK paths follow below.
+
+Plate YOLO fallback detector — the verified ONNX license metadata declares
+AGPL-3.0 (https://ultralytics.com/license, https://www.gnu.org/licenses/agpl-3.0.html).
+CRNN OCR reader — the upstream model card declares MIT for the repository.
+No license key was found in the reader's ONNX custom metadata. The card's
+MIT tag does not resolve the detector conflict or independently clear either
+weight. The MIT text below is preserved from the upstream attribution.
+
+The declarations were checked against that revision. Independent grants for
+the weights and training/evaluation datasets, provenance, redistribution and
+commercial use remain unverified. Public distribution and commercial use are
+blocked pending evidence for both models, data and applicable obligations.
+Owner risk acceptance is not legal clearance. Never upload the private APK.
+
 SHA-256, bytes, asset
-a6974fcb0a79755c270d50f1ebefd4d96d765c879a29051a19aac00dfda8b5af 12265080 models/plate_yolo_fallback.onnx
-45f8c45f29eb1ee91f6274cb8d9c328da1a2050ea7d8596bae61f4a6b9f9fb1e 10452525 models/ocr_crnn.onnx
+a6974fcb0a79755c270d50f1ebefd4d96d765c879a29051a19aac00dfda8b5af 12265080 assets/models/plate_yolo_fallback.onnx
+45f8c45f29eb1ee91f6274cb8d9c328da1a2050ea7d8596bae61f4a6b9f9fb1e 10452525 assets/models/ocr_crnn.onnx
 65a5b7dcb24234c6ea02cc93d58e8d9ef8e469f670f25f44d6b9cc8b2e2670bc 182 ocr_crnn.labels.json (alphabet embedded in code)
 
 MIT License
