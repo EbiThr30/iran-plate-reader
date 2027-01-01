@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from io import BytesIO
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from check_android_model import check_apk, label_manifest_names, ROOT, LABEL_MANIFEST, PRIVATE_MODEL_ASSET, MAX_MODEL_BYTES
+from check_android_model import PLATRIX, check_apk, label_manifest_names, ROOT, LABEL_MANIFEST, LEGACY_ASSET, MAX_MODEL_BYTES
 
 
 class PackagedRuntimeTest(unittest.TestCase):
@@ -26,6 +26,32 @@ class PackagedRuntimeTest(unittest.TestCase):
             for path, data in entries:
                 apk.writestr(path, data)
         return blob
+
+    def test_two_stage_contract(self):
+        entries = list(zip(PLATRIX, [b"detector", b"reader"]))
+        self.assertEqual(len(entries), 2)
+        pins = {path: (len(data), hashlib.sha256(data).hexdigest()) for path, data in entries}
+        with patch("check_android_model.PLATRIX", pins):
+            check_apk(self.apk(entries=reversed(entries)), private_model=True)
+            for kwargs in ({}, {"legacy_model": True}, {"legacy_model": True, "private_model": True}):
+                with self.assertRaises(ValueError):
+                    check_apk(self.apk(entries=entries), **kwargs)
+            for i, (path, data) in enumerate(entries):
+                other = [entries[1-i]]
+                for replacement, error in [([], "exact pinned"), ([(path, b"")], "size"),
+                                           ([(path, data+b"x")], "size"),
+                                           ([(path, b"x"*len(data))], "SHA-256")]:
+                    with self.subTest(path=path, error=error), self.assertRaisesRegex(ValueError, error):
+                        check_apk(self.apk(entries=other+replacement), private_model=True)
+            for extra in (LEGACY_ASSET, "res/raw/other.ONNX", "assets/models/hidden.bin"):
+                with self.assertRaises(ValueError):
+                    check_apk(self.apk(entries=entries, extra=extra), private_model=True)
+            with self.assertRaisesRegex(ValueError, "missing native"):
+                check_apk(self.apk(entries=entries, skip="lib/arm64-v8a/libonnxruntime.so"), private_model=True)
+            with self.assertWarns(UserWarning):
+                dup = self.apk(entries=entries + entries[:1])
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                check_apk(dup, private_model=True)
 
     def test_both_native_components_in_each_abi(self):
         check_apk(self.apk())
@@ -49,7 +75,7 @@ class PackagedRuntimeTest(unittest.TestCase):
         check_apk(self.apk(entries=assets))
         fixture = b"synthetic-private-model-fixture"
         with patch("check_android_model.PIN", hashlib.sha256(fixture).hexdigest()):
-            check_apk(self.apk(entries=assets + [(PRIVATE_MODEL_ASSET, fixture)]), private_model=True)
+            check_apk(self.apk(entries=assets + [(LEGACY_ASSET, fixture)]), legacy_model=True)
 
     def test_arbitrary_renamed_asset_is_rejected_in_both_modes(self):
         fixture = b"synthetic-private-model-fixture"
@@ -61,8 +87,8 @@ class PackagedRuntimeTest(unittest.TestCase):
                         check_apk(self.apk(entries=[(path, b"other model bytes")]))
                     with self.assertRaisesRegex(ValueError, "Unexpected APK asset"):
                         check_apk(self.apk(entries=[
-                            (PRIVATE_MODEL_ASSET, fixture), (path, b"other model bytes"),
-                        ]), private_model=True)
+                            (LEGACY_ASSET, fixture), (path, b"other model bytes"),
+                        ]), legacy_model=True)
 
     def test_non_asset_weight_suffixes_are_still_rejected(self):
         fixture = b"synthetic-private-model-fixture"
@@ -71,33 +97,33 @@ class PackagedRuntimeTest(unittest.TestCase):
         with patch("check_android_model.PIN", hashlib.sha256(fixture).hexdigest()):
             with self.assertRaisesRegex(ValueError, "exact pinned model asset"):
                 check_apk(self.apk(entries=[
-                    (PRIVATE_MODEL_ASSET, fixture), ("res/raw/model.onnx", b"fixture"),
-                ]), private_model=True)
+                    (LEGACY_ASSET, fixture), ("res/raw/model.onnx", b"fixture"),
+                ]), legacy_model=True)
 
     def test_private_model_requires_exact_pin_and_keeps_native_checks(self):
         # A synthetic byte fixture, never the owner's model. The production digest
         # stays fixed; only this test temporarily supplies the fixture's digest.
         fixture = b"synthetic-private-model-fixture"
-        entries = [(PRIVATE_MODEL_ASSET, fixture)]
+        entries = [(LEGACY_ASSET, fixture)]
         with patch("check_android_model.PIN", hashlib.sha256(fixture).hexdigest()):
-            check_apk(self.apk(entries=entries), private_model=True)
+            check_apk(self.apk(entries=entries), legacy_model=True)
             with self.assertRaisesRegex(ValueError, "weights"):
                 check_apk(self.apk(entries=entries))
             with self.assertRaisesRegex(ValueError, "missing native"):
-                check_apk(self.apk(skip="lib/x86_64/libonnxruntime4j_jni.so", entries=entries), private_model=True)
+                check_apk(self.apk(skip="lib/x86_64/libonnxruntime4j_jni.so", entries=entries), legacy_model=True)
             with self.assertRaisesRegex(ValueError, "SHA-256"):
-                check_apk(self.apk(entries=[(PRIVATE_MODEL_ASSET, fixture + b"!")]), private_model=True)
+                check_apk(self.apk(entries=[(LEGACY_ASSET, fixture + b"!")]), legacy_model=True)
         with self.assertRaisesRegex(ValueError, "SHA-256"):
-            check_apk(self.apk(entries=entries), private_model=True)
+            check_apk(self.apk(entries=entries), legacy_model=True)
 
     def test_private_model_rejects_missing_renamed_and_extra_weights(self):
         fixture = b"synthetic-private-model-fixture"
         for entries in ([], [("assets/iran_lpr_yolov8_640.onnx", fixture)],
                         [("assets/lpi-model//iran-640.onnx", fixture)],
-                        [(PRIVATE_MODEL_ASSET, fixture), ("assets/extra.safetensors", fixture)],
-                        [(PRIVATE_MODEL_ASSET, fixture), ("assets/extra.ONNX", fixture)]):
+                        [(LEGACY_ASSET, fixture), ("assets/extra.safetensors", fixture)],
+                        [(LEGACY_ASSET, fixture), ("assets/extra.ONNX", fixture)]):
             with self.subTest(paths=[key for key, _ in entries]), self.assertRaisesRegex(ValueError, "exact pinned model asset"):
-                check_apk(self.apk(entries=entries), private_model=True)
+                check_apk(self.apk(entries=entries), legacy_model=True)
 
     def test_private_cli_rejects_hosted_environment_before_opening_apk(self):
         env = dict(os.environ, GITHUB_ACTIONS="true")
@@ -112,11 +138,11 @@ class PackagedRuntimeTest(unittest.TestCase):
     def test_private_model_rejects_empty_oversized_and_duplicate_entries(self):
         for data in (b"", b"x" * (MAX_MODEL_BYTES + 1)):
             with self.subTest(size=len(data)), self.assertRaisesRegex(ValueError, "model size"):
-                check_apk(self.apk(entries=[(PRIVATE_MODEL_ASSET, data)]), private_model=True)
+                check_apk(self.apk(entries=[(LEGACY_ASSET, data)]), legacy_model=True)
         with self.assertWarns(UserWarning):
-            duplicate = self.apk(entries=[(PRIVATE_MODEL_ASSET, b"one"), (PRIVATE_MODEL_ASSET, b"two")])
+            duplicate = self.apk(entries=[(LEGACY_ASSET, b"one"), (LEGACY_ASSET, b"two")])
         with self.assertRaisesRegex(ValueError, "Duplicate APK members"):
-            check_apk(duplicate, private_model=True)
+            check_apk(duplicate, legacy_model=True)
 
 
 

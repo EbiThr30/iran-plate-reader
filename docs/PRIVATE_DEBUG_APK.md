@@ -32,7 +32,7 @@ From the repository folder:
 ```powershell
 .\gradlew.bat --no-build-cache --no-configuration-cache --no-scan :app:assemblePrivateDebug "-PlpiPrivateModel=$model"
 if ($LASTEXITCODE -ne 0) { throw 'Private APK build failed; do not use an older output.' }
-python .\tools\check_android_model.py --private-model --apk .\app\build\outputs\apk\privateDebug\app-privateDebug.apk
+python .\tools\check_android_model.py --legacy-model --apk .\app\build\outputs\apk\privateDebug\app-privateDebug.apk
 if ($LASTEXITCODE -ne 0) { throw 'Private APK verification failed.' }
 Get-FileHash -Algorithm SHA256 .\app\build\outputs\apk\privateDebug\app-privateDebug.apk
 ```
@@ -88,7 +88,7 @@ $apk = '.\app\build\outputs\apk\privatePelakTest\app-privatePelakTest.apk'
 $aapt = "$env:ANDROID_HOME\build-tools\36.0.0\aapt.exe"
 python .\tools\check_apk_identity.py --aapt $aapt --identity pelak-test --apk $apk
 if ($LASTEXITCODE -ne 0) { throw 'Private Pelak Test identity invalid; do not install.' }
-python .\tools\check_android_model.py --private-model --apk $apk
+python .\tools\check_android_model.py --legacy-model --apk $apk
 if ($LASTEXITCODE -ne 0) { throw 'Private Pelak Test APK validation failed; do not install.' }
 Get-FileHash -Algorithm SHA256 $apk
 ```

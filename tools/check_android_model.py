@@ -13,7 +13,11 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 PIN = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
 WEIGHTS = {".onnx", ".pt", ".pth", ".tflite", ".h5", ".pb", ".ort", ".safetensors", ".ckpt", ".torchscript"}
-PRIVATE_MODEL_ASSET = "assets/lpi-model/iran-640.onnx"
+LEGACY_ASSET = "assets/lpi-model/iran-640.onnx"
+PLATRIX = {
+    "assets/models/plate_yolo_fallback.onnx": (12265080, "a6974fcb0a79755c270d50f1ebefd4d96d765c879a29051a19aac00dfda8b5af"),
+    "assets/models/ocr_crnn.onnx": (10452525, "45f8c45f29eb1ee91f6274cb8d9c328da1a2050ea7d8596bae61f4a6b9f9fb1e"),
+}
 ALLOWED_APK_ASSETS = {
     "assets/licenses/vazirmatn-ofl.txt",
     "assets/dexopt/baseline.prof",
@@ -50,6 +54,12 @@ def label_manifest_names(path):
 def check_sources(root):
     model = (root / "app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt").read_text(encoding="utf-8")
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
+    bundled = (root / "app/src/main/java/com/example/iranplatereader/app/media/BundledModels.kt").read_text(encoding="utf-8")
+    for asset, (size, pin) in PLATRIX.items():
+        name = PurePosixPath(asset).name
+        require(f'"{name}" to "{pin}"' in gradle, f"Gradle pin mismatch: {asset}")
+        require(f'PinnedAsset("{name}", {size}, "{pin}")' in " ".join(bundled.split()),
+                f"Runtime contract mismatch: {asset}")
     require(f'const val DIGEST = "{PIN}"' in model, "Runtime pin changed")
     require(f'val pinnedModelSha256 = "{PIN}"' in gradle, "Gradle pin changed")
     require("MODEL_RIGHTS_REVIEWED = true" in model, "Check the owner activation decision")
@@ -75,18 +85,20 @@ def check_sources(root):
             require(path.suffix.lower() not in {".zip", ".tar", ".gz", ".7z"}, f"Dataset archive in {rel}")
 
 
-def check_apk(apk, *, private_model=False):
-    """Private mode admits exactly the pinned asset; all normal APK checks reject weights."""
+def check_apk(apk, *, private_model=False, legacy_model=False):
+    """Default to weight-free. Never infer the expected mode from APK contents."""
+    require(not (private_model and legacy_model), "Conflicting model modes")
+    expected = PLATRIX if private_model else ({LEGACY_ASSET: (None, PIN)} if legacy_model else {})
     with ZipFile(apk) as package:
         names = package.namelist()
         require(len(names) == len(set(names)), "Duplicate APK members")
         files = [PurePosixPath(n) for n in names]
         weight_names = [name for name, path in zip(names, files) if path.suffix.lower() in WEIGHTS]
-        if private_model:
-            require(weight_names == [PRIVATE_MODEL_ASSET], "Private APK must contain only the exact pinned model asset")
+        if expected:
+            require(set(weight_names) == set(expected), "Private APK must contain only the exact pinned model asset")
         else:
             require(not weight_names, "Unexpected model weights in APK")
-        allowed_assets = ALLOWED_APK_ASSETS | ({PRIVATE_MODEL_ASSET} if private_model else set())
+        allowed_assets = ALLOWED_APK_ASSETS | set(expected)
         allowed_dirs = {
             str(parent) + "/"
             for asset in allowed_assets
@@ -97,8 +109,9 @@ def check_apk(apk, *, private_model=False):
             if path.parts[:1] == ("assets",):
                 require(info.filename in (allowed_dirs if info.is_dir() else allowed_assets),
                         f"Unexpected APK asset: {info.filename}")
-        if private_model:
-            info = package.getinfo(PRIVATE_MODEL_ASSET)
+        for asset, (size, pin) in expected.items():
+            info = package.getinfo(asset)
+            require(size is None or info.file_size == size, f"Invalid private model size: {asset}")
             require(not info.is_dir() and 0 < info.file_size <= MAX_MODEL_BYTES, "Invalid private model size")
             digest = hashlib.sha256()
             total = 0
@@ -110,7 +123,7 @@ def check_apk(apk, *, private_model=False):
                     require(total <= MAX_MODEL_BYTES, "Invalid private model size")
                     digest.update(block)
             require(total == info.file_size and total > 0, "Invalid private model size")
-            require(digest.hexdigest() == PIN, "Private model SHA-256 does not match the pinned candidate")
+            require(digest.hexdigest() == pin, f"Private model SHA-256 mismatch: {asset}")
         for abi in ("arm64-v8a", "x86_64"):
             libs = {p.name for p in files if p.parent == PurePosixPath("lib", abi)}
             require(NATIVE <= libs, f"{abi} missing native ONNX libraries: {sorted(NATIVE - libs)}")
@@ -119,19 +132,28 @@ def check_apk(apk, *, private_model=False):
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--apk", type=Path)
-    parser.add_argument("--private-model", action="store_true", help="Owner-local private debug APK only; require pinned bundled asset")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--private-model", action="store_true", help="Require both pinned Platrix assets")
+    modes.add_argument("--legacy-model", action="store_true", help="Require the single legacy owner asset")
     args = parser.parse_args()
-    if args.private_model and args.apk is None:
-        parser.error("--private-model requires --apk")
-    if args.private_model and HOSTED_ENV_MARKERS & os.environ.keys():
+    owner = args.private_model or args.legacy_model
+    if owner and args.apk is None:
+        parser.error("Owner modes require --apk")
+    if owner and HOSTED_ENV_MARKERS & os.environ.keys():
         parser.error("Private APK verification is permitted only on the owner's local computer")
     check_sources(ROOT)
     print("Source checks passed. Owner installation enabled. No weights or data archives found.")
     if args.apk is not None:
-        check_apk(args.apk, private_model=args.private_model)
+        check_apk(args.apk, private_model=args.private_model, legacy_model=args.legacy_model)
         print("APK includes ONNX Runtime and JNI for arm64-v8a and x86_64.")
-        if args.private_model:
-            print(f"Private owner-only model asset verified: {PRIVATE_MODEL_ASSET}; SHA-256 {PIN}.")
+        if owner:
+            with args.apk.open("rb") as apk:
+                digest = hashlib.sha256()
+                for block in iter(lambda: apk.read(65536), b""):
+                    digest.update(block)
+                print(args.apk, apk.tell(), "bytes SHA-256", digest.hexdigest())
+            for asset, (size, pin) in (PLATRIX if args.private_model else {LEGACY_ASSET: (None, PIN)}).items():
+                print(asset, size if size else "legacy", "SHA-256", pin)
             print("Do not distribute or upload this APK.")
         else:
             print("No plate model bundled.")
