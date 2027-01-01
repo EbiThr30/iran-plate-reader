@@ -1,0 +1,7 @@
+# Use Python 3.11 or 3.12. Install the GPU-specific torch wheel first.
+numpy==2.3.5
+Pillow==13.0.0
+fonttools==4.61.1
+onnx==1.17.0
+onnxruntime==1.22.0
+torch==2.5.1
