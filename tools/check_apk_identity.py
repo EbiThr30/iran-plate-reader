@@ -18,13 +18,14 @@ def check_badging(output, identity):
     lines = output.splitlines()
     packages = [m.group(1) for line in lines if (m := re.match(r"^package: name='([^']+)'(?:\s|$)", line))]
     labels = [m.group(1) for line in lines if (m := re.fullmatch(r"application-label:'([^']*)'", line))]
-    launchers = [m for line in lines if (m := re.match(r"^launchable-activity: name='([^']+)' label='([^']*)'(?:\s|$)", line))]
+    launcher_lines = [line for line in lines if line.startswith("launchable-activity:")]
+    launchers = [m for line in launcher_lines if (m := re.match(r"^launchable-activity:\s+name='([^']+)'\s+label='([^']*)'(?:\s|$)", line))]
     if packages != [package]:
         raise ValueError(f"APK package ID does not match expected {package}")
     if labels != [label]:
         raise ValueError(f"APK default application label does not match expected {label}")
     # Activity-specific label may be empty (inherit application label) or identical.
-    if len(launchers) != 1 or launchers[0].group(1) != ACTIVITY or launchers[0].group(2) not in ("", label):
+    if len(launcher_lines) != 1 or len(launchers) != 1 or launchers[0].group(1) != ACTIVITY or launchers[0].group(2) not in ("", label):
         raise ValueError("APK launcher activity or label is unexpected")
     return package, label
 

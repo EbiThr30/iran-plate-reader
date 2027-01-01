@@ -23,6 +23,13 @@ class ApkIdentityTest(unittest.TestCase):
                 self.assertEqual((package, label), check_badging(badging(package, label), variant))
                 self.assertEqual((package, label), check_badging(badging(package, label, label), variant))
 
+    def test_aapt36_actual_whitespace_and_invalid_extra_launcher(self):
+        # Android build-tools 36 emits two spaces before the inherited label.
+        actual = badging(MAIN_PACKAGE, "Iranian Plate Reader").replace("' label=", "'  label=")
+        self.assertEqual((MAIN_PACKAGE, "Iranian Plate Reader"), check_badging(actual, "main"))
+        with self.assertRaises(ValueError):
+            check_badging(actual + "launchable-activity: unexpected\n", "main")
+
     def test_identity_collision_and_wrong_label_rejected(self):
         for output in (badging(MAIN_PACKAGE, "Pelak Test"), badging(TEST_PACKAGE, "Iranian Plate Reader"),
                        badging(TEST_PACKAGE + ".other", "Pelak Test"), badging(TEST_PACKAGE, "Pelak Test", "Iranian Plate Reader"),
