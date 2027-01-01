@@ -38,6 +38,42 @@ class PackagedRuntimeTest(unittest.TestCase):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "weights"):
                 check_apk(self.apk(extra=path))
 
+    def test_expected_app_and_android_runtime_assets_are_allowed(self):
+        assets = [
+            ("assets/", b""),
+            ("assets/licenses/", b""),
+            ("assets/licenses/vazirmatn-ofl.txt", b"license"),
+            ("assets/dexopt/baseline.prof", b"profile"),
+            ("assets/dexopt/baseline.profm", b"profile metadata"),
+        ]
+        check_apk(self.apk(entries=assets))
+        fixture = b"synthetic-private-model-fixture"
+        with patch("check_android_model.PIN", hashlib.sha256(fixture).hexdigest()):
+            check_apk(self.apk(entries=assets + [(PRIVATE_MODEL_ASSET, fixture)]), private_model=True)
+
+    def test_arbitrary_renamed_asset_is_rejected_in_both_modes(self):
+        fixture = b"synthetic-private-model-fixture"
+        with patch("check_android_model.PIN", hashlib.sha256(fixture).hexdigest()):
+            for path in ("assets/renamed.data", "assets/nested/model", "assets/dexopt/extra.prof",
+                         "assets//licenses/vazirmatn-ofl.txt"):
+                with self.subTest(path=path):
+                    with self.assertRaisesRegex(ValueError, "Unexpected APK asset"):
+                        check_apk(self.apk(entries=[(path, b"other model bytes")]))
+                    with self.assertRaisesRegex(ValueError, "Unexpected APK asset"):
+                        check_apk(self.apk(entries=[
+                            (PRIVATE_MODEL_ASSET, fixture), (path, b"other model bytes"),
+                        ]), private_model=True)
+
+    def test_non_asset_weight_suffixes_are_still_rejected(self):
+        fixture = b"synthetic-private-model-fixture"
+        with self.assertRaisesRegex(ValueError, "weights"):
+            check_apk(self.apk(entries=[("res/raw/model.ONNX", b"fixture")]))
+        with patch("check_android_model.PIN", hashlib.sha256(fixture).hexdigest()):
+            with self.assertRaisesRegex(ValueError, "exact pinned model asset"):
+                check_apk(self.apk(entries=[
+                    (PRIVATE_MODEL_ASSET, fixture), ("res/raw/model.onnx", b"fixture"),
+                ]), private_model=True)
+
     def test_private_model_requires_exact_pin_and_keeps_native_checks(self):
         # A synthetic byte fixture, never the owner's model. The production digest
         # stays fixed; only this test temporarily supplies the fixture's digest.

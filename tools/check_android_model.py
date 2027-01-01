@@ -14,6 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 PIN = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
 WEIGHTS = {".onnx", ".pt", ".pth", ".tflite", ".h5", ".pb", ".ort", ".safetensors", ".ckpt", ".torchscript"}
 PRIVATE_MODEL_ASSET = "assets/lpi-model/iran-640.onnx"
+ALLOWED_APK_ASSETS = {
+    "assets/licenses/vazirmatn-ofl.txt",
+    "assets/dexopt/baseline.prof",
+    "assets/dexopt/baseline.profm",
+}
 MAX_MODEL_BYTES = 16_000_000
 HOSTED_ENV_MARKERS = {"CI", "GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITLAB_CI", "JENKINS_URL",
                       "TF_BUILD", "BUILD_BUILDID", "TEAMCITY_VERSION", "CIRCLECI", "CODEX_CI"}
@@ -79,6 +84,20 @@ def check_apk(apk, *, private_model=False):
         weight_names = [name for name, path in zip(names, files) if path.suffix.lower() in WEIGHTS]
         if private_model:
             require(weight_names == [PRIVATE_MODEL_ASSET], "Private APK must contain only the exact pinned model asset")
+        else:
+            require(not weight_names, "Unexpected model weights in APK")
+        allowed_assets = ALLOWED_APK_ASSETS | ({PRIVATE_MODEL_ASSET} if private_model else set())
+        allowed_dirs = {
+            str(parent) + "/"
+            for asset in allowed_assets
+            for parent in PurePosixPath(asset).parents
+            if parent != PurePosixPath(".")
+        }
+        for info, path in zip(package.infolist(), files):
+            if path.parts[:1] == ("assets",):
+                require(info.filename in (allowed_dirs if info.is_dir() else allowed_assets),
+                        f"Unexpected APK asset: {info.filename}")
+        if private_model:
             info = package.getinfo(PRIVATE_MODEL_ASSET)
             require(not info.is_dir() and 0 < info.file_size <= MAX_MODEL_BYTES, "Invalid private model size")
             digest = hashlib.sha256()
@@ -92,8 +111,6 @@ def check_apk(apk, *, private_model=False):
                     digest.update(block)
             require(total == info.file_size and total > 0, "Invalid private model size")
             require(digest.hexdigest() == PIN, "Private model SHA-256 does not match the pinned candidate")
-        else:
-            require(not weight_names, "Unexpected model weights in APK")
         for abi in ("arm64-v8a", "x86_64"):
             libs = {p.name for p in files if p.parent == PurePosixPath("lib", abi)}
             require(NATIVE <= libs, f"{abi} missing native ONNX libraries: {sorted(NATIVE - libs)}")

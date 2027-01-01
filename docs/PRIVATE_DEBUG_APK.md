@@ -51,8 +51,13 @@ The packaging task reads a maximum of 16,000,001 bytes and only writes the exact
 SHA-pinned, nonempty candidate (at most 16,000,000 bytes) to the generated asset path
 `assets/lpi-model/iran-640.onnx` in this private APK. The private APK verifier independently
 hashes the packaged bytes and rejects missing, additional, renamed, duplicate, oversized or
-incorrect model entries; it also checks the existing ONNX Runtime and JNI libraries for
-both arm64-v8a and x86_64. This is a package-integrity check, not an inference test.
+incorrect model entries. Both APK modes allow only the app's font license and Android's
+`dexopt/baseline.prof` and `dexopt/baseline.profm` assets; private mode additionally allows
+the exact pinned model path. Other asset paths are rejected regardless of extension, and
+weight-file suffix checks remain in force outside assets. This path allowlist does not
+inspect the contents of the other allowed assets or detect renamed weights outside assets.
+The verifier also checks the existing ONNX Runtime and JNI libraries for both arm64-v8a and
+x86_64. This is a package-integrity check, not an inference test.
 
 ## Install and test privately
 
@@ -99,7 +104,8 @@ Remove the `-PlpiPrivateModel` argument. Build and verify the ordinary debug var
 python .\tools\check_android_model.py --apk .\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-The normal verifier rejects any recognized model weights, including the private asset.
+The normal verifier rejects unlisted assets and recognized model-weight suffixes, including
+the private asset.
 The ordinary APK no longer contains model weights, but does not erase any model already
 installed in the app's private data on the owner's device. If no private output is needed
 anymore, run a separate `:app:clean` invocation without the property to remove generated
