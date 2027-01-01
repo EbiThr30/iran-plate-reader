@@ -81,8 +81,16 @@ internal fun DuplicateReviewPanel(database: PlateReaderDatabase, inMemory: Boole
                 ReviewNotice(reason)
                 pair.overlap?.let { ReviewSupportingText(if (it) "بازه‌های زمان منبع هم‌پوشانی دارند."
                     else "بازه‌های زمان منبع هم‌پوشانی ندارند.") }
-                DuplicateRecordCard("رکورد اول", pair.first)
-                DuplicateRecordCard("رکورد دوم", pair.second)
+                var ready by remember(pair) { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(pair) {
+                    ready = try { workflow.comparisonReady(pair) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { false }
+                }
+                if (ready == null) ReviewNotice("در حال بررسی تطابق تصاویر…")
+                if (ready == false) ReviewNotice("تطابق فریم و برش با رکوردها تأیید نشد. تصاویر و تصمیم جدید غیرفعال‌اند.", warning = true)
+                DuplicateRecordCard("رکورد اول", pair.first, ready == true)
+                DuplicateRecordCard("رکورد دوم", pair.second, ready == true)
                 ReviewSupportingText("ویژگی ظاهری خودکار خودرو موجود نیست؛ تصاویر را دستی مقایسه کنید.")
                 ReviewStateForPair(pair)
                 if (pair.audit.isNotEmpty()) {
@@ -97,7 +105,7 @@ internal fun DuplicateReviewPanel(database: PlateReaderDatabase, inMemory: Boole
                     OutlinedButton(onClick = { confirm = DuplicateDecision.UNDO }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("duplicate_undo")) {
                         Text("بازگردانی تصمیم")
                     }
-                } else if (pair.currentMatch) {
+                } else if (pair.currentMatch && ready == true) {
                     Button(onClick = { confirm = DuplicateDecision.MERGE }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("duplicate_merge")) {
                         Text("ادغام منطقی (حفظ هر دو رکورد)")
                     }
@@ -105,7 +113,7 @@ internal fun DuplicateReviewPanel(database: PlateReaderDatabase, inMemory: Boole
                         Text("مستقل نگه‌دار")
                     }
                 }
-                confirm?.let { action ->
+                confirm?.takeIf { it == DuplicateDecision.UNDO || ready == true }?.let { action ->
                     ReviewNotice("ثبت تصمیم: ${decisionLabel(action)}؟ هیچ تصویر یا رکورد اصلی حذف نمی‌شود.", warning = true)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
@@ -162,7 +170,7 @@ private fun decisionLabel(action: DuplicateDecision): String = when (action) {
 }
 
 @Composable
-private fun DuplicateRecordCard(title: String, value: DuplicateRecord) {
+private fun DuplicateRecordCard(title: String, value: DuplicateRecord, showEvidence: Boolean) {
     val record = value.record
     ReviewPanel(title) {
         Text(reviewCardPlateLabel(record.plate, record.result != null, record.result?.originalOcrText),
@@ -181,7 +189,7 @@ private fun DuplicateRecordCard(title: String, value: DuplicateRecord) {
         ReviewStateLabel(record.entry.reviewStatus)
         ReviewSupportingText("تخلف: ${record.violation ?: "ثبت نشده"}")
         ReviewSupportingText("نشانی: ${record.address ?: "ثبت نشده"}")
-        record.result?.frameImageId?.let { EvidencePreview(it, "فریم کامل") } ?: ReviewSupportingText("فریم کامل موجود نیست.")
-        record.result?.cropImageId?.let { EvidencePreview(it, "برش پلاک", offerContrast = true) } ?: ReviewSupportingText("برش پلاک موجود نیست.")
+        if (showEvidence) record.result?.frameImageId?.let { EvidencePreview(it, "فریم کامل") } ?: ReviewSupportingText("فریم کامل موجود نیست.")
+        if (showEvidence) record.result?.cropImageId?.let { EvidencePreview(it, "برش پلاک", offerContrast = true) } ?: ReviewSupportingText("برش پلاک موجود نیست.")
     }
 }

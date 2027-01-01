@@ -131,6 +131,32 @@ internal class DuplicateWorkflow(
     private val database: PlateReaderDatabase,
     private val store: DuplicateAuditStore = DuplicateAuditStore(context),
 ) : Closeable {
+    private val evidence = com.example.iranplatereader.app.media.EvidenceStore(context)
+
+    // A manually entered pair without image references can still be reviewed.
+    // For captured pairs, require each archive to bind its own frame AND crop.
+    private suspend fun bound(record: ReviewRecord): Boolean {
+        val result = record.result ?: return record.entry.vehicleResultId == null
+        if (result.trackId != record.entry.trackId || result.id != record.entry.vehicleResultId) return false
+        val observation = result.selectedObservationId?.let { database.plateObservationDao().findById(it) }
+            ?: return false
+        if (observation.trackId != result.trackId) return false
+        val pair = evidence.archivedPair(observation.id, observation.trackId, observation.timestampTicks)
+            ?: return false
+        return result.frameImageId == pair.first.toString() && result.cropImageId == pair.second.toString() &&
+            verifyReviewEvidence(evidence, result, observation).approvable
+    }
+
+    private suspend fun consistent(pair: DuplicatePair): Boolean {
+        val records = listOf(pair.first.record, pair.second.record)
+        val ids = records.flatMap { listOfNotNull(it.result?.frameImageId, it.result?.cropImageId) }
+        return ids.distinct().size == ids.size && records.all { bound(it) }
+    }
+
+    suspend fun comparisonReady(pair: DuplicatePair): Boolean = withContext(Dispatchers.IO) {
+        evidence.keepImagesDuringExport { consistent(pair) }
+    }
+
     override fun close() = store.close()
 
     // Use one consistent Room transaction, pre-load all result/track maps per project.
@@ -170,14 +196,17 @@ internal class DuplicateWorkflow(
         withContext(Dispatchers.IO) {
             // Validate the exact displayed data and last audit decision within a Room read transaction.
             // A decision never edits Room itself; later edits don't silently rewrite existing audit history.
-            database.withTransaction {
-                val records = records()
-                val current = snapshot(records)
-                val pair = current.pair(expected.key)
-                require(pair == expected) { "Review data changed; reload comparison" }
-                require(action == DuplicateDecision.UNDO || expected.currentMatch)
-                store.decide(expected.key, expected.latest?.sequence, action, records.map { it.id }.toSet())
-                snapshot(records)
+            evidence.keepImagesDuringExport {
+                if (action != DuplicateDecision.UNDO) require(consistent(expected)) { "Invalid comparison evidence" }
+                database.withTransaction {
+                    val records = records()
+                    val current = snapshot(records)
+                    val pair = current.pair(expected.key)
+                    require(pair == expected) { "Review data changed; reload comparison" }
+                    require(action == DuplicateDecision.UNDO || expected.currentMatch)
+                    store.decide(expected.key, expected.latest?.sequence, action, records.map { it.id }.toSet())
+                    snapshot(records)
+                }
             }
         }
 }

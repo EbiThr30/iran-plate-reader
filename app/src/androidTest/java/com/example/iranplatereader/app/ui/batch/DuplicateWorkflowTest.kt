@@ -174,6 +174,19 @@ class DuplicateWorkflowTest {
                 assertEquals(1L, state.pendingCount)
                 assertEquals(4, state.logicalRecordCount)
                 assertTrue(audit.history().isEmpty()) // discovery cannot merge
+                assertTrue(workflow.comparisonReady(candidate))
+                // Substitute a different valid JPEG with identical dimensions.
+                val original = fixtures[0].result
+                db.vehicleResultDao().upsert(original.copy(cropImageId = fixtures[2].result.cropImageId))
+                val wrong = requireNotNull(workflow.refresh().pair(key))
+                assertFalse(workflow.comparisonReady(wrong))
+                for (choice in listOf(DuplicateDecision.MERGE, DuplicateDecision.KEEP_SEPARATE)) {
+                    val rejected = runCatching { workflow.decide(wrong, choice) }
+                    assertEquals("Invalid comparison evidence", rejected.exceptionOrNull()?.message)
+                }
+                assertTrue(audit.history().isEmpty())
+                db.vehicleResultDao().upsert(original)
+                assertOriginals(db, store)
                 val merged = workflow.decide(candidate, DuplicateDecision.MERGE)
                 assertEquals(3, merged.logicalRecordCount)
                 assertEquals(0L, merged.pendingCount)
