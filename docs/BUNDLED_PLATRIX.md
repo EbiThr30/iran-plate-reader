@@ -63,3 +63,16 @@ On a CPU host, run `python tools/platrix_synthetic.py /tmp/models` with NumPy, P
 Both real graphs passed the pinned direct-buffer blank probe with ONNX Runtime 1.22.0 on a host JVM. Android execution, RAM, lighting, camera control, lifecycle recovery and field accuracy require separate validation. CPU inference uses two intra-op threads. Camera exposure requests 2 ms and ISO 400 bounded to advertised capabilities on supported devices. Fixed exposure may underexpose dark scenes.
 
 The existing manual review policy applies. Voting uses up to ten quality-ranked samples from the most recent fifteen eligible readings in one unique association, with five required. Only aligned eight-slot observations count. Corroboration can update the score of an observed valid candidate, never invent or confirm a plate. The in-memory vote window restarts when the active group is reconstructed. The detector keeps at most 32 boxes after suppression per frame.
+
+## Optional host test with real weights and synthetic cards
+
+Use an external folder containing the two pinned models above and the pinned 1.22.0 JVM jar renamed to `ort.jar`. Use JDK 17 and a configured Android build machine. The opt-in Gradle init script applies the JVM jar only to the debug unit test process. No model is added to an APK. Run this separately from the full suite since it replaces that task's local XML results.
+
+```sh
+PLATRIX_PROBE_DIR=/private/models ./gradlew --no-build-cache --no-configuration-cache \
+  -I tools/platrix-host/init.gradle :app:testDebugUnitTest --tests '*PlatrixHostTest'
+```
+
+With JDK 17, native Robolectric graphics (API 34) and the production Kotlin pipeline at fbe6940, the empty background produced no detections. Eight rendered scales of the **same** synthetic label `12ب34567` produced eight detections. Only scales 1, 2, 5 and 8 matched exactly. Outputs at scales 3, 4, 6 and 7 were `12ب34547`, `17ب34547`, `17ب34567` and `12ع34567`. All eight proposals, including all four mistakes, passed the format and confidence checks. Each was saved in a separate in-memory Room session, split faithfully into the four review fields and left pending review. The test checks the data path. Read its exact count separately. Rendering can vary by host. This repeated synthetic plate cannot establish field accuracy or performance on an Android device.
+
+For a real session, open model management after stopping processing. The most recent Platrix engine reports median and p95 for up to 1024 successful calls per stage in memory. Detector and reader windows count model calls. Prediction includes resizing, detection, cropping, reading and decoding per predict call. Blank probes are excluded. This does not measure camera-to-card latency. See the [S21 checklist](S21_ACCEPTANCE_FA.md).
