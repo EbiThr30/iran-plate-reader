@@ -22,13 +22,31 @@ internal fun LocalModelManager(busy: Boolean) {
     val context = LocalContext.current.applicationContext
     var reload by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf<LocalModelStatus?>(null) }
+    var internalActive by remember { mutableStateOf(false) }
     LaunchedEffect(context, reload, busy) {
         status = null
-        if (!busy) status = withContext(Dispatchers.IO) { LocalModel.checkRuntime(context) }
+        if (!busy) {
+            val checked = withContext(Dispatchers.IO) { LocalModel.checkSource(context) }
+            internalActive = checked.second
+            status = checked.first
+        }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("وضعیت مدل آفلاین", style = MaterialTheme.typography.titleMedium)
         LocalModelStatusContent(busy, status)
+        if (BundledModels.present(context)) {
+            Text("مدل داخلی Platrix · Dibachain")
+            listOf(BundledModels.detector, BundledModels.reader).forEach { asset ->
+                Text("\u2066${asset.name} · ${asset.size} B · SHA256 ${asset.digest.take(12)}\u2069")
+            }
+            Text("اولویت با مدل داخلی است. فایل نصب‌شده در صورت نبودن یا خرابی مدل داخلی استفاده می‌شود.")
+        }
+        if (!busy) when (status) {
+            LocalModelStatus.RUNTIME_VERIFIED -> Text(if (internalActive) "مدل داخلی فعال" else "مدل نصب‌شدهٔ مالک")
+            LocalModelStatus.LOCAL_INVALID -> Text("مدل نامعتبر")
+            LocalModelStatus.ABSENT -> Text("بدون مدل")
+            else -> Unit
+        }
         OutlinedButton(
             enabled = !busy && status != null,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("model_refresh"),
@@ -39,7 +57,7 @@ internal fun LocalModelManager(busy: Boolean) {
             localArtifactInvalid = status == LocalModelStatus.LOCAL_INVALID,
             runtimeFailed = status == LocalModelStatus.RUNTIME_FAILED,
             modelStatus = status,
-            onInstalled = { status = LocalModelStatus.RUNTIME_VERIFIED },
+            onInstalled = { status = null; reload++ },
         )
         OperationalStatusPanel(
             title = "دقت: نامعلوم",

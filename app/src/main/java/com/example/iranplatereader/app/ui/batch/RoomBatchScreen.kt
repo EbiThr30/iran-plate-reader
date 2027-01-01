@@ -312,6 +312,14 @@ internal fun RoomBatchScreen(
                     ReviewStateLabel(record.entry.reviewStatus, prefix = "وضعیت بازبینی این رکورد: ")
                     Text(reviewCardPlateLabel(record.plate, record.result != null, record.result?.originalOcrText),
                         style = MaterialTheme.typography.titleLarge)
+                    if (record.entry.reviewStatus == "needs_review" && record.entry.manualPlateText == null) {
+                        record.result?.let { result ->
+                            val label = if (result.normalizedOcrText.isNullOrBlank()) "مشکوک · نیازمند بازبینی"
+                                else "پیشنهادی / تأیید نشده"
+                            val score = result.confidence?.let { " · امتیاز مدل ${(it * 100).toInt()} از ۱۰۰" }.orEmpty()
+                            ReviewSupportingText(label + score)
+                        }
+                    }
                     reviewPlateOriginLabel(record.entry.manualPlateText, record.result?.plateText,
                         record.result?.normalizedOcrText, record.result?.originalOcrText, record.entry.reviewStatus)
                         ?.let { ReviewSupportingText(it) }
