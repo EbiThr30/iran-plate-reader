@@ -85,6 +85,15 @@ jobs:
               assert tests and all(t.find("skipped") is None for t in tests)
           PY
 
+      - name: Preserve diagnostic JUnit reports on host test failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-test-results
+          path: '**/build/test-results/*/TEST-*.xml'
+          if-no-files-found: ignore
+          retention-days: 2
+
       - name: Record host-tested APK hash and Git revision
         run: |
           mkdir -p host-tested-apk
