@@ -1,0 +1,12 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Temporary prepare clean worktree",
+			"type": "shell",
+			"command": "git fetch origin; git worktree add ..\\pelak-fix fix/plate-reading; git -C ..\\pelak-fix log -2 --oneline; git -C ..\\pelak-fix rm --cached build-40923c1 test-40923c1; git diff --output=..\\pelak-fix.patch -- app/src; git -C ..\\pelak-fix apply ..\\pelak-fix.patch; if ($?) { Remove-Item -LiteralPath ..\\pelak-fix.patch }; Copy-Item -LiteralPath local.properties -Destination ..\\pelak-fix\\local.properties; git -C ..\\pelak-fix status --short; git diff --stat origin/main origin/integration/ET-final-completion",
+			"isBackground": false,
+			"problemMatcher": []
+		}
+	]
+}

@@ -52,6 +52,44 @@ class ScaleRetryTest {
         assertEquals("", IranianYolo.readWithRetry(listOf(small), true) { emptyList() }.single().text)
     }
 
+    @Test fun conflictingFirstPassRetriesWithoutGuessing() {
+        val conflict = glyphs[3].copy(label = 9)
+        val first = listOf(plate) + glyphs + conflict
+        var calls = 0
+        val recovered = IranianYolo.readWithRetry(first, true) { view ->
+            calls++
+            glyphs.map { view.project(it) }
+        }.single()
+        assertEquals(1, calls)
+        assertEquals("12ب34567", recovered.text)
+        assertTrue(recovered.valid)
+
+        for (retry in listOf(glyphs.dropLast(1), glyphs + conflict)) {
+            val unreadable = IranianYolo.readWithRetry(first, true) { view ->
+                retry.map { view.project(it) }
+            }.single()
+            assertEquals("", unreadable.text)
+            assertFalse(unreadable.valid)
+        }
+        assertTrue(IranianYolo.readWithRetry(first, false) { emptyList() }.isEmpty())
+    }
+
+    @Test fun retryAllowsUpToTwelveFirstPassCandidatesButNotMore() {
+        val conflicts = glyphs.take(5).map { it.copy(label = if (it.label == 9) 10 else 9) }
+        var calls = 0
+        val recovered = IranianYolo.readWithRetry(listOf(plate) + glyphs + conflicts.take(4), true) { view ->
+            calls++
+            glyphs.map { view.project(it) }
+        }.single()
+        assertEquals(1, calls)
+        assertTrue(recovered.valid)
+        val unreadable = IranianYolo.readWithRetry(listOf(plate) + glyphs + conflicts, true) {
+            error("more than twelve candidates must not retry")
+        }.single()
+        assertEquals("", unreadable.text)
+        assertFalse(unreadable.valid)
+    }
+
     @Test fun noRetryOnBlankValidAmbiguousOrUnsupportedInput() {
         for (first in listOf(
             emptyList(), glyphs + plate, glyphs.dropLast(1),
