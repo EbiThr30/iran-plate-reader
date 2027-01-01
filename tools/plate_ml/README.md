@@ -37,11 +37,17 @@ The custodian alone runs the baseline, using the original pinned ONNX files in a
 $root = "C:\pelak-data"
 $pin = Read-Host "Custodian freeze SHA-256"
 python tools/plate_ml/pelak_ml.py $root $pin baseline C:\private\models
+$training = "C:\pelak-training"
+python data-collection/pelak_data.py --root $root export-training --pin $pin --output $training
+if ($LASTEXITCODE -ne 0) { throw "Training export failed" }
+Copy-Item "$root\baseline.json" $training
+# Supply the approved font, training and font grants, and their evidence in the export.
+# On the isolated training machine, use the same freeze pin and the export path.
 $receipt = Read-Host "Custodian baseline SHA-256"
-python tools/plate_ml/pelak_ml.py $root $pin train $receipt --epochs 30 --seed 4201
+python tools/plate_ml/pelak_ml.py $training $pin train $receipt --epochs 30 --seed 4201
 ```
 
-The baseline writes `baseline.json` once. Day and night are disjoint, moving overlaps both. All labeled frames count. Detector hits require IoU at least 0.50 after the app's 0.35 score / 0.45 suppression thresholds. A missed passage has no matching detection in any annotated frame. Compare reader exact-match rates on ground-truth crops and on highest-confidence matched detection crops. Host Pillow resampling can differ from Android Canvas. These are stage diagnostics, separate from the passage-level Android score. Do not fine-tune the detector without evidence from independent validation that it limits performance.
+The baseline writes the full `custodian-diagnostics.json` once and binds its SHA-256 into the separate `baseline.json` receipt. Keep the diagnostics file with the custodian. The receipt contains group coverage and provenance pins without results. The trainer rejects roots containing the test manifest or custodian diagnostics. The hash printed for training is the receipt hash. Day and night are disjoint, moving overlaps both. All labeled frames count. Detector hits require IoU at least 0.50 after the app's 0.35 score / 0.45 suppression thresholds. A missed passage has no matching detection in any annotated frame. A missed vehicle has no such detection across all its passages within that condition. Compare reader exact-match rates on ground-truth crops and on highest-confidence matched detection crops. Host Pillow resampling can differ from Android Canvas. These are stage diagnostics, separate from the passage-level Android score. Do not fine-tune the detector without evidence from independent validation that it limits performance.
 
 ## Training and export
 

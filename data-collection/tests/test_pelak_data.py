@@ -108,3 +108,50 @@ class PelakDataTests(unittest.TestCase):
         (self.root / "permission").write_bytes(b"revoked")
         with self.assertRaises(ValueError):
             data.load_split(self.root, "val", pin)
+
+    def test_export_training_copies_only_pinned_training_inputs(self):
+        for i in range(1, 4):
+            options = self.options(i)
+            folder = self.root / "passages" / options["passage_id"]
+            folder.mkdir(parents=True)
+            image = folder / "00000001.png"
+            image.write_bytes(f"frame-{i}".encode())
+            video = self.root / options["video"]
+            video.write_bytes(f"clip-{i}".encode())
+            metadata = dict(options, video_sha256=data.file_hash(video),
+                            permission_sha256=data.file_hash(self.root / "permission"),
+                            frames={image.name: data.file_hash(image)}, permission_status="approved")
+            (folder / "source.json").write_bytes(data.encode(metadata))
+            with (folder / "labels.csv").open("w", newline="") as dest:
+                writer = csv.DictWriter(dest, fieldnames=data.LABELS)
+                writer.writeheader()
+                writer.writerow(dict(frame_id=f"p{i}-{image.stem}"))
+            annotate(folder, i)
+        coverage = data.preflight(self.root)
+        self.assertFalse((self.root / "frozen").exists())
+        self.assertIn(0, [coverage["test"][g]["vehicles"] for g in ("day", "night")])
+        pin = data.freeze(self.root)
+        lock = json.loads((self.root / "frozen/lock.json").read_bytes())
+        self.assertEqual(coverage, {k: v["coverage"] for k, v in lock["splits"].items()})
+        with tempfile.TemporaryDirectory() as external:
+            target = Path(external) / "training"
+            with self.assertRaises(ValueError):
+                data.export_training(self.root, self.root / "nested", pin)
+            with self.assertRaises(ValueError):
+                data.export_training(self.root, target, "f" * 64)
+            self.assertFalse(target.exists())
+            data.export_training(self.root, target, pin)
+            with self.assertRaises(ValueError):
+                data.export_training(self.root, target, pin)
+            expected = {"frozen/lock.json", "frozen/train.jsonl", "frozen/val.jsonl"}
+            for split in ("train", "val"):
+                rows = data.load_split(self.root, split, pin)
+                self.assertEqual(rows, data.load_split(target, split, pin))
+                for row in rows:
+                    expected.update(row[key] for key in ("image_path", "permission", "video"))
+            self.assertEqual(expected, {p.relative_to(target).as_posix()
+                                        for p in target.rglob("*") if p.is_file()})
+            (self.root / "permission").write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                data.export_training(self.root, Path(external) / "retry", pin)
+            self.assertFalse((Path(external) / "retry").exists())

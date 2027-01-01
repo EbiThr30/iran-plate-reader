@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -205,29 +206,46 @@ def assign(rows):
     return [dict(row, split=allocation[find("v:" + row["vehicle_id"])]) for row in rows]
 
 
-def split_summary(subset, payload):
+def coverage(subset):
     """Report coverage without exposing labels. Moving overlaps the lighting groups."""
     coverage = {}
     for group in ("day", "night", "moving"):
         rows = [r for r in subset if r["lighting"] == group or (group == "moving" and r["moving"])]
         coverage[group] = dict(passages=len({r["passage_id"] for r in rows}),
                                vehicles=len({r["vehicle_id"] for r in rows}))
+    return coverage
+
+
+def split_summary(subset, payload):
     return dict(sha256=digest(payload), frames=len(subset),
                 passages=len({r["passage_id"] for r in subset}),
-                vehicles=len({r["vehicle_id"] for r in subset}), coverage=coverage)
+                vehicles=len({r["vehicle_id"] for r in subset}), coverage=coverage(subset))
+
+
+def _prepare(root):
+    folders = sorted(inside(root, "passages").iterdir())
+    rows = [r for f in folders for r in labels(root, f)]
+    assigned = assign(validate(root, rows))
+    return assigned, len(rows) - len(assigned)
+
+
+def preflight(root):
+    """Report coverage before locking, without writing manifests or disclosing identities."""
+    root = private_root(root)
+    require(not (root / "frozen").exists(), "Already frozen")
+    assigned, _ = _prepare(root)
+    return {name: coverage([r for r in assigned if r["split"] == name]) for name in SPLITS}
 
 
 def freeze(root):
     root = private_root(root)
     target = root / "frozen"
     require(not target.exists() and not target.is_symlink(), "Frozen set exists, refusing to replace")
-    folders = sorted(inside(root, "passages").iterdir())
-    rows = [r for f in folders for r in labels(root, f)]
-    assigned = assign(validate(root, rows))
+    assigned, removed = _prepare(root)
     with tempfile.TemporaryDirectory(dir=root) as staging:
         work = Path(staging) / "frozen"
         work.mkdir(mode=0o700)
-        lock = {"schema": 1, "exact_duplicates_removed": len(rows) - len(assigned), "splits": {}}
+        lock = {"schema": 1, "exact_duplicates_removed": removed, "splits": {}}
         for name in SPLITS:
             subset = [r for r in assigned if r["split"] == name]
             payload = b"".join(encode(r) for r in subset)
@@ -256,6 +274,37 @@ def load_split(root, split, pin):
     return verified
 
 
+def export_training(root, output, pin):
+    """Custodian only. Publish a verified training tree without copying whole directories."""
+    root = private_root(root)
+    output = Path(output)
+    require(output.name not in ("", ".", ".."), "Specify a new directory")
+    parent = private_root(output.parent)
+    output = parent / output.name
+    require(not output.is_relative_to(root) and not output.exists() and not output.is_symlink(),
+            "Choose a new private destination outside the source root")
+    paths = {Path("frozen/lock.json")}
+    for split in ("train", "val"):
+        paths.add(Path("frozen", split + ".jsonl"))
+        for row in load_split(root, split, pin):
+            for field in ("video", "permission", "image_path"):
+                path = Path(row[field])
+                require(path.parts[0].casefold() != "frozen", "Reserved dataset directory")
+                require(path.name.casefold() != "custodian-diagnostics.json", "Private evaluator record")
+                paths.add(path)
+    with tempfile.TemporaryDirectory(dir=parent) as staging:
+        work = Path(staging) / "training"
+        work.mkdir(mode=0o700)
+        for relative in sorted(paths):
+            destination = inside(work, relative)
+            destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with inside(root, relative).open("rb") as src, destination.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+        for split in ("train", "val"):
+            load_split(work, split, pin)
+        work.rename(output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(r"C:\pelak-data"))
@@ -266,17 +315,26 @@ def main():
     command.add_argument("--approved", required=True, action="store_true")
     command.add_argument("--moving", required=True, type=int, choices=[0, 1])
     command.add_argument("--fps", type=int, default=10)
+    sub.add_parser("preflight")
     sub.add_parser("freeze")
     verify = sub.add_parser("verify")
     verify.add_argument("--pin", required=True)
+    export = sub.add_parser("export-training")
+    export.add_argument("--pin", required=True)
+    export.add_argument("--output", type=Path, required=True)
     args = vars(parser.parse_args())
     root, action = args.pop("root"), args.pop("action")
     try:
         if action == "extract":
             args["moving"] = bool(args["moving"])
             print("Extracted frames:", extract(root, **args))
+        elif action == "preflight":
+            print(json.dumps(preflight(root), indent=2))
         elif action == "freeze":
             print("Custodian SHA-256:", freeze(root))
+        elif action == "export-training":
+            export_training(root, **args)
+            print("Verified training directory created")
         else:
             for name in SPLITS:
                 print(name, "verified frames:", len(load_split(root, name, args["pin"])))

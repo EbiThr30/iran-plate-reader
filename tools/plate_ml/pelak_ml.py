@@ -139,7 +139,7 @@ def read(reader, im, box):
 def score(root, rows, detector, reader):
     """Count all frames. Stage attribution uses the highest confidence IoU >= .5 match."""
     groups = {c: dict(frames=0, matched=0, exact_gt_crop=0, exact_matched_crop=0,
-                      proposals=0, passages={}) for c in CONDITIONS}
+                      proposals=0, passages={}, vehicles={}) for c in CONDITIONS}
     for row in rows:
         im = image(root, row)
         gt = target(im, row)
@@ -154,12 +154,15 @@ def score(root, rows, detector, reader):
             group["matched"] += int(match is not None)
             group["exact_gt_crop"] += int(exact_gt)
             group["exact_matched_crop"] += int(exact_match)
-            events = group["passages"]
-            key = row["passage_id"]
-            events[key] = events.get(key, False) or match is not None
+            for kind in ("passage", "vehicle"):
+                events = group[kind + "s"]
+                key = row[kind + "_id"]
+                events[key] = events.get(key, False) or match is not None
     for g in groups.values():
-        hits = g.pop("passages")
-        g.update(passages=len(hits), missed_passages=len(hits)-sum(hits.values()))
+        for key in ("passages", "vehicles"):
+            hits = g.pop(key)
+            g[key] = len(hits)
+            g["missed_" + key] = len(hits) - sum(hits.values())
         g["recall"] = g["matched"]/g["frames"] if g["frames"] else None
         g["reader_gt_exact_rate"] = g["exact_gt_crop"]/g["frames"] if g["frames"] else None
         g["reader_match_exact_rate"] = g["exact_matched_crop"]/g["matched"] if g["matched"] else None
@@ -179,7 +182,8 @@ def baseline(root, pin, models):
     grants = {name: approval(root, name + "-evaluation", sha) for name, sha in PINS.items()}
     grants["data"] = approval(root, "evaluation", pin)
     rows = load_split(root, "test", pin)
-    require(rows, "Frozen test data required")
+    require(rows and all(any(r["lighting"] == c or (c == "moving" and r["moving"])
+                             for r in rows) for c in CONDITIONS), "Missing baseline group")
     det, ocr = (session(verified(models/name, PINS[name])) for name in (DET, OCR))
     scores = score(root, rows, det, ocr)
     return dict(purpose="current-pair-host-diagnostics", split="test", lock_sha256=pin,
@@ -188,17 +192,30 @@ def baseline(root, pin, models):
                 python=platform.python_version(), evaluator=digest(Path(__file__).read_bytes()))
 
 
+def baseline_receipt(report):
+    """Expose coverage and an evidence digest to training, never holdout outcomes."""
+    coverage = {c: {"passages": report["diagnostics"][c]["passages"]} for c in CONDITIONS}
+    fields = ("purpose", "split", "lock_sha256", "pair", "evaluator", "runtime")
+    return dict({k: report[k] for k in fields}, diagnostics=coverage, diagnostics_sha256=digest(encoded(report)))
+
+
 def check_baseline(report, pin):
     require(report["purpose"] == "current-pair-host-diagnostics" and report["split"] == "test"
             and report["lock_sha256"] == pin and report["pair"] == PINS
             and report["evaluator"] == digest(Path(__file__).read_bytes())
             and report["runtime"] == "1.22.0", "Baseline does not match this freeze or pinned models")
-    for name in CONDITIONS:
-        require(report["diagnostics"][name]["passages"] > 0, "Missing baseline group")
+    pin_bytes = bytes.fromhex(report["diagnostics_sha256"])
+    require(len(pin_bytes) == 32 and set(report["diagnostics"]) == set(CONDITIONS),
+            "Invalid baseline receipt")
+    for group in report["diagnostics"].values():
+        require(set(group) == {"passages"} and type(group["passages"]) is int
+                and group["passages"] > 0, "Expected coverage only for each baseline group")
 
 
 def training_inputs(root, pin, receipt_pin):
     from pelak_data import load_split
+    for path in (root/"frozen/test.jsonl", root/"custodian-diagnostics.json"):
+        require(not path.exists() and not path.is_symlink(), "Use a separate training export")
     receipt = json.loads(verified(root/"baseline.json", receipt_pin))
     check_baseline(receipt, pin)
     grants = {"training": approval(root, "training", pin)}
@@ -218,8 +235,12 @@ def training_inputs(root, pin, receipt_pin):
     return train, val, font, grants
 
 
+def encoded(result):
+    return json.dumps(result, sort_keys=True, indent=2, allow_nan=False).encode()
+
+
 def record(path, result):
-    raw = json.dumps(result, sort_keys=True, indent=2, allow_nan=False).encode()
+    raw = encoded(result)
     with path.open("xb") as f:
         f.write(raw)
     print("Receipt SHA-256", digest(raw))
@@ -239,8 +260,15 @@ def main():
     root = private(args.root)
     pin = args.lock_sha256
     if args.action == "baseline":
-        require(not (root/"baseline.json").exists(), "Already evaluated")
-        record(root/"baseline.json", baseline(root, pin, private(args.models)))
+        evidence = root/"custodian-diagnostics.json"
+        receipt = root/"baseline.json"
+        require(not any(p.exists() or p.is_symlink() for p in (receipt, evidence)), "Already evaluated")
+        report = baseline(root, pin, private(args.models))
+        summary = baseline_receipt(report)
+        check_baseline(summary, pin)
+        with evidence.open("xb") as f:
+            f.write(encoded(report))
+        record(receipt, summary)
     else:
         require(args.epochs > 0, "Positive epoch count required")
         inputs = training_inputs(root, pin, args.receipt_sha256)

@@ -36,6 +36,7 @@ def score(rows, run, pin):
         require(key in truth and key not in outcomes)
         require(isinstance(cards, list) and all(c is None or (isinstance(c, str) and c) for c in cards))
         require(type(usable) is int and usable >= 0 and (cards or usable == 0))
+        require(usable > 0 or all(card is None for card in cards))
         outcomes[key] = (cards, usable)
     # Require explicit zero-card rows. A truncated run must never silently pass.
     require(outcomes.keys() == truth.keys())

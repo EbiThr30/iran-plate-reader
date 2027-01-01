@@ -57,3 +57,10 @@ class FrozenReleaseTest(unittest.TestCase):
         self.records[1].update(cards=[], usable_frames=0)
         day = score(self.rows, self.run, PIN)["groups"]["day"]
         self.assertEqual((day["missed_vehicles"], day["missed"], day["status"]), (0, 1, "PASS"))
+
+    def test_proposed_text_without_a_usable_instant_is_inconsistent(self):
+        self.records[0].update(cards=[None, "correct"], usable_frames=0)
+        with self.assertRaises(ValueError):
+            score(self.rows, self.run, PIN)
+        self.records[0]["cards"] = [None]
+        self.assertEqual(score(self.rows, self.run, PIN)["groups"]["day"]["zero_usable"], 1)

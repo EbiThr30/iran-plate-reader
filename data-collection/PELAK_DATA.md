@@ -17,6 +17,12 @@ FFmpeg writes RGB PNGs into `passages/p01`. The output cadence is 1–10 Hz and 
 
 ## Freeze once
 
+Before inference, check planned group sizes and collect additional permissioned passages if necessary. The preflight uses the same validation, deduplication and grouping as the freeze and writes nothing. Ensure the test set includes independent day, night and moving samples in sufficient numbers for the acceptance protocol. Never change IDs to engineer a preferred assignment.
+
+```powershell
+py -3 data-collection/pelak_data.py --root $root preflight
+```
+
 ```powershell
 py -3 data-collection/pelak_data.py --root $root freeze
 # Store the printed SHA-256 independently in the custodian's read-only record.
@@ -28,3 +34,13 @@ The freeze collapses identical PNG bytes within one passage, rejects exact dupli
 The `frozen` directory contains train, val and test JSONL and `lock.json` with aggregate coverage and hashes. Day and night partition the passages. Moving overlaps them. Inspect coverage before evaluating. Missing groups block the corresponding results. Never reshuffle or select a split using predictions. Preserve the original lock, source and frozen data for audit. Use a new versioned root for a future collection.
 
 The tool refuses to overwrite a freeze. Custodians must enforce read-only access independently. Keep the test manifest, images, source clips and labels inaccessible to training users. Give them only train/val files and their referenced inputs, lock and independent pin, plus the required baseline receipt. The loader only opens the requested partition and verifies its content and referenced inputs. Run full verify as custodian. Reserve test access for the independent baseline and final fixed-model evaluation. No training, tuning, threshold changes or model selection on the holdout.
+
+## Prepare a separate training copy
+
+After the custodian verifies the complete freeze, select a new sibling directory beneath a private ACL-restricted parent. Check that the clips and grant documents themselves contain no unrelated holdout data and can be shared with trainers. Run as the custodian.
+
+```powershell
+py -3 data-collection/pelak_data.py --root $root export-training --pin $custodianPin --output 'C:\pelak-training'
+```
+
+This copies the lock (including aggregate test counts and digest), train and validation manifests, and only the individual images, videos and grant files they reference. It rechecks both destination partitions against the independent pin before publishing. No test manifest, annotation folders or other directory trees are copied wholesale. Keep the original root inaccessible to trainers. Supply the pin separately and add the approved font, training permissions and baseline receipt according to [the model guide](../tools/plate_ml/README.md). Run full three-way verification only on the custodian's original root.
