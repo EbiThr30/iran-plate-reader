@@ -72,6 +72,40 @@ class PipelineAdaptersTest {
     }
 
     @Test
+    fun `ambiguous overlaps never inherit old tracks regardless of detection order`() {
+        val left = Detection(BoundingBox(10, 10, 20, 10), 0.9f, VehicleClass.OTHER)
+        val right = Detection(BoundingBox(35, 10, 20, 10), 0.9f, VehicleClass.OTHER)
+        val bridge = Detection(BoundingBox(20, 10, 25, 10), 0.9f, VehicleClass.OTHER)
+        val stillLeft = Detection(BoundingBox(10, 10, 20, 10), 0.9f, VehicleClass.OTHER)
+
+        for (next in listOf(listOf(bridge, stillLeft), listOf(stillLeft, bridge))) {
+            val tracker = OverlapPlateTracker()
+            val oldIds = tracker.update(frame(0), listOf(left, right)).map { it.trackId }.toSet()
+            val nextIds = tracker.update(frame(100_000), next).map { it.trackId }.toSet()
+            assertEquals(2, nextIds.size)
+            assertTrue(oldIds.intersect(nextIds).isEmpty())
+        }
+    }
+
+    @Test
+    fun `brief missing frames keep unambiguous tracks and expiry uses source timebase`() {
+        val tracker = OverlapPlateTracker()
+        val rate = SourceTimebase(1, 1_000)
+        val millisecondSource = ProjectSource(SourceKind.VIDEO_FILE, "millisecond-video", rate)
+        fun millis(ticks: Long) = frame(ticks).copy(
+            source = millisecondSource, timestamp = SourceTimestamp(ticks, rate),
+        )
+        val detection = Detection(BoundingBox(10, 10, 20, 10), 0.9f, VehicleClass.OTHER)
+        val first = tracker.update(millis(0), listOf(detection)).single()
+        assertTrue(tracker.update(millis(500), emptyList()).isEmpty())
+        val atBoundary = tracker.update(millis(1_500), listOf(detection)).single()
+        assertEquals(first.trackId, atBoundary.trackId)
+        assertTrue(tracker.update(millis(2_000), emptyList()).isEmpty())
+        val expired = tracker.update(millis(3_001), listOf(detection)).single()
+        assertNotEquals(first.trackId, expired.trackId)
+    }
+
+    @Test
     fun `factory wires stages into a working pipeline end to end`() {
         var crops = 0
         var recognized = 0

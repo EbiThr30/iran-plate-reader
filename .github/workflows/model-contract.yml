@@ -11,6 +11,8 @@ on:
       - 'docs/MODEL_GATE_DECISION.md'
       - 'app/build.gradle.kts'
       - 'app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt'
+      - 'app/src/main/java/com/example/iranplatereader/app/media/ModelArtifactPolicy.kt'
+      - 'app/src/main/java/com/example/iranplatereader/app/media/ModelPicker.kt'
       - 'app/src/main/java/com/example/iranplatereader/app/media/ModelSnapshot.kt'
       - 'app/src/main/java/com/example/iranplatereader/app/media/ModelTensorContract.kt'
       - 'app/src/main/java/com/example/iranplatereader/app/media/IranianYolo.kt'

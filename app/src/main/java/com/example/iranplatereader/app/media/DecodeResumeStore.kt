@@ -3,8 +3,9 @@ package com.example.iranplatereader.app.media
 import android.content.Context
 import android.net.Uri
 
-/** Decoder position and source identity only; not a recognition/model/session checkpoint. */
-internal data class SavedDecode(val uri: Uri, val fingerprint: String, val checkpoint: DecodeCheckpoint)
+/** Legacy checkpoints without a recognition snapshot remain decoder-only. */
+internal data class SavedDecode(val uri: Uri, val fingerprint: String, val checkpoint: DecodeCheckpoint,
+    val recognition: String? = null, val beforeFirstFrame: Boolean = false)
 
 internal class DecodeResumeStore(context: Context) {
     private val preferences = context.getSharedPreferences("video_decode_resume", Context.MODE_PRIVATE)
@@ -25,7 +26,8 @@ internal class DecodeResumeStore(context: Context) {
         ) return null
         val index = preferences.getLong("index", -1)
         if (index < 0 || index == Long.MAX_VALUE || !uri.startsWith("content://")) return null
-        return SavedDecode(Uri.parse(uri), fingerprint, DecodeCheckpoint(index, preferences.getLong("pts", 0)))
+        return SavedDecode(Uri.parse(uri), fingerprint, DecodeCheckpoint(index, preferences.getLong("pts", 0)),
+            preferences.getString("recognition", null), preferences.getBoolean("beforeFirst", false))
     }
 
     fun save(saved: SavedDecode): Boolean = preferences.edit()
@@ -33,6 +35,8 @@ internal class DecodeResumeStore(context: Context) {
         .putString("sha256", saved.fingerprint)
         .putLong("index", saved.checkpoint.frameIndex)
         .putLong("pts", saved.checkpoint.presentationTimeUs)
+        .putString("recognition", saved.recognition)
+        .putBoolean("beforeFirst", saved.beforeFirstFrame)
         .commit()
 
     fun clear(): Boolean = preferences.edit().clear().commit()

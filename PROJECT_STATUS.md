@@ -1,6 +1,14 @@
 # Project status
 
-## Full integration complete — 2026-12-28 21:30
+## Current reconciled engineering baseline (2026-12-31)
+
+The current owner-personal offline Android candidate is **implemented and synthetically verified**, not a mock-only foundation and not a production-ready plate reader. At exact integration commit `3ca6947f54bed05e79034106308251fafe0d74d1`, [Android CI 53050916908](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53050916908) passed 356 JVM tests, 63 synthetic app/JNI tests, 14 database instrumentation tests and 24 actual screenshots. Separately, the pinned real model executed successfully on host Java ONNX Runtime 1.32.0 and 1.22.0; this is not physical Android inference or independent field accuracy. New changes require fresh exact-SHA validation.
+
+The app has actual camera/video processing, bounded plate/glyph recognition, review/evidence and selected local CSV/XLSX/ZIP export. It does not have verified independent whole-vehicle identity or commercial/operational clearance. Owner personal-only activation remains in effect; upstream weight/data rights and physical Samsung S21 + second-device acceptance are still unverified. Read [Current engineering status](docs/CURRENT_ENGINEERING_STATUS.md), [Field readiness and architecture](docs/FIELD_READINESS.md), and [Next actions](docs/NEXT_ACTION.md) for active evidence and remaining gates.
+
+Everything below is preserved as **historical** dated material; it is not the current gate, branch, runtime, feature or test status. Do not merge old bundles or reuse historical APKs for current acceptance.
+
+## Historical: full integration complete — 2026-12-28 21:30
 
 All integration branches merged to `claude/finish`. Working tree clean.
 **All tests pass. Full build (test + assembleDebug) succeeds.**
@@ -40,9 +48,9 @@ All integration branches merged to `claude/finish`. Working tree clean.
 - OCR grammar: `core:ocr/PlateParser` is draft; passenger-only default, not full
   Persian plate type grammar wired to recognition path.
 
-## Latest foundation update — 2026-12-20
+## Historical foundation update — 2026-12-20
 
-This update supersedes earlier implementation and verification claims below.
+This dated update superseded earlier implementation and verification claims at the time.
 The app is **not yet a working plate reader**.
 
 - Bounded common camera/video frame-source adapters, conservative temporal
@@ -75,9 +83,9 @@ Manual violation classification is not automatic detection or a legal decision.
 See [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md). The implementation
 assessment below remains a snapshot and must be read with current test evidence.
 
-## Current assessment — 2026-12-20
+## Historical assessment — 2026-12-20
 
-This assessment takes precedence over the historical snapshots below. The
+This assessment took precedence over the older historical snapshots below at the time. The
 repository is a foundation and mock-UI prototype, not a working plate reader or
 an end-to-end demo. The current v1 scope is described in
 [docs/SCOPE_REGISTER.md](docs/SCOPE_REGISTER.md).
@@ -113,8 +121,7 @@ device-performance acceptance criteria before production release.
 
 The dated notes below preserve earlier work and can contain superseded scope,
 test availability, implementation status and next-step claims. Use the current
-assessment above, [docs/PROGRESS.md](docs/PROGRESS.md) and
-[docs/TRACEABILITY.md](docs/TRACEABILITY.md) for present status.
+reconciled engineering baseline at the top and [current engineering status](docs/CURRENT_ENGINEERING_STATUS.md) for present test and scope status.
 
 ## Wave 1 implementation — 2026-12-19
 

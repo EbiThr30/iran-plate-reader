@@ -31,4 +31,14 @@ class CameraBitmapTest {
         assertEquals("process", failure.exceptionOrNull()?.message)
         assertEquals(listOf(rotated, original), released)
     }
+
+    @Test fun resultIsReturnedOnlyAfterBothBitmapOwnersAreReleased() {
+        val original = Any()
+        val rotated = Any()
+        val released = mutableListOf<Any>()
+        val count = withCameraBitmap(original, { rotated }, { released.add(it) }) { 17 }
+        assertEquals(17, count)
+        assertEquals(listOf(rotated, original), released)
+    }
+
 }

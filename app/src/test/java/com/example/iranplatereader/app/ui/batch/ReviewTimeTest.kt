@@ -26,6 +26,23 @@ class ReviewTimeTest {
         assertTrue(registrationLabel(batch, ZoneId.of("Asia/Tehran")).endsWith("+03:30"))
     }
 
+    @Test fun groupFiltersUseStoredSourceNameAndDateTogether() {
+        val before = Instant.parse("2026-01-02T12:00:00Z").epochSecond
+        val match = Instant.parse("2026-01-03T12:00:00Z").epochSecond
+        val batches = listOf(
+            BatchEntity("old", "گروه ۱", "v", before, 0),
+            BatchEntity("video", "گروه ۱", "v", match, 0),
+            BatchEntity("camera", "گروه ۱", "c", match, 0),
+            BatchEntity("unknown", "گروه ۲", "u", match, 0),
+        )
+        val sources = mapOf("v" to "VIDEO_FILE", "c" to "LIVE_CAMERA")
+        val range = parseReviewDateRange("2026-01-03", "2026-01-03")
+        val zone = ZoneId.of("UTC")
+        assertEquals(listOf("video"), filterReviewBatches(batches, sources, range, zone, "گروه 1", "VIDEO_FILE").map { it.id })
+        assertEquals(listOf("unknown"), filterReviewBatches(batches, sources, range, zone, "", "UNKNOWN").map { it.id })
+        assertTrue(filterReviewBatches(batches, sources, null, zone, "", null).isEmpty())
+    }
+
     @Test fun timestampUsesSourceUnitsAndInvalidUnknown() {
         assertEquals("PT1.200S", sourceClockLabel(1200, 1, 1000))
         assertEquals("نامعلوم", sourceClockLabel(10, 1, 0))
