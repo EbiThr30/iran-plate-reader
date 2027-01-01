@@ -17,11 +17,16 @@ class ReviewPresentationLabelsTest {
         for (digits in listOf("1234567", "۱۲۳۴۵۶۷", "١٢٣٤٥٦٧")) {
             for (letter in "بپعقکلی") {
                 val raw = digits.take(2) + letter + digits.drop(2)
+                assertEquals(ReviewPlateParts(digits.take(2), letter, digits.substring(2, 5), digits.takeLast(2)),
+                    reviewPlateParts(raw))
                 val label = reviewPlateLabel(raw)
                 assertEquals(raw, label.filter { it.isLetterOrDigit() })
                 assertEquals(normalizePlateSearch(raw), normalizePlateSearch(label))
                 assertTrue(label.endsWith(" " + digits.takeLast(2) + "\u2069"))
             }
+        }
+        for (invalid in listOf(null, "12345678", "12ب34", "12[D]34567", "12ب345?7")) {
+            assertNull(reviewPlateParts(invalid))
         }
         assertEquals("پلاک خوانده نشده", reviewPlateLabel(" "))
         assertEquals("TEST-CORRECTED", reviewPlateLabel("TEST-CORRECTED"))
