@@ -24,7 +24,9 @@ def violations(tree: bytes) -> list[tuple[str, str]]:
         try:
             header, raw_path = entry.split(b'\t', 1)
             mode, kind, object_id = header.split(b' ')
-            if not raw_path or not object_id or mode not in {b'100644', b'100755', b'120000', b'160000'}:
+            if (not raw_path or len(object_id) != 40
+                    or any(byte not in b'0123456789abcdefABCDEF' for byte in object_id)
+                    or mode not in {b'100644', b'100755', b'120000', b'160000'}):
                 raise ValueError('invalid tree entry')
             if (mode == b'160000') != (kind == b'commit') or kind not in {b'blob', b'commit'}:
                 raise ValueError('unexpected tree object type')

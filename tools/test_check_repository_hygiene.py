@@ -41,12 +41,20 @@ class RepositoryHygieneTests(unittest.TestCase):
                          [('private data path', path) for path in blocked])
 
     def test_malformed_tree_fails_closed(self):
-        for data in (b'bad', b'bad\0', entry('x', '160000', 'blob')):
+        for data in (b'bad', b'bad\0', entry('x', '160000', 'blob'),
+                     b'100644 blob 0\tx\0',
+                     b'100644 blob ' + b'a' * 39 + b'\tx\0',
+                     b'100644 blob ' + b'a' * 41 + b'\tx\0',
+                     b'100644 blob ' + b'g' * 40 + b'\tx\0'):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 hygiene.violations(data)
 
+    def test_hexadecimal_object_id_is_accepted(self):
+        self.assertEqual(hygiene.violations(b'100644 blob ' + b'aB01234567' * 4 + b'\tx\0'), [])
+
     def test_failure_status_and_success_status(self):
-        for data, expected in ((entry('ok.md'), 0), (entry('nested', '160000', 'commit'), 1), (b'bad', 2)):
+        for data, expected in ((entry('ok.md'), 0), (entry('nested', '160000', 'commit'), 1),
+                               (b'bad', 2), (b'100644 blob 0\tx\0', 2)):
             with self.subTest(expected=expected), patch.object(hygiene.subprocess, 'check_output', return_value=data), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(hygiene.main(), expected)
 
