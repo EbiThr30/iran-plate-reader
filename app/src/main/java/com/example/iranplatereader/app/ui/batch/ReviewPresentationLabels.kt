@@ -41,7 +41,7 @@ internal fun reviewCardPlateLabel(plate: String?, hasResult: Boolean, raw: Strin
 internal fun reviewPlateOriginLabel(
     manual: String?, storedPlate: String?, normalizedModel: String?, raw: String?, status: String,
 ): String? = when {
-    !manual.isNullOrBlank() -> "مقدار دستی ثبت‌شده"
+    !manual.isNullOrBlank() -> "مقدار دستی یا بازبینی‌شده"
     storedPlate.isNullOrBlank() -> null
     raw.isNullOrBlank() || storedPlate != normalizedModel -> "مقدار ثبت‌شده (منشأ خوانش نامعلوم)"
     status == "human_confirmed" -> "مقدار مدل با تأیید دستی"
