@@ -400,6 +400,7 @@ private fun CameraBinding(
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
         var camera: Camera? = null
+        var restoreExposure: () -> Unit = {}
         val cameraObserver = Observer<CameraState> { state ->
             if (!disposed.get()) {
                 if (state.error != null) {
@@ -417,6 +418,7 @@ private fun CameraBinding(
                 try {
                     provider = future.get()
                     camera = provider?.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                    if (attemptModel) camera?.let { restoreExposure = shortExposure(it, mainExecutor) }
                     camera?.cameraInfo?.cameraState?.observe(lifecycleOwner, cameraObserver)
                     camera?.cameraInfo?.zoomState?.observe(lifecycleOwner, zoomObserver)
                     onCamera(camera)
@@ -445,6 +447,7 @@ private fun CameraBinding(
             onCamera(null)
             onZoom(null)
             analysis.clearAnalyzer()
+            restoreExposure()
             provider?.unbind(preview, analysis)
             executor.execute { processor?.close() }
             executor.shutdown()
