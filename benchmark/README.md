@@ -166,3 +166,19 @@ does NOT validate how outcomes were collected, whether passages are truly
 independent, device performance, rights or generalization. A perfect small
 sample is not proof of a population error rate below 3%. Synthetic test
 outcomes are invented, not evidence from a phone. Do not commit real records.
+
+## Frozen Android passage scoring
+
+Follow [the custodian protocol](../data-collection/PELAK_DATA.md). Pre-register vehicle assignments, illumination, speed and the moving cohort before collecting predictions. The moving cohort overlaps day/night. Keep the test data inaccessible to training users. Measure the baseline once, select candidates only on validation, and reserve the independent final run for a fixed build. Never use these scores to tune models, sampling or thresholds.
+
+For each frozen passage an independent reviewer matches **all** Android cards to it using source evidence. Record the original pre-edit proposals in physical order, using the same digit alphabet as the normalized labels. Do not copy corrected text into this file. Keep every plate under manual review. Save private JSON outside the checkout with exactly these fields:
+
+* `lock_sha256` and `apk_sha256` are the custodian freeze digest and the digest from the tested APK receipt.
+* `unmatched_cards` counts all cards that could not be attributed.
+* `passages` has one object per frozen passage with `passage_id`, `cards` and `usable_frames`. Each card is its original full proposal or JSON null for unreadable. A miss is an empty array with zero usable frames. Use the [distinct frame protocol](../docs/MOVING_CAPTURE.md) for counts. Review the attribution and verify the APK receipt separately.
+
+```powershell
+py -3 benchmark/scripts/frozen_release.py C:\pelak-data $pin C:\pelak-data\outcomes.json
+```
+
+All passages enter the denominator once per applicable group. A single correct proposal counts as exact. Duplicates and incorrect or unreadable proposals count against exact accuracy. No attributed card counts as missed. The proposed empirical thresholds are at least 95% exact and at most 5% missed in each group, without rounding. Unmatched cards prevent an overall pass. Exit codes 0, 1 and 2 mean observed targets met, failed and blocked respectively. An empty group is blocked. No automatic release follows. Verify coverage, sample size, consent, phone evidence and independent review. The previous strict error tool and its separate threshold remain unchanged.
