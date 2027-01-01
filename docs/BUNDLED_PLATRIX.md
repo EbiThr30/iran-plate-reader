@@ -9,11 +9,18 @@ On the owner's computer, keep the two files from [Dibachain/Platrix](https://hug
 | plate_yolo_fallback.onnx | 12265080 | a6974fcb0a79755c270d50f1ebefd4d96d765c879a29051a19aac00dfda8b5af |
 | ocr_crnn.onnx | 10452525 | 45f8c45f29eb1ee91f6274cb8d9c328da1a2050ea7d8596bae61f4a6b9f9fb1e |
 
-Use a clean committed checkout, Python 3.10+, JDK 17 and ANDROID_HOME with platform 37.1 and build-tools 36.0.0. Choose a **new** output directory on private local storage. No hosted CI. The temporary clone receives the pair in `app/src/main/assets/models/`. The original checkout verifies the result.
+Use a clean committed checkout, Python 3.10+, JDK 17 and ANDROID_HOME with platform 37.1 and build-tools 36.0.0. Choose a **new** output directory on private local storage. No hosted CI. The legacy decision covers only iran_lpr_yolov8_640. See [NOTICE](../NOTICE) for unresolved Platrix rights. The temporary clone receives the pair in `app/src/main/assets/models/`. The original checkout verifies the result.
 
 ```sh
 python3 tools/build_platrix.py /private/models /private/run-001
 python3 tools/check_android_model.py --private-model --apk /private/run-001/owner-platrix.apk
+```
+
+Before installation, run the following with the same build tools and save the outputs privately. Compare versionCode and the signer digest against the installed package and the issuance record. Stop on any mismatch.
+
+```sh
+"$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging /private/run-001/owner-platrix.apk
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs /private/run-001/owner-platrix.apk
 ```
 
 Keep `verification.txt` beside the APK. It records revision, identity, path, bytes and SHA-256. This is a separate build using the Pelak Test ID. It shares its sandbox with an installed Pelak Test, not the main app. Check signing certificate and version before updating. Never clear data or uninstall to bypass incompatibility. The default checker rejects both this pair and legacy weights. Never use a CI APK for this test.

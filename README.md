@@ -2,7 +2,7 @@
 
 ## Release status after PRs #27 and #28 (main b1d1efa)
 
-**Engineering candidate. Physical S21 acceptance, independent day/night accuracy, recovery and private APK evidence are outstanding.** Historical blocked execution reports predate [personal owner activation](docs/LICENSE_DECISION.md). Activation permits a local attempt. It does not establish successful inference.
+**Engineering candidate. Physical S21 acceptance, independent day/night accuracy, recovery and private APK evidence are outstanding.** Historical blocked execution reports predate [personal owner activation](docs/LICENSE_DECISION.md). The signed decision covers the legacy candidate alone. PR #28 added a separate Platrix loader. The two-stage APK checker and packaging tool are integration changes beyond main at b1d1efa. It does not establish successful inference.
 
 | Build | Model behavior |
 |---|---|
