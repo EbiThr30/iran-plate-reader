@@ -67,6 +67,7 @@ fun LiveCameraPreview() {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var session by remember { mutableStateOf(CameraPreviewStatus()) }
+    var requestShort by rememberSaveable { mutableStateOf(true) }
     var samplingName by rememberSaveable { mutableStateOf(CameraSamplingRate.ECONOMY.name) }
     val sampling = CameraSamplingRate.entries.firstOrNull { it.name == samplingName } ?: CameraSamplingRate.ECONOMY
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
@@ -134,6 +135,13 @@ fun LiveCameraPreview() {
     Text(if (session.active) "برای تغییر نرخ، ابتدا دوربین را متوقف کنید."
         else "نرخ واقعی به توان دستگاه و زمان پردازش بستگی دارد؛ این اعداد فقط سقف‌اند.")
     if (!session.active) {
+        OutlinedButton(
+            onClick = { requestShort = !requestShort },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics { selected = requestShort }.testTag("camera_short_exposure"),
+        ) {
+            Text(if (requestShort) "با مدل: درخواست نوردهی کوتاه (در صورت پشتیبانی)" else "با مدل: نوردهی خودکار")
+        }
         Button(onClick = {
             permissionError = null
             permissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -166,11 +174,14 @@ fun LiveCameraPreview() {
         }
     } else {
         val generation = session.generation
+        var sensor by remember(generation) { mutableStateOf<SensorExposure?>(null) }
         OutlinedButton(
             onClick = { stopPreview() },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("camera_stop"),
         ) { Text("توقف دوربین") }
         CameraRecognitionSummary(session.recognition, session.records)
+        Text(sensor?.label() ?: "گزارش نوردهی حسگر در دسترس نیست.",
+            modifier = Modifier.testTag("camera_sensor_report"))
         session.processingMetrics?.let { metrics ->
             Text("زمان پردازش آخرین فریم (تبدیل تصویر، مدل و ذخیره‌سازی): ${metrics.lastProcessingNs / 1_000_000} میلی‌ثانیه",
                 modifier = Modifier.testTag("camera_processing_time"))
@@ -186,8 +197,10 @@ fun LiveCameraPreview() {
             view = view,
             sessionGeneration = generation,
             sampling = sampling,
+            requestShort = requestShort,
             attemptModel = session.recognition != CameraRecognitionStatus.PREVIEW_ONLY,
             onSample = { update ->
+                if (session.accepts(generation)) sensor = update.exposure
                 val framed = session.frame(generation, update.timestampNs)
                 session = update.count?.let { framed.processed(generation, it, update.metrics) } ?: framed
             },
@@ -289,6 +302,7 @@ private data class CameraSampleUpdate(
     val timestampNs: Long,
     val count: Int? = null,
     val metrics: CameraProcessingMetrics? = null,
+    val exposure: SensorExposure? = null,
 )
 
 @Composable
@@ -296,6 +310,7 @@ private fun CameraBinding(
     view: PreviewView,
     sessionGeneration: Long,
     sampling: CameraSamplingRate,
+    requestShort: Boolean,
     attemptModel: Boolean,
     onSample: (CameraSampleUpdate) -> Unit,
     onCameraError: (String?) -> Unit,
@@ -310,9 +325,11 @@ private fun CameraBinding(
         val executor = Executors.newSingleThreadExecutor()
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val preview = Preview.Builder().build().apply { setSurfaceProvider(view.surfaceProvider) }
-        val analysis = ImageAnalysis.Builder()
+        val sensorReports = ExposureReports()
+        val analysisBuilder = ImageAnalysis.Builder()
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-            .build()
+        sensorReports.observe(analysisBuilder)
+        val analysis = analysisBuilder.build()
         fun updateRotation() {
             val rotation = view.display?.rotation ?: Surface.ROTATION_0
             preview.targetRotation = rotation
@@ -381,7 +398,7 @@ private fun CameraBinding(
                             CameraSampleUpdate(timestamp, count, meter.completed(now, started, SystemClock.elapsedRealtimeNanos()))
                                 .also { lastSuccessfulSample = it }
                         } else lastSuccessfulSample?.copy(timestampNs = timestamp) ?: CameraSampleUpdate(timestamp)
-                        latestUpdate.submit(update)
+                        latestUpdate.submit(update.copy(exposure = sensorReports.latest()))
                     } finally { gate.finish() }
                 }
             } catch (_: Exception) {
@@ -418,7 +435,7 @@ private fun CameraBinding(
                 try {
                     provider = future.get()
                     camera = provider?.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-                    if (attemptModel) camera?.let { restoreExposure = shortExposure(it, mainExecutor) }
+                    if (attemptModel && requestShort) camera?.let { restoreExposure = shortExposure(it, mainExecutor) }
                     camera?.cameraInfo?.cameraState?.observe(lifecycleOwner, cameraObserver)
                     camera?.cameraInfo?.zoomState?.observe(lifecycleOwner, zoomObserver)
                     onCamera(camera)
