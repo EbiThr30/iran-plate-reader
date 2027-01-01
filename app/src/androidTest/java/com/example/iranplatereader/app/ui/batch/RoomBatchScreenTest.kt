@@ -8,6 +8,8 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.core.app.ActivityOptionsCompat
 import com.example.iranplatereader.app.ui.export.ExportScreen
+import com.example.iranplatereader.app.ui.export.isEligibleForExport
+import com.example.iranplatereader.app.ui.export.writeBatch
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -66,10 +68,12 @@ import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.database.ProjectEntity
 import com.example.iranplatereader.core.database.VehicleResultEntity
 import com.example.iranplatereader.core.database.VehicleTrackEntity
+import com.example.iranplatereader.core.database.ViolationTypeEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import org.junit.Rule
@@ -312,7 +316,39 @@ class RoomBatchScreenTest {
                     "needs_review", null, null, frameImageId = frame.toString(), cropImageId = crop.toString(),
                     bboxX1 = .25, bboxY1 = .25, bboxX2 = .625, bboxY2 = .5))
                 db.batchDao().upsert(BatchEntity("b", "batch", "p", 1, 0))
-                db.plateEntryDao().upsert(PlateEntryEntity("e", "b", "t", "r"))
+                db.violationTypeDao().upsert(ViolationTypeEntity("v", "synthetic", "synthetic violation"))
+                db.plateEntryDao().upsert(PlateEntryEntity("e", "b", "t", "r",
+                    manualPlateText = "OPAQUE", violationTypeId = "v", addressOverride = "synthetic address"))
+                val repository = RoomBatchRepository(db, store)
+                val legacy = repository.load("b").records.single()
+                val status = repository.reviewEvidenceStatus(legacy)
+                assertEquals(ReviewEvidenceStatus.DISPLAY_ONLY_LEGACY_UNBOUND, status)
+                assertTrue(status.displayable)
+                assertFalse(status.approvable)
+                assertTrue(runCatching { repository.decideReviewed(legacy, true) }.exceptionOrNull() is IllegalArgumentException)
+                assertEquals(legacy, repository.load("b").records.single())
+                val forced = legacy.entry.copy(reviewStatus = "human_confirmed")
+                db.plateEntryDao().upsert(forced)
+                try {
+                    assertFalse(repository.load("b").records.single().isEligibleForExport())
+                    for (format in listOf("csv", "xlsx", "zip")) {
+                        var opened = false
+                        assertTrue(runCatching {
+                            writeBatch(db, "b", format, store, setOf("e")) {
+                                opened = true
+                                java.io.ByteArrayOutputStream()
+                            }
+                        }.exceptionOrNull() is IllegalArgumentException)
+                        assertFalse(opened)
+                    }
+                } finally { db.plateEntryDao().upsert(legacy.entry) }
+                // A dangling non-null ID cannot enter the display-only legacy path, even
+                // with exactly the same valid DB-referenced JPEGs and dimensions.
+                val dangling = requireNotNull(legacy.result).copy(selectedObservationId = java.util.UUID.randomUUID().toString())
+                val danglingStatus = verifyReviewEvidence(store, dangling, null)
+                assertEquals(ReviewEvidenceStatus.INVALID, danglingStatus)
+                assertFalse(danglingStatus.displayable)
+                assertFalse(danglingStatus.approvable)
             }
             val originals = ids.map { requireNotNull(store.openImage(it)).inputStream.use { input -> input.readBytes() } }
             compose.setContent { MaterialTheme { RoomBatchScreen(db) } }
@@ -327,6 +363,9 @@ class RoomBatchScreenTest {
             compose.onNodeWithText("فقط اندازهٔ نمایش تغییر می‌کند؛ فایل اصلی بدون تغییر است.").assertExists()
             compose.onNodeWithText("بستن نمای بزرگ‌تر").performScrollTo().performClick()
             compose.onNodeWithText("بستن نمای بزرگ‌تر").assertDoesNotExist()
+            compose.onNodeWithText("این تصاویر قدیمی به مشاهده‌ای متصل نیستند؛ فقط برای نمایش هستند و تأیید یا خروجی آن‌ها مجاز نیست.")
+                .performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("تأیید دستی").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
             ids.forEachIndexed { index, id ->
                 assertArrayEquals(originals[index], requireNotNull(store.openImage(id)).inputStream.use { it.readBytes() })
             }

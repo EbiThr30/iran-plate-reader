@@ -160,7 +160,7 @@ internal class RoomBatchRepository(
         // Do not hold a database transaction during image decoding, or reacquire this mutex inside it.
         store.keepImagesDuringExport {
             val candidate = db.withTransaction { currentDecision(entryId, true, expected) }
-            if (!verifyReviewEvidence(store, candidate.record.result, candidate.observation).usable) throw ReviewEvidenceException()
+            if (!verifyReviewEvidence(store, candidate.record.result, candidate.observation).approvable) throw ReviewEvidenceException()
             db.withTransaction {
                 // Recheck the exact selected record AND selected observation/timestamp after
                 // decoding. A stale evidence manifest must not approve changed source metadata.

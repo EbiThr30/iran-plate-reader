@@ -335,10 +335,11 @@ internal fun RoomBatchScreen(
                     else when (evidenceStatus) {
                         null -> ReviewNotice("در حال بررسی فایل‌های شواهد…")
                         ReviewEvidenceStatus.INVALID -> ReviewNotice("فایل شواهد در دسترس یا معتبر نیست.", warning = true)
+                        ReviewEvidenceStatus.DISPLAY_ONLY_LEGACY_UNBOUND -> ReviewNotice("این تصاویر قدیمی به مشاهده‌ای متصل نیستند؛ فقط برای نمایش هستند و تأیید یا خروجی آن‌ها مجاز نیست.", warning = true)
                         ReviewEvidenceStatus.VALID_LEGACY_BOUNDS_UNKNOWN -> ReviewNotice("مختصات برش قدیمی نامعلوم است؛ مطابقت تصاویر را دستی بررسی کنید.")
                         ReviewEvidenceStatus.VALID_KNOWN_BOUNDS -> Unit
                     }
-                    if (evidenceStatus?.usable == true) {
+                    if (evidenceStatus?.displayable == true) {
                         frame?.let { EvidencePreview(it, "فریم کامل", onReady = { frameDisplayed = it }) }
                         crop?.let { EvidencePreview(it, "برش پلاک", offerContrast = true, onReady = { cropDisplayed = it }) }
                     }
@@ -373,7 +374,7 @@ internal fun RoomBatchScreen(
                             enabled = plate.isNotBlank() && plate.trim() == record.plate.orEmpty() &&
                                 !frame.isNullOrBlank() && !crop.isNullOrBlank() && frame != crop &&
                                 !record.result?.selectedObservationId.isNullOrBlank() &&
-                                evidenceStatus?.usable == true && frameDisplayed && cropDisplayed &&
+                                evidenceStatus?.approvable == true && frameDisplayed && cropDisplayed &&
                                 !record.violation.isNullOrBlank() && !record.address.isNullOrBlank(),
                         ) { Text("تأیید دستی") }
                         OutlinedButton(

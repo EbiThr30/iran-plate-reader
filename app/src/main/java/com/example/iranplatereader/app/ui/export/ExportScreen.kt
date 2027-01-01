@@ -213,7 +213,7 @@ internal suspend fun writeBatch(
     if (evidence is EvidenceStore) {
         for ((record, _, observation) in trackData) {
             currentCoroutineContext().ensureActive()
-            if (!verifyReviewEvidence(evidence, record.result, observation).usable) throw ReviewEvidenceException()
+            if (!verifyReviewEvidence(evidence, record.result, observation).approvable) throw ReviewEvidenceException()
         }
         currentCoroutineContext().ensureActive()
     }
