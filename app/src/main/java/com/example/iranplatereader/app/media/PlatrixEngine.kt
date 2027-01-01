@@ -47,7 +47,7 @@ internal fun decodeCtc(rows: Array<FloatArray>): Pair<String, Float> {
 }
 
 internal class PlatrixEngine(private val detector: OrtSession, private val reader: OrtSession) : PlateEngine {
-    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val paint by lazy { Paint(Paint.FILTER_BITMAP_FLAG) }
     private val rgb = FloatArray(3*640*640)
 
     private fun run(session: OrtSession, values: FloatArray, shape: LongArray, rows: Int, cols: Int): Array<FloatArray> {
