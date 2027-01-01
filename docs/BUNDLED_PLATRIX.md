@@ -2,28 +2,36 @@
 
 The public checkout, CI and PR artifacts contain no weights. The owner's local Android app prefers the bundled pair. If neither is present or verification fails, the existing single-stage owner installation remains available. Importing a legacy file does not replace a working internal pair. Never publish an APK containing these weights. The project license is unchanged. See NOTICE for the detector's AGPL metadata and the upstream card's MIT declaration.
 
-On the owner's computer, keep the two files from [Dibachain/Platrix](https://huggingface.co/Dibachain/Platrix/tree/7684c9c53e82d6a4a97e96798b8262d9b713ab37) in an external folder. Leave the source checkout weight-free.
+The owner can download the two files during the build or supply a local copy from [Dibachain/Platrix](https://huggingface.co/Dibachain/Platrix/tree/7684c9c53e82d6a4a97e96798b8262d9b713ab37) in an external folder. Leave the source checkout weight-free.
 
 | Asset | Bytes | SHA-256 |
 |---|---:|---|
 | plate_yolo_fallback.onnx | 12265080 | a6974fcb0a79755c270d50f1ebefd4d96d765c879a29051a19aac00dfda8b5af |
 | ocr_crnn.onnx | 10452525 | 45f8c45f29eb1ee91f6274cb8d9c328da1a2050ea7d8596bae61f4a6b9f9fb1e |
 
-Use a clean committed checkout, Python 3.10+, JDK 17 and ANDROID_HOME with platform 37.1 and build-tools 36.0.0. Choose a **new** output directory on private local storage. No hosted CI. The legacy decision covers only iran_lpr_yolov8_640. See [NOTICE](../NOTICE) for unresolved Platrix rights. The temporary clone receives the pair in `app/src/main/assets/models/`. The original checkout verifies the result.
+Use a clean committed checkout, Python 3.10+, JDK 17 and ANDROID_HOME with platform 37.1 and build-tools 36.0.0. Choose a **new** output directory beneath an existing folder on private local storage outside any Git checkout. No hosted CI. The legacy decision covers only iran_lpr_yolov8_640. See [NOTICE](../NOTICE) for unresolved Platrix rights. The temporary clone receives the pair in `app/src/main/assets/models/`. The original checkout verifies the result.
+
+For an explicit one-command download and build, run from the project root on the owner's computer. The script contacts Hugging Face for the pinned revision and checks both files before staging. Temporary build files are removed on normal exit. No model Secret, hosted runner or artifact upload is used. On Windows use `py -3` and your own local paths.
+
+```sh
+python3 tools/build_platrix.py --download /private/run-001
+```
+
+Alternatively, supply both files in an external directory. This mode never falls back to a model download. Gradle itself may still need network access for dependencies.
 
 ```sh
 python3 tools/build_platrix.py /private/models /private/run-001
 python3 tools/check_android_model.py --private-model --apk /private/run-001/owner-platrix.apk
 ```
 
-Before installation, run the following with the same build tools and save the outputs privately. Compare versionCode and the signer digest against the installed package and the issuance record. Stop on any mismatch.
+The script checks the Pelak Test identity and verifies the APK signature with apksigner before writing the output directory. To repeat these checks independently before installation, run the following with the same build tools and save the outputs privately. Compare versionCode and the signer digest against the installed package and the issuance record. Stop on any mismatch.
 
 ```sh
 "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging /private/run-001/owner-platrix.apk
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs /private/run-001/owner-platrix.apk
 ```
 
-Keep `verification.txt` beside the APK. It records revision, identity, path, bytes and SHA-256. This is a separate build using the Pelak Test ID. It shares its sandbox with an installed Pelak Test, not the main app. Check signing certificate and version before updating. Never clear data or uninstall to bypass incompatibility. The default checker rejects both this pair and legacy weights. Never use a CI APK for this test.
+Keep `verification.txt` beside the APK. It records revision, verification time in UTC, identity, version, signer certificate digest, path, bytes and SHA-256. Pelak Test uses local debug signing. Signature verification alone does not establish signer continuity or production approval. This is a separate build using the Pelak Test ID. It shares its sandbox with an installed Pelak Test, not the main app. Check signing certificate and version before updating. Never clear data or uninstall to bypass incompatibility. The default checker rejects both this pair and legacy weights. Never use a CI APK for this test.
 
 ## Release policy
 
