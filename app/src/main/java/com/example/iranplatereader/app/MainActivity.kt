@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.example.iranplatereader.app.theme.nativeTimePickerTheme
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -80,12 +82,19 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.iranplatereader.R
 import com.example.iranplatereader.app.media.DecodeStatus
+import com.example.iranplatereader.app.media.canDismissPreview
+import com.example.iranplatereader.app.media.showPreviewResumeStatus
 import com.example.iranplatereader.app.media.LiveCameraPreview
 import com.example.iranplatereader.app.media.VideoImportViewModel
+import com.example.iranplatereader.app.media.VideoImportState
+import com.example.iranplatereader.app.ui.dashboard.DashboardLiveStats
+import com.example.iranplatereader.app.ui.dashboard.dashboardDecoding
+import com.example.iranplatereader.app.ui.dashboard.rememberDashboardSnapshot
 import com.example.iranplatereader.app.media.VideoDocumentPicker
 import com.example.iranplatereader.app.media.VideoReadStatusPanel
 import com.example.iranplatereader.app.media.VideoRecognitionMode
@@ -108,9 +117,25 @@ import java.util.Calendar
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(android.R.style.Theme_Material_Light_NoActionBar)
         super.onCreate(savedInstanceState)
         val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(applicationContext))
         enableEdgeToEdge()
+        // Recover only the capture journal from the production database. The same lock
+        // covers all new evidence transactions, so startup may safely run off the UI thread.
+        lifecycleScope.launch(Dispatchers.IO) {
+            val result = com.example.iranplatereader.app.media.runStartupEvidenceRecovery(
+                open = { com.example.iranplatereader.core.database.PlateReaderDatabase.create(applicationContext) },
+                recover = { db -> com.example.iranplatereader.app.media.EvidenceStore(applicationContext)
+                    .recoverPendingObservations(db) },
+                close = { db -> db.close() },
+            )
+            // Aggregate count only: no filenames, IDs, paths or recognized plate data.
+            result.removedImages?.let { removed ->
+                android.util.Log.i("EvidenceRecovery", "Removed orphan evidence images: $removed")
+            }
+            if (result.deferred) android.util.Log.w("EvidenceRecovery", "Pending evidence recovery deferred")
+        }
         setContent {
             val window = this.window
             PlateReaderApp(repository) { dark ->
@@ -222,9 +247,16 @@ internal fun OperationalNavigation(
             ) {
                 composable(Screen.DASHBOARD.name) {
                     val state by videoImport.state.collectAsState()
-                    Dashboard(navigate, state.decodeStatus)
+                    Dashboard(navigate, state)
                 }
-                composable(Screen.IMPORT.name) { ImportScreen(videoImport, navigate, featurePolicy) }
+                composable(Screen.IMPORT.name) {
+                    ImportScreen(videoImport, navigate, featurePolicy) { id ->
+                        navController.navigate("prior/${android.net.Uri.encode(id)}")
+                    }
+                }
+                composable("prior/{batchId}") { entry ->
+                    RoomBatchScreen(showGroupDateFilter = false, initialBatchId = entry.arguments?.getString("batchId"))
+                }
                 composable(Screen.RESULTS.name) { RoomBatchScreen(showGroupDateFilter = false) }
                 composable(Screen.REPORTS.name) { RoomBatchScreen(pageTitle = "گزارش و خروجی") }
                 composable(Screen.HISTORY.name) { RoomBatchScreen(pageTitle = "تاریخچه", historyView = true) }
@@ -262,7 +294,8 @@ private fun AppHeader() {
         Surface(color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
             shape = RoundedCornerShape(12.dp)) {
             Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.lpi_ic_plate), contentDescription = null, modifier = Modifier.size(24.dp))
+                Image(painterResource(R.mipmap.ic_launcher), contentDescription = null,
+                    modifier = Modifier.size(38.dp).testTag("app-brand-icon"))
             }
         }
         Text("پلاک‌خوان", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -364,13 +397,10 @@ private fun Page(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("داشبورد") {
+private fun Dashboard(navigate: (Screen) -> Unit, state: VideoImportState) = Page("داشبورد") {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    var counts by remember { mutableStateOf<List<Int>?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf(false) }
     var refreshRequest by remember { mutableIntStateOf(0) }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, _ ->
@@ -379,44 +409,29 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    val decoding = decode == DecodeStatus.RUNNING || decode == DecodeStatus.STOPPING
-    LaunchedEffect(foreground, decode, refreshRequest) {
-        if (!foreground) {
-            // Never present an old foreground snapshot as current after return.
-            counts = null
-            loading = true
-            loadError = false
-            return@LaunchedEffect
-        }
-        do {
-            loading = true
-            loadError = false
-            try {
-                counts = withContext(Dispatchers.IO) {
-                    val database = LocalUiDatabase.get(context)
-                    // One aggregate SELECT is an atomic read snapshot without a writer lock.
-                    database.plateEntryDao().localReviewCounts().let {
-                        listOf(it.total, it.pending, it.confirmed, it.rejected)
-                    }
-                }
+    val decoding = dashboardDecoding(state.decodeStatus)
+    val snapshot = rememberDashboardSnapshot(foreground, state.decodeStatus, refreshRequest) { active ->
+        withContext(Dispatchers.IO) {
+            val database = LocalUiDatabase.get(context)
+            val stats = database.plateEntryDao().dashboardCounts()
+            val links = if (active) null else try {
+                com.example.iranplatereader.app.ui.batch.DuplicateWorkflow(context, database)
+                    .use { it.dashboard() }.takeIf { it.recordsCount == stats.total }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                counts = null
-                loadError = true
-            } finally { loading = false }
-            // Video processing may continue on another route or return to Home.
-            // Poll only while decoding is active and Home is foreground; otherwise
-            // refresh on foreground return, decode-state change, or explicit request.
-            if (decoding) delay(3_000L)
-        } while (decoding)
+            } catch (_: Exception) { null }
+            listOf(stats.total, stats.pending, stats.confirmed, stats.rejected,
+                stats.recognized, stats.unreadable, stats.observations, stats.tracks,
+                links?.pendingCount, links?.logicalRecordCount)
+        }
     }
+    val (counts, loading, loadError) = snapshot
     GlassPanel {
         SectionLead(R.drawable.lpi_ic_plate, "پیش‌نمایش و رمزگشایی محلی")
         Text("پردازش محلی • بدون ارسال خودکار", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // This is the frozen V1 policy statement, not an inference result or a model-file probe.
+        // Direct the owner to the runtime check. This page does not load the model.
         Text(
-            "نسخهٔ مهندسی V1: مدل غیرفعال است؛ تشخیص خودکار انجام نمی‌شود.",
+            "برای خواندن پلاک، مدل آفلاین را در «بیشتر ← مدیریت مدل» نصب و آزمایش کنید. نتیجه‌ها نیاز به بازبینی دارند.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -440,12 +455,19 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
                     modifier = Modifier.padding(start = 4.dp))
             }
         }
+        DashboardLiveStats(state)
         val colors = MaterialTheme.colorScheme
         val metrics = listOf(
             "رکوردهای ذخیره‌شده" to colors.primary,
             "در انتظار بازبینی" to colors.tertiary,
             "تأیید دستی" to colors.primary,
             "رد شده" to colors.error,
+            "دارای متن پلاک (شامل دستی)" to colors.primary,
+            "بدون متن پلاک" to colors.tertiary,
+            "مشاهده‌های ثبت‌شده" to colors.primary,
+            "مسیرهای ثبت‌شدهٔ پلاک" to colors.primary,
+            "موارد مشکوک به تکرار" to colors.tertiary,
+            "رکوردها پس از پیوند دستی" to colors.primary,
         )
         metrics.indices.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -464,8 +486,9 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
         Text(when {
             loading -> if (counts == null) "در حال خواندن آمار محلی…" else "در حال به‌روزرسانی؛ آخرین آمار نمایش داده شده است."
             loadError -> "آمار ذخیره‌شده در دسترس نیست."
+            decoding -> "آمار تکراری‌ها و پیوندها پس از توقف پردازش به‌روز می‌شود."
             // An empty state is valid only after the local snapshot succeeds; unknown/error take precedence.
-            counts?.firstOrNull() == 0 -> "هنوز رکوردی در حافظهٔ محلی ثبت نشده است."
+            counts?.firstOrNull()?.toInt() == 0 -> "هنوز رکوردی در حافظهٔ محلی ثبت نشده است."
             else -> "آخرین آمار خوانده‌شده از حافظهٔ محلی"
         }, color = if (loadError) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
             modifier = if (!loading && !decoding) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier)
@@ -486,7 +509,7 @@ private fun Dashboard(navigate: (Screen) -> Unit, decode: DecodeStatus) = Page("
             Text("تاریخچهٔ ثبت محلی")
         }
     }
-    SourceStatusPanel(decode)
+    SourceStatusPanel(state.decodeStatus)
 }
 
 @Composable
@@ -494,6 +517,7 @@ private fun ImportScreen(
     videoImport: VideoImportViewModel,
     navigate: (Screen) -> Unit,
     featurePolicy: DemoFeaturePolicy,
+    openGroup: (String) -> Unit,
 ) = Page("انتخاب ورودی") {
     val state by videoImport.state.collectAsState()
     val busy = state.reading || state.decodeStatus == DecodeStatus.RUNNING || state.decodeStatus == DecodeStatus.STOPPING
@@ -510,13 +534,23 @@ private fun ImportScreen(
         )
         VideoReadStatusPanel(state.reading, state.error, videoImport::cancel)
     }
-    state.metadata?.let {
+    if (!state.reading) state.metadata?.let {
         GlassPanel {
             SectionLead(R.drawable.lpi_ic_file, "ویدئوی انتخاب‌شده")
+            Text("نام فایل: ${state.displayName ?: "نامشخص"}")
+            if (state.decodeStatus == DecodeStatus.IDLE) state.previousImport?.let { prior ->
+                Text("این ویدئو قبلاً پردازش شده است. ${prior.decodedFrames} فریم، ${prior.recognized} مورد برای بازبینی")
+                prior.projectId?.let { id ->
+                    OutlinedButton(onClick = { openGroup(id) }, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("previous_video_results")) {
+                        Text("نمایش نتایج قبلی همین ویدئو")
+                    }
+                }
+            }
             when (state.recognitionMode) {
                 VideoRecognitionMode.NOT_STARTED -> Text(
                     if (com.example.iranplatereader.app.media.LocalModel.activationAllowed)
-                        "برای تشخیص پلاک، مدل آفلاین را انتخاب کنید."
+                        "با شروع پردازش، مدل نصب‌شده بررسی می‌شود. بدون مدل فقط فریم‌ها خوانده می‌شوند."
                     else "مجوز مدل در انتظار بررسی است؛ تشخیص غیرفعال است."
                 )
                 VideoRecognitionMode.DECODE_ONLY -> Text("تشخیص پلاک اجرا نشده است؛ فقط فریم‌های ویدئو خوانده می‌شوند.")
@@ -524,12 +558,18 @@ private fun ImportScreen(
             }
             Text("فرمت: ${it.mimeType} | اندازه: ${it.width} × ${it.height} | چرخش: ${it.rotationDegrees}°")
             Text("مدت: ${it.durationUs?.let { duration -> "${duration / 1_000_000} ثانیه" } ?: "نامشخص"}")
-            if (state.durableResume) {
-                Text("نقطهٔ ادامهٔ رمزگشایی دوره‌ای ذخیره می‌شود. بعد از بسته‌شدن برنامه، ادامه فقط فریم‌ها را می‌خواند؛ برای تشخیص از ابتدا فایل را دوباره انتخاب کنید.")
-            } else {
-                Text("دسترسی پایدار به فایل در دسترس نیست؛ ادامه فقط تا بسته‌شدن برنامه ممکن است.")
+            if (showPreviewResumeStatus(state.decodeStatus)) {
+                if (state.durableResume) {
+                    Text(when (state.recognitionMode) {
+                        VideoRecognitionMode.LOCAL_MODEL -> "جای ویدئو و وضعیت تشخیص دوره‌ای ذخیره می‌شود. برای ادامه، فایل اصلی و همان مدل باید در دسترس باشند."
+                        VideoRecognitionMode.DECODE_ONLY -> "جای ویدئو برای ادامهٔ پیش‌نمایش ذخیره می‌شود."
+                        VideoRecognitionMode.NOT_STARTED -> "هنگام پردازش، جای ویدئو برای ادامه ذخیره می‌شود."
+                    })
+                } else {
+                    Text("دسترسی پایدار به فایل در دسترس نیست؛ ادامه فقط تا بسته‌شدن برنامه ممکن است.")
+                }
             }
-            state.resumeWarning?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
+            state.resumeWarning?.let { message -> Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Text("فریم‌های خوانده‌شده: ${state.decodedFrames}")
             state.checkpoint?.let { checkpoint -> Text("زمان فریم منبع: ${checkpoint.presentationTimeUs / 1_000_000} ثانیه؛ مهر زمانی فایل، نه تاریخ و ساعت واقعی.") }
             state.preview?.let { preview ->
@@ -573,8 +613,10 @@ private fun ImportScreen(
                 DecodeStatus.COMPLETE -> {
                         Text("رمزگشایی فریم‌ها تمام شد.")
                         if (state.recognitionMode == VideoRecognitionMode.LOCAL_MODEL) {
-                            if (state.recognized > 0) Button(onClick = showResults,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
+                            val group = state.completedGroupId
+                            if (group != null) Button(onClick = { openGroup(group) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("completed_video_results"),
+                                shape = RoundedCornerShape(12.dp)) {
                                 Text("نمایش پلاک‌های پیدا‌شده و خروجی ZIP")
                             }
                             else Text("در فریم‌های بررسی‌شده موردی برای بازبینی پیدا نشد.")
@@ -587,9 +629,16 @@ private fun ImportScreen(
                 DecodeStatus.ERROR -> Text("برای تلاش دوباره، فایل ویدئو را انتخاب کنید.",
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 DecodeStatus.IDLE -> Button(onClick = videoImport::startOrResume,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
-                    Text("شروع رمزگشایی فریم‌ها")
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("video_start"), shape = RoundedCornerShape(12.dp)) {
+                    Text(if (state.previousImport == null) "شروع رمزگشایی فریم‌ها" else "پردازش دوباره از ابتدا")
                 }
+            }
+            if (!busy && canDismissPreview(state.decodeStatus)) {
+                OutlinedButton(
+                    onClick = videoImport::cancel,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("dismiss-local-preview"),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("بستن پیش‌نمایش و پاک‌کردن ورودی") }
             }
         }
     }
@@ -650,7 +699,14 @@ private fun SettingsScreen(settings: ThemeSettings, saving: Boolean, save: (Them
 @Composable
 private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (ThemeSettings) -> Unit) {
     val context = LocalContext.current
+    val pickerTheme = nativeTimePickerTheme(MaterialTheme.colorScheme.background.luminance() < 0.5f)
     var scheduleError by rememberSaveable { mutableStateOf<String?>(null) }
+    // Native dialogs own a separate window. Keep at most one for this settings
+    // composition and release it when navigation or recreation disposes the UI.
+    var activePicker by remember(context) { mutableStateOf<TimePickerDialog?>(null) }
+    DisposableEffect(context) {
+        onDispose { activePicker?.dismiss() }
+    }
     if (saving) Text("در حال ذخیره تنظیمات…")
     val modes = listOf(
         ThemeMode.SYSTEM to "پیروی از سیستم",
@@ -699,10 +755,12 @@ private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (The
     }
     Text("زمان‌بندی روشنایی", style = MaterialTheme.typography.titleSmall)
     fun chooseTime(dark: Boolean) {
+        if (activePicker?.isShowing == true) return
         val now = Calendar.getInstance()
         val stored = if (dark) settings.darkStart else settings.lightStart
-        TimePickerDialog(
+        val dialog = TimePickerDialog(
             context,
+            pickerTheme,
             { _, hour, minute ->
                 val value = hour * 60 + minute
                 val other = if (dark) settings.lightStart else settings.darkStart
@@ -716,7 +774,12 @@ private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (The
             stored?.div(60) ?: now.get(Calendar.HOUR_OF_DAY),
             stored?.rem(60) ?: now.get(Calendar.MINUTE),
             true,
-        ).show()
+        )
+        dialog.setOnDismissListener {
+            if (activePicker === dialog) activePicker = null
+        }
+        activePicker = dialog
+        dialog.show()
     }
     OutlinedButton(onClick = { chooseTime(true) }, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("dark-start"), shape = RoundedCornerShape(12.dp)) { Text("شروع حالت تیره: ${formatTime(settings.darkStart)}") }
     OutlinedButton(onClick = { chooseTime(false) }, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("light-start"), shape = RoundedCornerShape(12.dp)) { Text("شروع حالت روشن: ${formatTime(settings.lightStart)}") }

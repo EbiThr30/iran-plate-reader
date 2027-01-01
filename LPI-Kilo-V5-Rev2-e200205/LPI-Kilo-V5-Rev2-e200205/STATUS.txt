@@ -1,0 +1,1 @@
+Read only. Report Kilo and Codex paths, branch, HEAD, dirty state, last operation, test evidence, verified unique ledger IDs /36 if proven, remaining blockers, next eligible task and verified handoff path in Persian. Never expose raw logs, secrets or plates. Do not launch work or change files.

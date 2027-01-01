@@ -1,0 +1,7 @@
+# Local evidence storage reserve
+
+Capture uses the filesystem containing the app-private `plate-evidence` directory, not the advertised capacity of the phone, an unrelated SD card, or cloud storage. Before a capture pair, reserve **1% of the actual volume capacity**, bounded to **64 MiB minimum and 512 MiB maximum**, plus **4 MiB** of metadata/Room headroom and the maximum encoded bytes for both JPEGs (currently 2 MiB each). Before each individual image, recheck with the one-image budget, because another process can allocate space between the first and second writes. Invalid/unknown filesystem capacity or insufficient usable space fails closed.
+
+This is an advisory space check, not an operating-system reservation or guarantee: write, archive, journal and Room failures remain handled by the existing transaction cleanup/recovery path. No committed evidence, user-selected original video, or other user data is automatically deleted to make room. Only app-owned abandoned temporary files or positively journaled orphan publications may be recovered according to their separate ownership checks. If space is insufficient, the capture fails rather than silently deleting earlier records; free device space before retrying.
+
+Tests exercise capacity-dependent thresholds, exact boundary behavior, unknown capacity, and low-space refusal before/between pair images while retaining earlier committed rows and JPEG bytes. A synthetic free-space injection does not fill the physical disk. Actual phone/OS low-storage behavior is still a device acceptance test.

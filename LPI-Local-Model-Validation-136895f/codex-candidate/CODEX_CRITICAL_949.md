@@ -1,0 +1,35 @@
+# LPI critical QA — development only
+
+The clean local clone started at public kilo/continuous-dev 949f538300708e4b47dc39a8001e38a57db39b78, 29 ahead and 0 behind main 90a5128. Neither private 07d6ce1 nor 4df3b1f resolved. Inspect any newer signed-off handoff separately before integrating. The prior candidate ea3f84b and the UI tip 4f332ed were retained. No production version change, new assets, inference changes or release approval.
+
+Last code commit f35b84f44f176320e69046805004033db0556254. The handoff commits.txt includes the subsequent documentation and harness commit.
+
+## Evidence and limits
+
+* DATA-005 reproduced a missing pointer pair in one of seven mapper tests. After 49c42b3 all seven passed including both missing-role combinations. Host compilation strips Room annotations from a temporary entity copy. This validates mapper logic only.
+* DATA-006 reproduced one cross-track selection with zero foreign-key violations. 6fb9138 guards result writes and reverse observation moves including batches within Room transactions. Upsert avoids the implicit deletion in REPLACE. Host SQL verified both ownership predicates. Existing inconsistent rows are neither rewritten nor linked by guesswork. Raw SQL can still circumvent DAO checks in v6. Android transaction and generated DAO verification are pending.
+* 32b0203 ports the active workflow. DATA-007 dcdc019 exposes ungrouped eligible results in read-only pages of 20, skipping cross-track links and leaving original review and evidence fields unchanged. Host SQL replayed the populated v1 migration statements through v6, verified the historical selection, corrected text and status, null images and exclusion once grouped. It did not run Room.
+* C04.a fd59e8e is an isolated host experiment. Unknown image source, independent timestamps and injected rollback passed on disposable files. ffe0f7f closes two incomplete try blocks. f35b84f names the historical fixture columns. All four SQL fixtures were exercised. The inherited Android v7 helper tests still lack a generated v7 identity. Their reverse-DDL test is not rollback evidence. Do not count these as passing or weaken the Android gate.
+* C06 8ac1c63 adds PersistentEvidenceRetryTest alongside upstream tests. Fault injection targets the second save or the result update on the same track. Check both old byte streams, old rows and file set after reopening the original database. Retry the same tick and check one result, one entry, one track and two observations. The host SQL trigger/rollback/reopen/retry passed, but Robolectric bitmap/Room tests have not run. C06 remains open for acceptance.
+* DATA-001 c7d813d reproduced an unreviewed confirmed cell then verified the human-only rule against four states. DATA-002 d114ae7 uses track first/last timestamps and source kind for ZIP CSV, workbook, JSON and metadata. Anchored clocks use UTC, otherwise relative ISO durations. ZIP columns 7 and 8 now mean first and last observation. Exact evidence time is unavailable in v6. D06 9ff4c42 compares the displayed record snapshot with a fresh transaction and rejects mismatches before opening a destination. No selection includes the whole group including rejected entries. Selection includes only those IDs, even when filtered out. Status is taken from the entry.
+* MainActivity launcher, camera, video picker, stored review and writeBatch were traced statically. No SDK, adb, JDK 17 or authorized device was available. No Android build, lint, instrumentation, camera, recognition or visual result is claimed. No private footage or models were used.
+
+## Commands and counts
+
+From the isolated project root with JDK 21.0.13.1, Gradle 9.6.0, Kotlin 2.3.21 targeting JVM 17 and JUnit 4.13.2. The handoff includes host-results.xml produced by the JUnit listener and the host command transcript. It is not Gradle XML.
+
+- GRADLE_USER_HOME=$PWD/../gradle-home ../gradle-9.6.0/bin/gradle --offline --no-daemon --max-workers=2 :app:assembleDebug :app:testDebugUnitTest :core:database:testDebugUnitTest :app:assembleDebugAndroidTest :core:database:assembleDebugAndroidTest :app:lintDebug --continue
+- Baseline exit 1 in 27s and final exit 1 in 13s at plugin resolution com.android.application 9.3.1. No Android tasks started.
+- python3 tools/critical-qa/check.py and python3 tools/critical-qa/proposal.py exited 0. Host SQLite only. No production schema files modified.
+- git diff --check 949f538 HEAD, Kotlin PSI parsing of 26 changed Kotlin files, resource XML and static entry checks passed. Syntax parsing does not establish type safety.
+- Independent JUnit exit 0, 41 executed, 0 skipped, 0 failed. DomainMappersTest 7, ExportSchemaTest 12, TabularExporterTest 5, ZipExporterTest 10, ReviewScopeTest 5, VideoPositionTest 2. Earlier new-regression runs had 1 failure in 7 and 1 in 32 respectively.
+
+## Decision required before production migration
+
+Approve or defer a nullable selected_frame_observation_id for an atomic frame/crop pair separately from selected_observation_id for OCR. Require same-track ownership on result inserts, updates and reverse observation changes. Only a real persisted source observation may supply PTS with its actual timebase. Historical pointers stay unchanged, unknown provenance stays null. Reject partial or cross-track new pairs. Never infer image ownership from text, project time or review time. Define explicit deletion and retention policy before adding database constraints. Audit existing mismatches read-only and quarantine for owner review without deleting or reassigning any row. If approved, generate Room v7 from code, compare fresh and migrated triggers, test all supported populated upgrades including v1 and v6, inject failure before commit and reopen the same v6 file with unchanged bytes and references. Only after approval and those checks should C04/C05 production separation proceed.
+
+## Next acceptance pass
+
+Use the isolated validation script with a local repository containing the exact base, JDK 17 and installed SDK 37.1/build tools 36.0.0. Keep proposal-only failures distinct from actual v6 tests. Run :core:database:connectedDebugAndroidTest and :app:connectedDebugAndroidTest only on an authorized disposable device. Run PersistentEvidenceRetryTest and PlateSessionTest under Robolectric. Launch MainActivity and check Persian RTL, light/dark, large text, picker cancel, camera permissions and stop, pause/resume, old read-only results and correction/rejection after reopen. Use synthetic fixtures. Compare IDs, rejected counts, both image roles, time intervals, all vs selected and failure/cancel behavior in exported files. Check no destination opens on stale selection or invalid links.
+
+The public ledger contains 16 unique VERIFIED labels out of 36 (A01–A04, B02–B06, C01–C03, C06, D01–D03). This is a report, not 16 independently accepted parents. Excluding C06 leaves 15 reported labels for revalidation. Four further accepted parents would yield 20 only if all original 16 stand. No additional parent is accepted here. Private D04–D07 claims, Q01/Q04, real-device and release gates remain separate.

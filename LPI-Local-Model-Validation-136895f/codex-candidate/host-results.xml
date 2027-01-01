@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<testsuites>
+    <testsuite failures="0" name="com.example.iranplatereader.core.database.DomainMappersTest" skipped="0" tests="7">
+        <testcase classname="com.example.iranplatereader.core.database.DomainMappersTest" name="observation mapping retains exact ticks raw OCR review status and confidence"/>
+        <testcase classname="com.example.iranplatereader.core.database.DomainMappersTest" name="incomplete or invalid stored optional instants are rejected"/>
+        <testcase classname="com.example.iranplatereader.core.database.DomainMappersTest" name="evidenceReferencesSurviveRoundTripWithoutInventingMissingRoles"/>
+        <testcase classname="com.example.iranplatereader.core.database.DomainMappersTest" name="project mapping preserves source timebase metadata and subsecond instants"/>
+        <testcase classname="com.example.iranplatereader.core.database.DomainMappersTest" name="track result and export mappings preserve links and review values"/>
+        <testcase classname="com.example.iranplatereader.core.database.DomainMappersTest" name="entity string forms do not disclose source locators or OCR text"/>
+        <testcase classname="com.example.iranplatereader.core.database.DomainMappersTest" name="batch entity string forms do not disclose sensitive fields"/>
+    </testsuite>
+    <testsuite failures="0" name="com.example.iranplatereader.core.export.ExportSchemaTest" skipped="0" tests="12">
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="selected folder must cover vehicle and plate images across records"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="anchored timestamps round exact source PTS to milliseconds"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="CSV contract requires UTF-8 BOM bytes and cannot be mutated"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="tabular export accepts both image references without an evidence folder"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="anchored rounding includes fractional source wall clock"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="wall clock timestamps require a source metadata anchor"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="timestamp source timebase must match its project source"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="schema columns have the required order"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="request image references must belong to selected evidence and logs redact destination"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="confidence and observation count preserve domain constraints"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="review status is the Track A enum and its wire values remain stable"/>
+        <testcase classname="com.example.iranplatereader.core.export.ExportSchemaTest" name="relative timestamps stay elapsed ISO durations with original source ticks"/>
+    </testsuite>
+    <testsuite failures="0" name="com.example.iranplatereader.core.export.TabularExporterTest" skipped="0" tests="5">
+        <testcase classname="com.example.iranplatereader.core.export.TabularExporterTest" name="CSV neutralizes spreadsheet formulas and XLSX strips invalid XML controls"/>
+        <testcase classname="com.example.iranplatereader.core.export.TabularExporterTest" name="CSV emits BOM header Persian text and RFC 4180 escaped values"/>
+        <testcase classname="com.example.iranplatereader.core.export.TabularExporterTest" name="empty CSV and XLSX still produce valid header-only documents"/>
+        <testcase classname="com.example.iranplatereader.core.export.TabularExporterTest" name="XLSX inline strings preserve Persian XML text and numeric cells"/>
+        <testcase classname="com.example.iranplatereader.core.export.TabularExporterTest" name="selected evidence is copied once and failed images are reported without failing the table"/>
+    </testsuite>
+    <testsuite failures="0" name="com.example.iranplatereader.core.export.ZipExporterTest" skipped="0" tests="10">
+        <testcase classname="com.example.iranplatereader.core.export.ZipExporterTest" name="swapping explicit roles changes only the corresponding output bytes"/>
+        <testcase classname="com.example.iranplatereader.core.export.ZipExporterTest" name="missing malformed unsupported and oversized images fail closed"/>
+        <testcase classname="com.example.iranplatereader.core.export.ZipExporterTest" name="confirmationColumnRequiresHumanApprovalAcrossCsvAndWorkbook"/>
+        <testcase classname="com.example.iranplatereader.core.export.ZipExporterTest" name="expected IO failures are sanitized and unexpected failures propagate"/>
+        <testcase classname="com.example.iranplatereader.core.export.ZipExporterTest" name="archive and workbook preserve explicit image associations and linked data"/>
+        <testcase classname="com.example.iranplatereader.core.export.ZipExporterTest" name="total evidence budget applies across multiple images"/>
+        <testcase classname="com.example.iranplatereader.core.export.ZipExporterTest" name="missing extra duplicate or reused associations fail before opening destination"/>
+        <testcase classname="com.example.iranplatereader.core.export.ZipExporterTest" name="CSV neutralizes formulas while JSON preserves text and XML rejects illegal characters"/>
+        <testcase classname="com.example.iranplatereader.core.export.ZipExporterTest" name="trackTimesUseSourceClockAcrossReportsAndRejectWrongTrack"/>
+        <testcase classname="com.example.iranplatereader.core.export.ZipExporterTest" name="empty archive still contains report packages and missing destination fails"/>
+    </testsuite>
+    <testsuite failures="0" name="com.example.iranplatereader.app.ui.batch.ReviewScopeTest" skipped="0" tests="5">
+        <testcase classname="com.example.iranplatereader.app.ui.batch.ReviewScopeTest" name="emptyGroupIsNotExportable"/>
+        <testcase classname="com.example.iranplatereader.app.ui.batch.ReviewScopeTest" name="staleSelectionNeverFallsBackToAll"/>
+        <testcase classname="com.example.iranplatereader.app.ui.batch.ReviewScopeTest" name="exportChecksTheExactPreviewAndAllStatuses"/>
+        <testcase classname="com.example.iranplatereader.app.ui.batch.ReviewScopeTest" name="noSelectionIncludesAllStatuses"/>
+        <testcase classname="com.example.iranplatereader.app.ui.batch.ReviewScopeTest" name="selectionIncludesOnlyChosenRecords"/>
+    </testsuite>
+    <testsuite failures="0" name="com.example.iranplatereader.app.ui.system.VideoPositionTest" skipped="0" tests="2">
+        <testcase classname="com.example.iranplatereader.app.ui.system.VideoPositionTest" name="unavailableTimingNeverProducesAPercentage"/>
+        <testcase classname="com.example.iranplatereader.app.ui.system.VideoPositionTest" name="playbackPositionUsesSourceTimeAndIsBounded"/>
+    </testsuite>
+</testsuites>

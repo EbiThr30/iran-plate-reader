@@ -1,6 +1,9 @@
 package com.example.iranplatereader.core.export
 
 import com.example.iranplatereader.core.model.ExportSession
+import com.example.iranplatereader.core.model.ObservationId
+import com.example.iranplatereader.core.model.SourceTimebase
+import com.example.iranplatereader.core.model.SourceTimestamp
 import com.example.iranplatereader.core.model.ProjectId
 import com.example.iranplatereader.core.model.RecognitionStatus
 import com.example.iranplatereader.core.model.TrackId
@@ -43,6 +46,155 @@ class ZipExporterTest {
         gpsLat = 35.7,
         gpsLon = 51.4,
     )
+
+    @Test
+    fun structuredHistorySidecarsPreserveSelectionTimeOrderAndFormulaSafety() {
+        val firstId = ObservationId.newId()
+        val secondId = ObservationId.newId()
+        val thirdId = ObservationId.newId()
+        val first = record(1).copy(status = RecognitionStatus.HUMAN_CONFIRMED, selectedObservationId = secondId)
+        val second = record(2).copy(status = RecognitionStatus.HUMAN_CONFIRMED, selectedObservationId = thirdId)
+        val unselected = record(99)
+        val base = SourceTimebase(1, 1_000_000)
+        val firstPair = association().copy(observationCount = 2, observations = listOf(
+            ZipObservationRow(firstId, SourceTimestamp(1234, base), "=formula,\"آ\"", null, .3, "needs_review"),
+            ZipObservationRow(secondId, SourceTimestamp(1357, base), "آب", "آب", .8, "needs_review"),
+        ), decisionHistory = listOf(ZipDuplicateDecisionRow(1, "MERGE", 100), ZipDuplicateDecisionRow(1, "UNDO", 200)))
+        val secondPair = association().copy(observationCount = 1, observations = listOf(
+            ZipObservationRow(thirdId, SourceTimestamp(2468, base), "نو", null, .5, "needs_review"),
+        ), decisionHistory = listOf(ZipDuplicateDecisionRow(1, "MERGE", 100), ZipDuplicateDecisionRow(1, "UNDO", 200),
+            ZipDuplicateDecisionRow(2, "KEEP_SEPARATE", 300)))
+        val pairs = mapOf(first.id to firstPair, second.id to secondPair)
+        val evidence = mapOf(firstPair.bestFrame to jpeg(Color.RED), firstPair.plateCrop to jpeg(Color.BLUE),
+            secondPair.bestFrame to jpeg(Color.GREEN), secondPair.plateCrop to jpeg(Color.YELLOW))
+        val session = ExportSession(ProjectId.newId(), listOf(first, second))
+        val bytes = ByteArrayOutputStream()
+        val result = ZipExporter(destination(bytes), source(evidence), pairs).exportStreaming(session)
+        val entries = unzip(bytes.toByteArray())
+        assertEquals(13, result.fileCount)
+        for (entry in listOf("Observations.csv", "DuplicateDecisions.csv")) {
+            assertArrayEquals(CsvExportContract.utf8BomBytes, entries.getValue("PlateReport/$entry").copyOfRange(0, 3))
+        }
+        val observations = entries.getValue("PlateReport/Observations.csv").toText().removePrefix("\uFEFF").lines()
+        assertEquals(listOf(
+            "recordId,trackId,observationId,selected,relativeTime,ticks,timebaseNumerator,timebaseDenominator,rawOcr,normalizedOcr,confidence,status",
+            "${first.id},${first.trackId},$firstId,false,PT0.001S,1234,1,1000000,\"'=formula,\"\"آ\"\"\",,0.3,needs_review",
+            "${first.id},${first.trackId},$secondId,true,PT0.001S,1357,1,1000000,آب,آب,0.8,needs_review",
+            "${second.id},${second.trackId},$thirdId,true,PT0.002S,2468,1,1000000,نو,,0.5,needs_review",
+        ), observations)
+        val decisions = entries.getValue("PlateReport/DuplicateDecisions.csv").toText().removePrefix("\uFEFF").lines()
+        assertEquals(listOf("recordId,trackId,pair,action,decidedAtEpochMillis",
+            "${first.id},${first.trackId},pair-1,MERGE,100", "${first.id},${first.trackId},pair-1,UNDO,200",
+            "${second.id},${second.trackId},pair-1,MERGE,100", "${second.id},${second.trackId},pair-1,UNDO,200",
+            "${second.id},${second.trackId},pair-2,KEEP_SEPARATE,300"), decisions)
+        assertFalse((observations + decisions).any { it.contains(unselected.id.toString()) })
+        val workbook = unzip(entries.getValue("PlateReport/report.xlsx"))
+        assertTrue(workbook.getValue("xl/worksheets/sheet1.xml").toText().contains("rightToLeft=\"1\""))
+
+        // The exporter also rejects any extra association before opening a destination.
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), source(evidence), pairs + (unselected.id to association()))
+                .exportStreaming(session)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(destination(ByteArrayOutputStream()), source(evidence),
+                pairs + (first.id to firstPair.copy(observations = firstPair.observations.dropLast(1), observationCount = 1)))
+                .exportStreaming(session)
+        }
+    }
+
+    @Test
+    fun `selected frame timestamp must match exact selected observation even at equal rounded time`() {
+        val id = ObservationId.newId()
+        val record = record(1).copy(status = RecognitionStatus.HUMAN_CONFIRMED, selectedObservationId = id)
+        val base = SourceTimebase(1, 1_000_000)
+        val projectSource = com.example.iranplatereader.core.model.ProjectSource(
+            com.example.iranplatereader.core.model.SourceKind.VIDEO_FILE, "synthetic", base)
+        val selected = SourceTimestamp(1357, base)
+        val stale = SourceTimestamp(1234, base)
+        assertEquals(selected.toIso8601Duration(), stale.toIso8601Duration())
+        val pair = association().copy(observationCount = 1,
+            observations = listOf(ZipObservationRow(id, selected, "synthetic", null, .8, "needs_review")),
+            frameTimestamp = ExportTimestamp.fromSource(stale, projectSource))
+        val images = mapOf(pair.bestFrame to jpeg(Color.RED), pair.plateCrop to jpeg(Color.BLUE))
+        val session = ExportSession(ProjectId.newId(), listOf(record))
+        val unopened = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream = error("Mismatched timestamp opened destination")
+        }
+        val invalid = ZipExporter(unopened, source(images), mapOf(record.id to pair))
+        assertThrows(IllegalArgumentException::class.java) { invalid.exportCsv(session) }
+        assertThrows(IllegalArgumentException::class.java) { invalid.exportWorkbookStreaming(session) }
+        assertThrows(IllegalArgumentException::class.java) { invalid.exportStreaming(session) }
+        val matching = pair.copy(frameTimestamp = ExportTimestamp.fromSource(selected, projectSource))
+        val output = ByteArrayOutputStream()
+        ZipExporter(destination(output), source(images), mapOf(record.id to matching)).exportStreaming(session)
+        assertTrue(unzip(output.toByteArray()).getValue("PlateReport/report.json").toText().contains("\"frameTicks\":\"1357\""))
+    }
+
+    @Test
+    fun `streaming staged export rejects decodable evidence that changes between passes`() {
+        val approved = record(1).copy(status = RecognitionStatus.HUMAN_CONFIRMED)
+        val pair = association()
+        val session = ExportSession(ProjectId.newId(), listOf(approved))
+        // ZIP writes the pair three times (preflight, inner workbook, outer archive),
+        // standalone XLSX twice. Mutate the last read in each case.
+        for ((format, mutateOn) in listOf("xlsx" to 2, "zip" to 2, "zip" to 3)) {
+            val cache = java.nio.file.Files.createTempDirectory("changed-evidence-stage-").toFile()
+            try {
+                var frameOpens = 0
+                var openedDestination = false
+                val evidence = EvidenceImageSource { id ->
+                    val bytes = if (id == pair.bestFrame) {
+                        frameOpens++
+                        jpeg(if (frameOpens >= mutateOn) Color.GREEN else Color.RED)
+                    } else jpeg(Color.BLUE)
+                    ExportEvidenceImage(EvidenceImageFormat.JPEG, bytes.inputStream())
+                }
+                val failure = assertThrows(IllegalStateException::class.java) {
+                    StagedFileExport.write(cache, destination = {
+                        openedDestination = true
+                        error("Changed evidence must not reach selected document")
+                    }, verifyZip = true) { open ->
+                        val target = object : ZipDestination {
+                            override fun openOutputStream() = open()
+                        }
+                        val exporter = ZipExporter(target, evidence, mapOf(approved.id to pair))
+                        if (format == "xlsx") exporter.exportWorkbookStreaming(session) else exporter.exportStreaming(session)
+                    }
+                }
+                assertEquals("Evidence changed after export preflight", failure.message)
+                assertFalse(openedDestination)
+                assertEquals(0, cache.listFiles()!!.size)
+            } finally { cache.deleteRecursively() }
+        }
+    }
+
+    @Test
+    fun completeLongHistoriesFitExcelCellsAndKeepImagePositions() {
+        val record = record(7).copy(status = RecognitionStatus.HUMAN_CONFIRMED)
+        val observations = (1..4000).joinToString("|") { "observation-$it" }
+        val actions = "pair-1:MERGE@1 | pair-1:UNDO@2 | ".repeat(1200)
+        val evidence = association().copy(observationTimes = observations, duplicateDecisions = actions)
+        val images = mapOf(evidence.bestFrame to jpeg(Color.RED), evidence.plateCrop to jpeg(Color.BLUE))
+        val session = ExportSession(ProjectId.newId(), listOf(record))
+        val output = ByteArrayOutputStream()
+        ZipExporter(destination(output), source(images), mapOf(record.id to evidence)).exportStreaming(session)
+        val entries = unzip(output.toByteArray())
+        val csv = entries.getValue("PlateReport/report.csv").toText()
+        assertTrue(csv.contains(observations))
+        assertTrue(csv.contains(actions))
+        val workbook = unzip(entries.getValue("PlateReport/report.xlsx"))
+        val sheet = parseXml(workbook.getValue("xl/worksheets/sheet1.xml"))
+        val cells = sheet.getElementsByTagNameNS("http://schemas.openxmlformats.org/spreadsheetml/2006/main", "c")
+        val values = (0 until cells.length).associate { i ->
+            val cell = cells.item(i) as Element
+            assertTrue(cell.textContent.length <= 32767)
+            cell.getAttribute("r") to cell.textContent
+        }
+        assertEquals(actions, values.getValue("AA2") + values.getValue("AC2"))
+        assertEquals(observations, values.getValue("AB2") + values.getValue("AD2") + values.getValue("AE2"))
+        assertArrayEquals(images.getValue(evidence.bestFrame), workbook.getValue("xl/media/image1.jpg"))
+    }
 
     @Test
     fun `standalone workbook embeds the matching pair and source time`() {
@@ -222,7 +374,7 @@ class ZipExporterTest {
                 assertArrayEquals(image, entries.getValue(path))
             }
         assertEquals(output.size().toLong(), result.sizeBytes)
-        assertEquals(5 + expectedEvidence.size, result.fileCount)
+        assertEquals(7 + expectedEvidence.size, result.fileCount)
 
         val csv = entries.getValue("PlateReport/report.csv")
         assertArrayEquals(CsvExportContract.utf8BomBytes, csv.copyOfRange(0, 3))
@@ -479,7 +631,7 @@ class ZipExporterTest {
         }
         val result = ZipExporter(destination, source, associations)
             .exportStreaming(ExportSession(ProjectId.newId(), records))
-        assertEquals(14, result.fileCount)
+        assertEquals(16, result.fileCount)
         assertEquals(output.size().toLong(), result.sizeBytes)
         assertEquals(ids.associateWith { 3 }, opens)
 
@@ -501,6 +653,333 @@ class ZipExporterTest {
             assertArrayEquals(crop, workbook.getValue("xl/media/image${index * 2 + 2}.jpg"))
         }
         assertTrue(imageSize * ids.size > ZipExportLimits.MAX_TOTAL_IMAGE_BYTES)
+    }
+
+    @Test
+    fun `large staged ZIP contains 301 approved records and valid nested workbook with every evidence pair`() {
+        val records = (1..301).map { index ->
+            record(index).copy(status = RecognitionStatus.HUMAN_CONFIRMED,
+                violation = "synthetic violation $index", address = "نشانی آزمایشی $index")
+        }
+        val pairs = records.associate { it.id to association() }
+        val ids = records.flatMap { with(pairs.getValue(it.id)) { listOf(bestFrame, plateCrop) } }
+        // Distinct deterministic decodable JPEGs. Both copies (the outer archive
+        // and embedded workbook) must fit the actual app's 64 MiB staging cap.
+        val images = ids.mapIndexed { index, id ->
+            val random = java.util.Random(10_000L + index)
+            val bitmap = BufferedImage(220, 180, BufferedImage.TYPE_INT_RGB)
+            for (x in 0 until bitmap.width) for (y in 0 until bitmap.height) {
+                bitmap.setRGB(x, y, random.nextInt())
+            }
+            id to ByteArrayOutputStream().also {
+                check(ImageIO.write(bitmap, "jpg", it))
+            }.toByteArray()
+        }.toMap()
+        val totalImageBytes = images.values.sumOf { it.size.toLong() }
+        assertTrue(totalImageBytes > ZipExportLimits.MAX_TOTAL_IMAGE_BYTES)
+        val root = java.nio.file.Files.createTempDirectory("lpi-large-reviewed-zip-").toFile()
+        try {
+            val cache = File(root, "cache").apply { check(mkdir()) }
+            val archive = File(root, "reviewed.zip")
+            val workbook = File(root, "reviewed.xlsx")
+            val opens = mutableMapOf<EvidenceImageId, Int>()
+            var destinationOpened = false
+            val source = EvidenceImageSource { id ->
+                opens[id] = opens.getOrDefault(id, 0) + 1
+                ExportEvidenceImage(EvidenceImageFormat.JPEG, images.getValue(id).inputStream())
+            }
+            val result = StagedFileExport.write(cache, destination = {
+                assertFalse(destinationOpened)
+                destinationOpened = true
+                assertEquals(ids.associateWith { 3 }, opens)
+                archive.outputStream()
+            }, verifyZip = true) { openStage ->
+                val target = object : ZipDestination {
+                    override fun openOutputStream() = openStage()
+                }
+                ZipExporter(target, source, pairs).exportStreaming(ExportSession(ProjectId.newId(), records))
+            }
+            assertTrue(destinationOpened)
+            assertEquals(7 + records.size * 3, result.fileCount)
+            assertEquals(result.sizeBytes, archive.length())
+            assertTrue(archive.length() > totalImageBytes * 2)
+            assertTrue(archive.length() <= StagedFileExport.MAX_STAGE_BYTES)
+            assertTrue(cache.list().orEmpty().isEmpty())
+
+            // ZipFile does not itself enforce each member's CRC. Recompute sizes
+            // and CRCs for every entry in BOTH containers independently.
+            fun verifyCrc(zip: java.util.zip.ZipFile) {
+                val names = mutableSetOf<String>()
+                val buffer = ByteArray(8192)
+                zip.entries().asSequence().forEach { entry ->
+                    assertTrue("Duplicate entry ${entry.name}", names.add(entry.name))
+                    val crc = java.util.zip.CRC32()
+                    var size = 0L
+                    zip.getInputStream(entry).use { input ->
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            crc.update(buffer, 0, count)
+                            size += count
+                        }
+                    }
+                    assertEquals("Member size ${entry.name}", entry.size, size)
+                    assertEquals("Member CRC ${entry.name}", entry.crc, crc.value)
+                }
+            }
+            fun java.util.zip.ZipFile.bytes(name: String): ByteArray =
+                getInputStream(checkNotNull(getEntry(name))).use { it.readBytes() }
+            java.util.zip.ZipFile(archive).use { zip ->
+                verifyCrc(zip)
+                assertEquals(result.fileCount, zip.size())
+                assertEquals(ids.size, zip.entries().asSequence().count { it.name.endsWith(".jpg") })
+                // Copy nested workbook to disk rather than holding all archive bytes in memory.
+                zip.getInputStream(checkNotNull(zip.getEntry("PlateReport/report.xlsx"))).use { input ->
+                    workbook.outputStream().use { output -> input.copyTo(output) }
+                }
+                val csv = zip.bytes("PlateReport/report.csv").toText()
+                val json = zip.bytes("PlateReport/report.json").toText()
+                assertEquals(records.size + 1, csv.lineSequence().count())
+                records.forEachIndexed { index, record ->
+                    val prefix = "PlateReport/evidence/record_${(index + 1).toString().padStart(4, '0')}"
+                    val frame = images.getValue(ids[index * 2])
+                    val crop = images.getValue(ids[index * 2 + 1])
+                    assertArrayEquals(frame, zip.bytes("$prefix/best_frame.jpg"))
+                    assertArrayEquals(crop, zip.bytes("$prefix/plate_crop.jpg"))
+                    val metadata = zip.bytes("$prefix/metadata.json").toText()
+                    assertTrue(metadata.contains(record.id.toString()))
+                    assertTrue(metadata.contains(record.plateText.orEmpty()))
+                    assertTrue(metadata.contains(record.violation.orEmpty()))
+                    assertTrue(metadata.contains(record.address.orEmpty()))
+                    assertTrue(metadata.contains(pairs.getValue(record.id).bestFrame.toString()))
+                    assertTrue(metadata.contains(pairs.getValue(record.id).plateCrop.toString()))
+                    assertTrue(csv.contains(record.id.toString()))
+                    assertTrue(json.contains(record.id.toString()))
+                }
+            }
+            java.util.zip.ZipFile(workbook).use { zip ->
+                verifyCrc(zip)
+                assertEquals(ids.size, zip.entries().asSequence().count { it.name.startsWith("xl/media/") })
+                val sheet = parseXml(zip.bytes("xl/worksheets/sheet1.xml"))
+                val namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+                assertEquals(records.size + 1, sheet.getElementsByTagNameNS(namespace, "row").length)
+                val cells = sheet.getElementsByTagNameNS(namespace, "c")
+                val values = (0 until cells.length).associate { i ->
+                    val cell = cells.item(i) as Element
+                    cell.getAttribute("r") to cell.textContent
+                }
+                val drawingNamespace = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+                val drawings = parseXml(zip.bytes("xl/drawings/drawing1.xml"))
+                val anchors = drawings.getElementsByTagNameNS(drawingNamespace, "oneCellAnchor")
+                assertEquals(ids.size, anchors.length)
+                val relationships = parseXml(zip.bytes("xl/drawings/_rels/drawing1.xml.rels"))
+                    .getElementsByTagNameNS("http://schemas.openxmlformats.org/package/2006/relationships", "Relationship")
+                val targets = (0 until relationships.length).associate { i ->
+                    val relationship = relationships.item(i) as Element
+                    relationship.getAttribute("Id") to relationship.getAttribute("Target")
+                }
+                assertEquals(ids.size, targets.size)
+                records.forEachIndexed { index, record ->
+                    val row = index + 2
+                    val prefix = "evidence/record_${(index + 1).toString().padStart(4, '0')}"
+                    assertEquals(record.plateText, values.getValue("A$row"))
+                    assertEquals(record.originalOcrText, values.getValue("B$row"))
+                    assertEquals(record.plateText, values.getValue("C$row"))
+                    assertEquals(record.violation, values.getValue("D$row"))
+                    assertEquals(record.address, values.getValue("E$row"))
+                    assertEquals(record.status.wireValue, values.getValue("K$row"))
+                    assertEquals("$prefix/best_frame.jpg;$prefix/plate_crop.jpg", values.getValue("L$row"))
+                    assertEquals(record.id.toString(), values.getValue("M$row"))
+                    assertEquals(pairs.getValue(record.id).bestFrame.toString(), values.getValue("T$row"))
+                    assertEquals(pairs.getValue(record.id).plateCrop.toString(), values.getValue("U$row"))
+                    repeat(2) { role ->
+                        val imageIndex = index * 2 + role
+                        val imageNumber = imageIndex + 1
+                        val anchor = anchors.item(imageIndex) as Element
+                        assertEquals((index + 1).toString(), anchor.getElementsByTagNameNS(drawingNamespace, "row").item(0).textContent)
+                        assertEquals((13 + role).toString(), anchor.getElementsByTagNameNS(drawingNamespace, "col").item(0).textContent)
+                        val blip = anchor.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/main", "blip").item(0) as Element
+                        assertEquals("../media/image$imageNumber.jpg", targets.getValue(blip.getAttributeNS(
+                            "http://schemas.openxmlformats.org/officeDocument/2006/relationships", "embed")))
+                        assertArrayEquals(images.getValue(ids[imageIndex]), zip.bytes("xl/media/image$imageNumber.jpg"))
+                    }
+                }
+                assertEquals(220, ImageIO.read(zip.bytes("xl/media/image${ids.size}.jpg").inputStream()).width)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `streaming standalone workbook handles evidence above aggregate budget`() {
+        val records = (1..3).map { record(it).copy(status = RecognitionStatus.HUMAN_CONFIRMED) }
+        val pairs = records.associate { it.id to association() }
+        val ids = pairs.values.flatMap { listOf(it.bestFrame, it.plateCrop) }
+        val imageSize = 1_500_000
+        val opens = mutableMapOf<EvidenceImageId, Int>()
+        val source = EvidenceImageSource { id ->
+            opens[id] = opens.getOrDefault(id, 0) + 1
+            val bytes = ByteArray(imageSize) { ids.indexOf(id).toByte() }
+            bytes[0] = 0xff.toByte()
+            bytes[1] = 0xd8.toByte()
+            bytes[imageSize - 2] = 0xff.toByte()
+            bytes[imageSize - 1] = 0xd9.toByte()
+            ExportEvidenceImage(EvidenceImageFormat.JPEG, ByteArrayInputStream(bytes))
+        }
+        val output = ByteArrayOutputStream()
+        val target = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                assertEquals(ids.associateWith { 1 }, opens)
+                return output
+            }
+        }
+        val result = ZipExporter(target, source, pairs)
+            .exportWorkbookStreaming(ExportSession(ProjectId.newId(), records))
+        assertEquals(output.size().toLong(), result)
+        assertEquals(ids.associateWith { 2 }, opens)
+        assertTrue(imageSize * ids.size > ZipExportLimits.MAX_TOTAL_IMAGE_BYTES)
+        val workbook = unzip(output.toByteArray())
+        parseXml(workbook.getValue("xl/worksheets/sheet1.xml"))
+        ids.indices.forEach { index ->
+            val image = workbook.getValue("xl/media/image${index + 1}.jpg")
+            assertEquals(imageSize, image.size)
+            assertEquals(index.toByte(), image[2])
+        }
+    }
+
+    @Test
+    fun `large staged reviewed workbook preserves every row history and JPEG pair`() {
+        val records = (1..128).map { record(it).copy(status = RecognitionStatus.HUMAN_CONFIRMED) }
+        val longHistory = "مشاهده🚘\r\n".repeat(7_001)
+        val longDecisions = "ادغام و بازگشت | ".repeat(4_000)
+        val pairs = records.mapIndexed { index, record ->
+            record.id to association().copy(
+                observationTimes = if (index == 0) longHistory else "observation-$index",
+                duplicateDecisions = if (index == 0) longDecisions else "decision-$index",
+            )
+        }.toMap()
+        val ids = records.flatMap { with(pairs.getValue(it.id)) { listOf(bestFrame, plateCrop) } }
+        // Real, deterministic JPEGs; unlike JPEG-marker-only fixtures, an actual
+        // spreadsheet reader can decode these. Every image has a different seed.
+        val images = ids.mapIndexed { index, id ->
+            val random = java.util.Random(index.toLong())
+            val bitmap = BufferedImage(320, 320, BufferedImage.TYPE_INT_RGB)
+            for (x in 0 until bitmap.width) for (y in 0 until bitmap.height) {
+                bitmap.setRGB(x, y, random.nextInt())
+            }
+            id to ByteArrayOutputStream().also {
+                check(ImageIO.write(bitmap, "jpg", it))
+            }.toByteArray()
+        }.toMap()
+        assertTrue(images.values.sumOf { it.size } > ZipExportLimits.MAX_TOTAL_IMAGE_BYTES)
+        val root = java.nio.file.Files.createTempDirectory("lpi-large-reviewed-xlsx-").toFile()
+        try {
+            val cache = File(root, "cache").apply { check(mkdir()) }
+            val workbook = File(root, "reviewed.xlsx")
+            var destinationOpened = false
+            val opens = mutableMapOf<EvidenceImageId, Int>()
+            val source = EvidenceImageSource { id ->
+                opens[id] = opens.getOrDefault(id, 0) + 1
+                ExportEvidenceImage(EvidenceImageFormat.JPEG, images.getValue(id).inputStream())
+            }
+            val bytes = StagedFileExport.write(cache, destination = {
+                assertFalse(destinationOpened)
+                destinationOpened = true
+                assertEquals(ids.associateWith { 2 }, opens)
+                workbook.outputStream()
+            }, verifyZip = true) { openStage ->
+                val target = object : ZipDestination {
+                    override fun openOutputStream() = openStage()
+                }
+                ZipExporter(target, source, pairs).exportWorkbookStreaming(ExportSession(ProjectId.newId(), records))
+            }
+            assertTrue(destinationOpened)
+            assertEquals(bytes, workbook.length())
+            assertTrue(bytes > ZipExportLimits.MAX_TOTAL_IMAGE_BYTES)
+            assertTrue(bytes < StagedFileExport.MAX_STAGE_BYTES)
+            assertTrue(cache.list().orEmpty().isEmpty())
+            java.util.zip.ZipFile(workbook).use { zip ->
+                fun entry(name: String) = zip.getInputStream(checkNotNull(zip.getEntry(name))).use { it.readBytes() }
+                val sheet = parseXml(entry("xl/worksheets/sheet1.xml"))
+                val rows = sheet.getElementsByTagNameNS("http://schemas.openxmlformats.org/spreadsheetml/2006/main", "row")
+                assertEquals(records.size + 1, rows.length)
+                val cells = sheet.getElementsByTagNameNS("http://schemas.openxmlformats.org/spreadsheetml/2006/main", "c")
+                val values = (0 until cells.length).associate { i ->
+                    val cell = cells.item(i) as Element
+                    assertTrue(cell.textContent.length <= 32767)
+                    cell.getAttribute("r") to cell.textContent
+                }
+                assertEquals(longDecisions, values.getValue("AA2") + values.getValue("AC2") + values.getValue("AD2"))
+                assertEquals(longHistory, values.getValue("AB2") + values.getValue("AE2") + values.getValue("AF2"))
+                val lastRow = records.size + 1
+                assertEquals("observation-127", values.getValue("AB$lastRow"))
+                assertEquals("decision-127", values.getValue("AA$lastRow"))
+                records.forEachIndexed { index, record ->
+                    val row = index + 2
+                    assertEquals(record.plateText, values.getValue("A$row"))
+                    assertEquals(record.id.toString(), values.getValue("M$row"))
+                    assertEquals(record.status.wireValue, values.getValue("K$row"))
+                    val frame = index * 2 + 1
+                    val crop = frame + 1
+                    assertEquals("xl/media/image$frame.jpg;xl/media/image$crop.jpg", values.getValue("L$row"))
+                    assertArrayEquals(images.getValue(ids[frame - 1]), entry("xl/media/image$frame.jpg"))
+                    assertArrayEquals(images.getValue(ids[crop - 1]), entry("xl/media/image$crop.jpg"))
+                }
+                val drawings = parseXml(entry("xl/drawings/drawing1.xml"))
+                val drawingNamespace = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+                val anchors = drawings.getElementsByTagNameNS(drawingNamespace, "oneCellAnchor")
+                assertEquals(ids.size, anchors.length)
+                (0 until anchors.length).forEach { index ->
+                    val anchor = anchors.item(index) as Element
+                    assertEquals((index / 2 + 1).toString(), anchor.getElementsByTagNameNS(drawingNamespace, "row").item(0).textContent)
+                    assertEquals((13 + index % 2).toString(), anchor.getElementsByTagNameNS(drawingNamespace, "col").item(0).textContent)
+                }
+                assertEquals(ids.size, zip.entries().asSequence().count { it.name.startsWith("xl/media/") })
+                assertEquals(320, ImageIO.read(entry("xl/media/image${ids.size}.jpg").inputStream()).width)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `oversized fixed XLSX cell is rejected before output is opened`() {
+        val approved = record(1).copy(status = RecognitionStatus.HUMAN_CONFIRMED, address = "x".repeat(32768))
+        val pair = association()
+        val target = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream = error("Invalid workbook opened destination")
+        }
+        val exporter = ZipExporter(target, source(mapOf(pair.bestFrame to jpeg(Color.RED), pair.plateCrop to jpeg(Color.BLUE))),
+            mapOf(approved.id to pair))
+        val session = ExportSession(ProjectId.newId(), listOf(approved))
+        assertThrows(IllegalArgumentException::class.java) { exporter.exportWorkbookStreaming(session) }
+        assertThrows(IllegalArgumentException::class.java) { exporter.exportStreaming(session) }
+    }
+
+    @Test
+    fun `streaming standalone workbook rejects pending and missing evidence before destination`() {
+        val pending = record(1)
+        val approved = pending.copy(status = RecognitionStatus.HUMAN_CONFIRMED)
+        val pair = association()
+        var opened = false
+        val target = object : ZipDestination {
+            override fun openOutputStream(): ByteArrayOutputStream {
+                opened = true
+                return ByteArrayOutputStream()
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(target).exportWorkbookStreaming(ExportSession(ProjectId.newId(), emptyList()))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ZipExporter(target).exportWorkbookStreaming(ExportSession(ProjectId.newId(), listOf(pending)))
+        }
+        assertThrows(IllegalStateException::class.java) {
+            ZipExporter(target, source(mapOf(pair.bestFrame to jpeg(Color.RED))), mapOf(approved.id to pair))
+                .exportWorkbookStreaming(ExportSession(ProjectId.newId(), listOf(approved)))
+        }
+        assertFalse(opened)
     }
 
     @Test

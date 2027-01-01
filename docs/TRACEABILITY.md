@@ -47,7 +47,7 @@ Status is OK, PARTIAL, MISSING, BROKEN, PARKED or BLOCKED.
 | Derived files removed on project deletion | MISSING | `RoomProjectRepository.delete` deletes database row only |
 | Code, weights, dataset and font licensing | PARTIAL | License audit exists; model weights and dataset rights are unresolved |
 | Emulator and real-device QA | PARTIAL | AVD installed; current `adb devices -l` has no connected device |
-| Model accuracy / real recognition | BLOCKED | Model gate is NO-GO; no licensed weights or authorized dataset |
+| Model activation / accuracy / real recognition | Activation ENABLED (owner personal risk acceptance); accuracy and clearance NOT VERIFIED / NOT MEASURED | Upstream rights and validation evidence absent; no public/commercial GO |
 
 ## Screen and state matrix
 

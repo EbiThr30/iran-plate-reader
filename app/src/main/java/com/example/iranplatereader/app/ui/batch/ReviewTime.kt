@@ -43,3 +43,25 @@ internal fun batchSourceLabel(source: String?): String = when (source) {
     "LIVE_CAMERA" -> "دوربین"
     else -> "نامعلوم یا تأییدنشده"
 }
+
+/** The name and source filters operate on stored local group metadata only. */
+internal fun filterReviewBatches(
+    batches: List<BatchEntity>,
+    sourcesByProject: Map<String, String>,
+    dateRange: ReviewDateRange?,
+    zone: ZoneId,
+    search: String,
+    source: String?,
+): List<BatchEntity> {
+    if (dateRange == null) return emptyList()
+    val query = normalizePersianSearch(search)
+    return batches.filter { batch ->
+        dateRange.contains(registrationDate(batch, zone)) &&
+            normalizePersianSearch(batch.name).contains(query, ignoreCase = true) &&
+            when (source) {
+                null -> true
+                "UNKNOWN" -> sourcesByProject[batch.projectId] !in setOf("VIDEO_FILE", "LIVE_CAMERA")
+                else -> sourcesByProject[batch.projectId] == source
+            }
+    }
+}

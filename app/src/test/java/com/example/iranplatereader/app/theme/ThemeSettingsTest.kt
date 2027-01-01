@@ -3,6 +3,8 @@ package com.example.iranplatereader.app.theme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import java.util.concurrent.CancellationException
 import org.junit.Test
 
 class ThemeSettingsTest {
@@ -80,6 +82,40 @@ class ThemeSettingsTest {
             override fun write(values: Map<String, String>): Boolean = false
         }
         assertFalse(ThemeSettingsRepository(storage).save(ThemeSettings(ThemeMode.DARK)))
+    }
+
+    @Test
+    fun throwingReadFallsBackWithoutWritingAndThrowingSaveReportsFailure() {
+        var writes = 0
+        val storage = object : ThemeSettingsStorage {
+            override fun read(): Map<String, String> = throw SecurityException("synthetic read failure")
+            override fun write(values: Map<String, String>): Boolean {
+                writes++
+                throw SecurityException("synthetic write failure")
+            }
+        }
+        val repository = ThemeSettingsRepository(storage)
+        assertEquals(ThemeSettings(), repository.load())
+        assertEquals(0, writes)
+        assertFalse(repository.save(ThemeSettings(ThemeMode.DARK)))
+        assertEquals(1, writes)
+    }
+
+    @Test
+    fun storageCancellationIsNotConvertedIntoSuccessOrFallback() {
+        val storage = object : ThemeSettingsStorage {
+            override fun read(): Map<String, String> = throw CancellationException("synthetic cancel")
+            override fun write(values: Map<String, String>): Boolean = throw CancellationException("synthetic cancel")
+        }
+        val repository = ThemeSettingsRepository(storage)
+        listOf<() -> Any>({ repository.load() }, { repository.save(ThemeSettings()) }).forEach { operation ->
+            try {
+                operation()
+                fail("Expected cancellation to propagate")
+            } catch (_: CancellationException) {
+                // Expected.
+            }
+        }
     }
 
     private class MemoryStorage : ThemeSettingsStorage {
