@@ -64,6 +64,21 @@ class PackagedRuntimeTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Duplicate"):
                 check_apk(dup, private_model=True)
 
+    def test_renamed_weight_copies_blocked_outside_model_paths(self):
+        pair = list(zip(PLATRIX, [b"detector", b"reader"]))
+        legacy = b"single"
+        pins = {path: (len(data), hashlib.sha256(data).hexdigest()) for path, data in pair}
+        with patch("check_android_model.PLATRIX", pins), patch("check_android_model.LEGACY_BYTES", len(legacy)), \
+                patch("check_android_model.PIN", hashlib.sha256(legacy).hexdigest()):
+            for mode, entries in [({}, []), ({"private_model": True}, pair),
+                                  ({"legacy_model": True}, [(LEGACY_ASSET, legacy)])]:
+                for path in ("res/raw/image.png", "assets/licenses/vazirmatn-ofl.txt"):
+                    for _, data in pair + [(LEGACY_ASSET, legacy)]:
+                        with self.subTest(path=path, mode=mode, data=data), self.assertRaisesRegex(
+                                ValueError, "renamed model weights"):
+                            check_apk(self.apk(entries=entries + [(path, data)]), **mode)
+                        check_apk(self.apk(entries=entries + [(path, b"x" * len(data))]), **mode)
+
     def test_both_native_components_in_each_abi(self):
         check_apk(self.apk())
         for missing in ["lib/arm64-v8a/libonnxruntime4j_jni.so", "lib/x86_64/libonnxruntime.so"]:

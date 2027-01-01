@@ -13,6 +13,8 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 PIN = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
 WEIGHTS = {".onnx", ".pt", ".pth", ".tflite", ".h5", ".pb", ".ort", ".safetensors", ".ckpt", ".torchscript"}
+# Upstream LFS size recorded in docs/MODEL_CANDIDATES_RESEARCH.md.
+LEGACY_BYTES = 12_297_320
 LEGACY_ASSET = "assets/lpi-model/iran-640.onnx"
 PLATRIX = {
     "assets/models/plate_yolo_fallback.onnx": (12265080, "a6974fcb0a79755c270d50f1ebefd4d96d765c879a29051a19aac00dfda8b5af"),
@@ -88,6 +90,21 @@ def check_sources(root):
             require(path.suffix.lower() not in {".zip", ".tar", ".gz", ".7z"}, f"Dataset archive in {rel}")
 
 
+def member_sha256(package, info):
+    require(not info.is_dir() and 0 < info.file_size <= MAX_MODEL_BYTES, "Invalid private model size")
+    digest = hashlib.sha256()
+    total = 0
+    # Bound actual decompressed bytes, hash the contents and consume the full
+    # entry so zipfile also checks its CRC. Never extract the model to disk.
+    with package.open(info) as model:
+        for block in iter(lambda: model.read(65536), b""):
+            total += len(block)
+            require(total <= MAX_MODEL_BYTES, "Invalid private model size")
+            digest.update(block)
+    require(total == info.file_size and total > 0, "Invalid private model size")
+    return digest.hexdigest()
+
+
 def check_apk(apk, *, private_model=False, legacy_model=False):
     """Default to weight-free. Never infer the expected mode from APK contents."""
     require(not (private_model and legacy_model), "Conflicting model modes")
@@ -115,25 +132,21 @@ def check_apk(apk, *, private_model=False, legacy_model=False):
             for parent in PurePosixPath(asset).parents
             if parent != PurePosixPath(".")
         }
+        # A renamed copy can use a non-model extension outside assets or even
+        # replace an allowlisted asset. Only hash matching uncompressed sizes.
+        known = {(LEGACY_BYTES, PIN), *PLATRIX.values()}
+        sizes = {size for size, _ in known}
         for info, path in zip(package.infolist(), files):
             if path.parts[:1] == ("assets",):
                 require(info.filename in (allowed_dirs if info.is_dir() else allowed_assets),
                         f"Unexpected APK asset: {info.filename}")
+            if info.filename not in expected and info.file_size in sizes:
+                require((info.file_size, member_sha256(package, info)) not in known,
+                        f"Unexpected renamed model weights in APK: {info.filename}")
         for asset, (size, pin) in expected.items():
             info = package.getinfo(asset)
             require(size is None or info.file_size == size, f"Invalid private model size: {asset}")
-            require(not info.is_dir() and 0 < info.file_size <= MAX_MODEL_BYTES, "Invalid private model size")
-            digest = hashlib.sha256()
-            total = 0
-            # Bound actual decompressed bytes, hash the contents and consume the full
-            # entry so zipfile also checks its CRC. Never extract the model to disk.
-            with package.open(info) as model:
-                for block in iter(lambda: model.read(65536), b""):
-                    total += len(block)
-                    require(total <= MAX_MODEL_BYTES, "Invalid private model size")
-                    digest.update(block)
-            require(total == info.file_size and total > 0, "Invalid private model size")
-            require(digest.hexdigest() == pin, f"Private model SHA-256 mismatch: {asset}")
+            require(member_sha256(package, info) == pin, f"Private model SHA-256 mismatch: {asset}")
         for abi in ("arm64-v8a", "x86_64"):
             libs = {p.name for p in files if p.parent == PurePosixPath("lib", abi)}
             require(NATIVE <= libs, f"{abi} missing native ONNX libraries: {sorted(NATIVE - libs)}")
