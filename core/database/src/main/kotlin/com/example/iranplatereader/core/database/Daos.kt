@@ -42,12 +42,27 @@ interface VehicleTrackDao {
     )
     suspend fun getByProject(projectId: String): List<VehicleTrackEntity>
 
+    // Review needs only tracks in the selected batch and its owning project, not every
+    // capture track in that project. The unique (batch_id, track_id) index prevents duplicates.
+    // CROSS JOIN fixes the SQLite driving table to the batch's indexed entries, rather
+    // than allowing the planner to walk every track in the project for a small batch.
+    @Query("""
+        SELECT t.* FROM plate_entries e
+        CROSS JOIN batches b
+        CROSS JOIN vehicle_tracks t
+        WHERE e.batch_id = :batchId AND b.id = e.batch_id
+          AND t.id = e.track_id AND t.project_id = b.project_id
+    """)
+    suspend fun listForReviewBatch(batchId: String): List<VehicleTrackEntity>
+
     @Query("SELECT COUNT(*) FROM vehicle_tracks WHERE project_id = :projectId")
     suspend fun countByProject(projectId: String): Int
 
     @Query("DELETE FROM vehicle_tracks WHERE id = :id")
     suspend fun deleteById(id: String): Int
 }
+
+data class ObservationExportFootprint(val rowCount: Long, val textBytes: Long)
 
 @Dao
 abstract class PlateObservationDao {
@@ -87,6 +102,19 @@ abstract class PlateObservationDao {
     @Query("SELECT COUNT(*) FROM plate_observations WHERE track_id = :trackId")
     abstract suspend fun countByTrack(trackId: String): Int
 
+    // Small aggregate result; the caller checks this in the same transaction before
+    // fetching the actual history. Count bytes rather than SQL character length
+    // (length(TEXT) would stop at an embedded NUL).
+    @Query("""
+        SELECT COUNT(*) AS rowCount,
+               COALESCE(SUM(length(CAST(id AS BLOB)) +
+                            length(CAST(raw_ocr_text AS BLOB)) +
+                            COALESCE(length(CAST(normalized_ocr_text AS BLOB)), 0) +
+                            length(CAST(status AS BLOB))), 0) AS textBytes
+        FROM plate_observations WHERE track_id = :trackId
+    """)
+    abstract suspend fun exportFootprint(trackId: String): ObservationExportFootprint
+
     @Query("DELETE FROM plate_observations WHERE id = :id")
     abstract suspend fun deleteById(id: String): Int
 }
@@ -107,8 +135,24 @@ abstract class VehicleResultDao {
         writeResult(result)
     }
 
+    @Query("SELECT EXISTS(SELECT 1 FROM vehicle_results WHERE frameImageId = :id COLLATE NOCASE OR cropImageId = :id COLLATE NOCASE)")
+    abstract suspend fun referencesEvidence(id: String): Boolean
+
     @Query("SELECT * FROM vehicle_results WHERE id = :id")
     abstract suspend fun findById(id: String): VehicleResultEntity?
+
+    // The record may be missing or be inconsistent in an older database. Only return a
+    // result whose ID belongs to this entry's track and the selected batch's project.
+    @Query("""
+        SELECT r.* FROM plate_entries e
+        CROSS JOIN batches b
+        CROSS JOIN vehicle_tracks t
+        CROSS JOIN vehicle_results r
+        WHERE e.batch_id = :batchId AND b.id = e.batch_id
+          AND t.id = e.track_id AND t.project_id = b.project_id
+          AND r.id = e.vehicle_result_id AND r.track_id = t.id
+    """)
+    abstract suspend fun listForReviewBatch(batchId: String): List<VehicleResultEntity>
 
     @Query("SELECT * FROM vehicle_results WHERE track_id = :trackId")
     abstract suspend fun getByTrack(trackId: String): List<VehicleResultEntity>
@@ -220,8 +264,39 @@ data class LocalReviewCounts(
     val rejected: Int,
 )
 
+data class DashboardCounts(
+    val total: Int, val pending: Int, val confirmed: Int, val rejected: Int,
+    val recognized: Int, val unreadable: Int, val observations: Int, val tracks: Int,
+)
+
+data class DuplicatePlateRow(val id: String, val plate: String?)
+
 @Dao
 interface PlateEntryDao {
+    @Query("""
+        SELECT e.id, COALESCE(e.manual_plate_text, r.plate_text) AS plate
+        FROM plate_entries e JOIN batches b ON b.id = e.batch_id
+        LEFT JOIN vehicle_tracks t ON t.id = e.track_id AND t.project_id = b.project_id
+        LEFT JOIN vehicle_results r ON r.id = e.vehicle_result_id AND r.track_id = t.id
+    """)
+    suspend fun duplicatePlates(): List<DuplicatePlateRow>
+
+
+    @Query("""
+        SELECT COUNT(*) AS total,
+            COUNT(CASE WHEN e.review_status = 'needs_review' THEN 1 END) AS pending,
+            COUNT(CASE WHEN e.review_status = 'human_confirmed' THEN 1 END) AS confirmed,
+            COUNT(CASE WHEN e.review_status = 'rejected' THEN 1 END) AS rejected,
+            COUNT(CASE WHEN TRIM(COALESCE(e.manual_plate_text, r.plate_text, '')) <> '' THEN 1 END) AS recognized,
+            COUNT(CASE WHEN TRIM(COALESCE(e.manual_plate_text, r.plate_text, '')) = '' THEN 1 END) AS unreadable,
+            (SELECT COUNT(*) FROM plate_observations) AS observations,
+            (SELECT COUNT(*) FROM (SELECT DISTINCT track_id FROM plate_entries)) AS tracks
+        FROM plate_entries e LEFT JOIN batches b ON b.id = e.batch_id
+        LEFT JOIN vehicle_tracks t ON t.id = e.track_id AND t.project_id = b.project_id
+        LEFT JOIN vehicle_results r ON r.id = e.vehicle_result_id AND r.track_id = t.id
+    """)
+    suspend fun dashboardCounts(): DashboardCounts
+
     @Upsert
     suspend fun upsert(entry: PlateEntryEntity)
 

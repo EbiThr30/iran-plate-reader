@@ -4,10 +4,10 @@ import com.example.iranplatereader.core.model.BoundingBox
 import com.example.iranplatereader.core.model.Detection
 import com.example.iranplatereader.core.model.ProjectId
 import com.example.iranplatereader.core.model.ProjectSource
+import com.example.iranplatereader.core.model.SourceTimestamp
 import com.example.iranplatereader.core.model.TrackId
-import com.example.iranplatereader.core.model.VehicleClass
 import com.example.iranplatereader.core.ocr.PlateParser
-import java.util.UUID
+import java.math.BigInteger
 
 /**
  * Builds a [RecognitionPipeline] from caller-supplied stage implementations.
@@ -44,52 +44,54 @@ class ModelBackedPipelineFactory(
 
 /**
  * Assigns a stable [TrackId] to each plate detection across frames by bounding
- * box overlap only. Tracks are never merged by similar text. Stale tracks are
- * dropped after [STALE_TICKS]; within one frame each detection gets a distinct
- * track and each track appears at most once.
+ * box overlap only. Tracks are never merged by similar text. A match must be
+ * unique in both directions across a whole frame; ambiguous associations start
+ * new tracks rather than accidentally combining two plates' observations.
+ * Unseen tracks remain eligible for a short missing-detection gap (1.5 seconds).
  */
 class OverlapPlateTracker : VehicleTracker {
-    private data class Active(var box: BoundingBox, var lastSeen: Long, val trackId: TrackId)
+    private data class Active(val box: BoundingBox, val lastSeen: SourceTimestamp, val trackId: TrackId)
 
     private val active = mutableListOf<Active>()
 
     override fun update(frame: InputFrame, detections: List<Detection>): List<VehicleInFrame> {
-        val now = frame.timestamp.ticks
-        active.removeAll { now - it.lastSeen > STALE_TICKS || now < it.lastSeen }
-        val used = mutableSetOf<TrackId>()
-        val result = mutableListOf<VehicleInFrame>()
-        for (detection in detections) {
-            val match = active
-                .filter { it.trackId !in used && overlaps(it.box, detection.boundingBox) }
-                .maxByOrNull { overlapArea(it.box, detection.boundingBox) }
-            val trackId = match?.trackId ?: TrackId.newId()
-            if (match == null) {
-                active += Active(detection.boundingBox, now, trackId)
-            } else {
-                match.box = detection.boundingBox
-                match.lastSeen = now
-            }
-            used += trackId
-            result += VehicleInFrame(trackId, detection)
+        val now = frame.timestamp
+        active.removeAll { isStale(it.lastSeen, now) }
+
+        // Snapshot all candidate edges before any assignment. A newly created
+        // track cannot be a candidate in its own frame.
+        val candidates = detections.map { detection ->
+            active.filter { overlaps(it.box, detection.boundingBox) }
         }
-        active.removeAll { it.trackId !in used }
-        return result
+        val usage = mutableMapOf<TrackId, Int>()
+        candidates.forEach { matches ->
+            matches.forEach { match -> usage[match.trackId] = (usage[match.trackId] ?: 0) + 1 }
+        }
+
+        // Keep only genuinely unseen old tracks. Competing tracks are retired
+        // so an ambiguous overlap cannot later attach to obsolete geometry.
+        active.removeAll { it.trackId in usage }
+        return detections.mapIndexed { index, detection ->
+            val previous = candidates[index].singleOrNull()?.takeIf { usage[it.trackId] == 1 }
+            val trackId = previous?.trackId ?: TrackId.newId()
+            active += Active(detection.boundingBox, now, trackId)
+            VehicleInFrame(trackId, detection)
+        }
     }
 
-    private fun overlaps(a: BoundingBox, b: BoundingBox): Boolean = overlapArea(a, b) > 0
+    private fun overlaps(a: BoundingBox, b: BoundingBox): Boolean =
+        minOf(a.left.toLong() + a.width, b.left.toLong() + b.width) > maxOf(a.left, b.left).toLong() &&
+            minOf(a.top.toLong() + a.height, b.top.toLong() + b.height) > maxOf(a.top, b.top).toLong()
 
-    private fun overlapArea(a: BoundingBox, b: BoundingBox): Long {
-        val left = maxOf(a.left, b.left)
-        val top = maxOf(a.top, b.top)
-        val right = minOf(a.left + a.width, b.left + b.width)
-        val bottom = minOf(a.top + a.height, b.top + b.height)
-        val w = right - left
-        val h = bottom - top
-        return if (w > 0 && h > 0) w.toLong() * h else 0L
-    }
-
-    private companion object {
-        // ~1.5 s at the 1_000_000 ticks-per-second timebase used by media frames.
-        const val STALE_TICKS = 1_500_000L
+    private fun isStale(last: SourceTimestamp, now: SourceTimestamp): Boolean {
+        if (last.timebase != now.timebase || now.ticks < last.ticks) return true
+        // Compare elapsed real source time to 3/2 seconds exactly, regardless
+        // of tick units and without overflow near the Long bounds.
+        val elapsed = BigInteger.valueOf(now.ticks).subtract(BigInteger.valueOf(last.ticks))
+        val twiceElapsed = elapsed.multiply(BigInteger.valueOf(now.timebase.secondsPerTickNumerator))
+            .shiftLeft(1)
+        val limit = BigInteger.valueOf(now.timebase.secondsPerTickDenominator)
+            .multiply(BigInteger.valueOf(3L))
+        return twiceElapsed > limit
     }
 }

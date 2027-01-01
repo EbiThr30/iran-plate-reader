@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 
 OPAQUE = re.compile(r"^p[0-9]{1,10}$")
-CONDITIONS = {"day", "dim", "occluded", "other"}
+CONDITIONS = {"day", "night", "dim", "occluded", "other"}
 
 
 def evaluate_passages(data):

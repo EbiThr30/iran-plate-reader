@@ -3,6 +3,7 @@ package com.example.iranplatereader.app.media
 import com.example.iranplatereader.core.model.BoundingBox
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.example.iranplatereader.core.model.SourceKind
 
 class PipelineFrameProcessorTest {
     @Test
@@ -25,5 +26,16 @@ class PipelineFrameProcessorTest {
         assertEquals(99, clamped.top)
         assertEquals(1, clamped.width)
         assertEquals(1, clamped.height)
+    }
+
+    @Test fun packetPreservesVideoSubmillisecondTimeAndCameraClock() {
+        assertEquals(123456L, packetTicks(SourceKind.VIDEO_FILE, FrameTimestampDomain.VIDEO_PRESENTATION,
+            123L, DecodeCheckpoint(4L, 123456L)))
+        assertEquals(123000L, packetTicks(SourceKind.LIVE_CAMERA, FrameTimestampDomain.CAMERA_SENSOR, 123L, null))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun cameraCannotUseVideoCheckpoint() {
+        packetTicks(SourceKind.LIVE_CAMERA, FrameTimestampDomain.CAMERA_SENSOR, 123L, DecodeCheckpoint(4L, 123456L))
     }
 }

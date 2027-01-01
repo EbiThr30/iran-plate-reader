@@ -143,3 +143,26 @@ Wilson95, min300 target/min150 output/negative/duplicate; empty/insufficient
 blocked, exactly 3% fail, always acceptance BLOCKED. Synthetic diagnostic
 cannot establish real app accuracy or model suitability. Existing field
 acceptance remains pending due licensing/device/independent data.
+
+## Owner-local empirical day/night acceptance check
+
+The separate `field_acceptance.py` evaluator accepts only the same opaque
+manual passage outcome schema; use explicit `day` and `night` conditions,
+never plate strings or images. Predeclare independent passages and labeling
+rules before testing. Default minimum is 20 independent passages in *each*
+condition; a higher predeclared minimum may be passed. Missing, duplicate,
+wrong, unreadable/uncertain results all count as errors. A condition must have
+strict single-exact error **less than 3%** (not equal, and not rounded).
+Groups are never pooled. Unattributed cards prevent a pass. Other conditions
+are not silently substituted for day or night. Keep input and output local.
+
+```powershell
+python benchmark/scripts/field_acceptance.py C:\Private\opaque-field-outcomes.json --minimum-per-condition 20
+```
+
+Exit 0 means the supplied opaque outcomes met these empirical rules, exit 1
+means failure or insufficient observations, exit 2 invalid input. This
+does NOT validate how outcomes were collected, whether passages are truly
+independent, device performance, rights or generalization. A perfect small
+sample is not proof of a population error rate below 3%. Synthetic test
+outcomes are invented, not evidence from a phone. Do not commit real records.

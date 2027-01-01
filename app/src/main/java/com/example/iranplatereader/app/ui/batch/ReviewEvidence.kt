@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import com.example.iranplatereader.app.media.EvidenceStore
 import com.example.iranplatereader.core.database.VehicleResultEntity
+import com.example.iranplatereader.core.database.PlateObservationEntity
 import com.example.iranplatereader.core.export.EvidenceImageId
 import com.example.iranplatereader.core.export.ZipExportLimits
 import java.io.ByteArrayOutputStream
@@ -17,10 +18,12 @@ import kotlinx.coroutines.withContext
 /** Local file integrity only. Neither image identity nor authenticity is inferred. */
 internal enum class ReviewEvidenceStatus {
     INVALID,
+    DISPLAY_ONLY_LEGACY_UNBOUND,
     VALID_LEGACY_BOUNDS_UNKNOWN,
     VALID_KNOWN_BOUNDS;
 
-    val usable: Boolean get() = this != INVALID
+    val displayable: Boolean get() = this != INVALID
+    val approvable: Boolean get() = this == VALID_LEGACY_BOUNDS_UNKNOWN || this == VALID_KNOWN_BOUNDS
 }
 
 internal class ReviewEvidenceException : IllegalArgumentException("Selected evidence files are invalid or unavailable")
@@ -36,22 +39,35 @@ private const val MAX_REVIEW_PIXELS = 4096L * 2160L
 internal suspend fun verifyReviewEvidence(
     store: EvidenceStore,
     result: VehicleResultEntity?,
+    observation: PlateObservationEntity?,
 ): ReviewEvidenceStatus = withContext(Dispatchers.IO) {
     if (result == null) return@withContext ReviewEvidenceStatus.INVALID
+    // Explicitly unbound legacy DB references can be viewed but never approved/exported.
+    // A non-null selected ID with a missing or inconsistent row is not legacy absence.
+    val unboundLegacy = result.selectedObservationId == null && observation == null
+    if (!unboundLegacy && (observation == null || result.selectedObservationId != observation.id ||
+            result.trackId != observation.trackId)) return@withContext ReviewEvidenceStatus.INVALID
     try {
         val frameId = canonicalId(result.frameImageId)
         val cropId = canonicalId(result.cropImageId)
         require(frameId != cropId)
+        if (observation != null) require(store.selectedPairConsistentWithArchive(observation.id, observation.trackId,
+            observation.timestampTicks, frameId, cropId))
         val frame = decodeDimensions(store, frameId)
         val crop = decodeDimensions(store, cropId)
         // Reject obviously inverted roles even if coordinates were unavailable in a legacy record.
         require(crop.width <= frame.width && crop.height <= frame.height)
         val box = result.evidenceBox()
-        if (box == null) return@withContext ReviewEvidenceStatus.VALID_LEGACY_BOUNDS_UNKNOWN
-        val expectedWidth = ((box.x2 - box.x1) * frame.width).roundToInt()
-        val expectedHeight = ((box.y2 - box.y1) * frame.height).roundToInt()
-        require(expectedWidth == crop.width && expectedHeight == crop.height)
-        ReviewEvidenceStatus.VALID_KNOWN_BOUNDS
+        if (box != null) {
+            val expectedWidth = ((box.x2 - box.x1) * frame.width).roundToInt()
+            val expectedHeight = ((box.y2 - box.y1) * frame.height).roundToInt()
+            require(expectedWidth == crop.width && expectedHeight == crop.height)
+        }
+        when {
+            unboundLegacy -> ReviewEvidenceStatus.DISPLAY_ONLY_LEGACY_UNBOUND
+            box == null -> ReviewEvidenceStatus.VALID_LEGACY_BOUNDS_UNKNOWN
+            else -> ReviewEvidenceStatus.VALID_KNOWN_BOUNDS
+        }
     } catch (_: IOException) {
         ReviewEvidenceStatus.INVALID
     } catch (_: IllegalArgumentException) {

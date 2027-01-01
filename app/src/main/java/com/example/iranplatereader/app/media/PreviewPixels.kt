@@ -3,8 +3,29 @@ package com.example.iranplatereader.app.media
 import java.nio.ByteBuffer
 import kotlin.math.max
 
-// Evidence renders only for selected frames; never allocate source-resolution 4K RGB buffers.
+// Only selected evidence and eligible OCR retries render detail; never allocate source-resolution 4K RGB buffers.
 internal const val MAX_EVIDENCE_PREVIEW_SIDE = 1280
+internal const val MODEL_PREVIEW_SIDE = 640
+
+internal data class PreviewSize(val width: Int, val height: Int)
+
+/** Match the actual YUV renderer dimensions, including integer rounding and no upscaling. */
+internal fun previewSize(width: Int, height: Int, maxSide: Int): PreviewSize {
+    require(width > 0 && height > 0 && maxSide in 1..MAX_EVIDENCE_PREVIEW_SIDE)
+    val largest = max(width, height)
+    return if (largest <= maxSide) PreviewSize(width, height) else PreviewSize(
+        max(1, (width.toLong() * maxSide / largest).toInt()),
+        max(1, (height.toLong() * maxSide / largest).toInt()),
+    )
+}
+
+/** Conservative additional *source pixels* available to a retry, independent of rotation. */
+internal fun videoRetryDetailScale(width: Int, height: Int): Float {
+    val first = previewSize(width, height, MODEL_PREVIEW_SIDE)
+    val detail = previewSize(width, height, MAX_EVIDENCE_PREVIEW_SIDE)
+    return minOf(detail.width.toFloat() / first.width, detail.height.toFloat() / first.height)
+        .coerceIn(1f, 2f)
+}
 
 internal data class PreviewPlane(
     val buffer: ByteBuffer,
@@ -27,9 +48,7 @@ internal fun previewPixels(
     require(left >= 0 && top >= 0 && width > 0 && height > 0 && maxSide in 1..MAX_EVIDENCE_PREVIEW_SIDE)
     require(left <= Int.MAX_VALUE - width && top <= Int.MAX_VALUE - height)
     require(listOf(y, u, v).all { it.rowStride > 0 && it.pixelStride > 0 })
-    val largest = max(width, height)
-    val outWidth = if (largest <= maxSide) width else max(1, (width.toLong() * maxSide / largest).toInt())
-    val outHeight = if (largest <= maxSide) height else max(1, (height.toLong() * maxSide / largest).toInt())
+    val (outWidth, outHeight) = previewSize(width, height, maxSide)
     val pixels = IntArray(outWidth * outHeight)
     fun sample(plane: PreviewPlane, x: Int, row: Int): Int {
         val index = plane.buffer.position().toLong() + row.toLong() * plane.rowStride + x.toLong() * plane.pixelStride

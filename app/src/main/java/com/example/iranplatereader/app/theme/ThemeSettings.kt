@@ -1,5 +1,7 @@
 package com.example.iranplatereader.app.theme
 
+import java.util.concurrent.CancellationException
+
 enum class ThemeMode { SYSTEM, LIGHT, DARK, SCHEDULED }
 
 data class ThemeSettings(
@@ -36,7 +38,14 @@ interface ThemeSettingsStorage {
 
 class ThemeSettingsRepository(private val storage: ThemeSettingsStorage) {
     fun load(): ThemeSettings {
-        val values = storage.read()
+        val values = try {
+            storage.read()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // An unavailable preference store must not crash the first composition.
+            return ThemeSettings()
+        }
         // Stored values can outlive a version or be partially written by older
         // builds. Treat malformed preferences as unavailable rather than crash
         // the first composition. Keep valid values; never rewrite on read.
@@ -49,11 +58,18 @@ class ThemeSettingsRepository(private val storage: ThemeSettingsStorage) {
         return ThemeSettings(mode, darkStart, lightStart)
     }
 
-    fun save(settings: ThemeSettings): Boolean = storage.write(
-        buildMap {
+    fun save(settings: ThemeSettings): Boolean {
+        val values = buildMap {
             put("mode", settings.mode.name)
             settings.darkStart?.let { put("darkStart", it.toString()) }
             settings.lightStart?.let { put("lightStart", it.toString()) }
-        },
-    )
+        }
+        return try {
+            storage.write(values)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

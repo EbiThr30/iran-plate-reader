@@ -23,8 +23,10 @@ class ModelRuntimeTest {
             val hash = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
             assertEquals(LocalModel.DIGEST, hash.joinToString("") { "%02x".format(it) })
             Engine(file).use { engine ->
-                val blank = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
-                assertTrue(engine.predict(blank).isEmpty())
+                val blank = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+                try {
+                    engine.probeBlank(blank) // exact model-installation probe, checks raw tensor
+                } finally { blank.recycle() }
             }
         } finally { file.delete() }
     }

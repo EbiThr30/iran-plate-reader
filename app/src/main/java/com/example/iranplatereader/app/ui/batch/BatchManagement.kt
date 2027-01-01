@@ -40,7 +40,20 @@ class BatchSelectionController {
 }
 
 fun normalizePersianSearch(value: String): String =
-    value.replace('ي', 'ی').replace('ك', 'ک').trim()
+    value.map { ch ->
+        when (ch) {
+            'ي', 'ى' -> 'ی'
+            'ك' -> 'ک'
+            in '۰'..'۹' -> '0' + (ch - '۰')
+            in '٠'..'٩' -> '0' + (ch - '٠')
+            else -> ch
+        }
+    }.joinToString("").trim()
+
+/** Plate lookup only: tolerate presentation whitespace, hyphens and directional controls. */
+internal fun normalizePlateSearch(value: String): String = normalizePersianSearch(value)
+    .filterNot { it.isWhitespace() || it == '-' || it == '–' ||
+        it in '\u200C'..'\u200F' || it in '\u2066'..'\u2069' }
 
 object FilterEngine {
     fun apply(records: List<VehicleResult>, state: FilterState): List<VehicleResult> =
@@ -54,8 +67,8 @@ object FilterEngine {
                 record.address?.contains(state.address, ignoreCase = true) == true
             val status = state.reviewStatus == null || record.status == state.reviewStatus
             val plate = state.plateSearch?.let { search ->
-                val normalizedSearch = normalizePersianSearch(search)
-                normalizePersianSearch(record.plateText.orEmpty()).contains(
+                val normalizedSearch = normalizePlateSearch(search)
+                normalizePlateSearch(record.plateText.orEmpty()).contains(
                     normalizedSearch,
                     ignoreCase = true,
                 )

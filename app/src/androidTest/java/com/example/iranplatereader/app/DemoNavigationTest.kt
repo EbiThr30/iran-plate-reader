@@ -18,6 +18,8 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.UiController
 import androidx.test.espresso.ViewAction
 import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.espresso.matcher.RootMatchers.isDialog
@@ -132,6 +134,26 @@ class DemoNavigationTest {
     }
 
     @Test
+    fun openTimePickerIsDismissedOnRecreationWithoutPersistingUnconfirmedTime() {
+        val repository = ThemeSettingsRepository(AndroidThemeSettingsStorage(compose.activity))
+        navigate("SETTINGS")
+        compose.onNodeWithTag("dark-start").performScrollTo().performClick()
+        onView(isAssignableFrom(TimePicker::class.java)).inRoot(isDialog()).check(matches(isDisplayed()))
+        // Rotate/recreate while the native picker still owns the foreground window.
+        compose.activityRule.scenario.recreate()
+        assertNull(repository.load().darkStart)
+        // The new activity must be able to open the focused picker and save a choice.
+        compose.onNodeWithTag("dark-start").performScrollTo().performClick()
+        setDialogTime(21, 15)
+        val selected = "شروع حالت تیره: %02d:%02d".format(21, 15)
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasText(selected)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("dark-start").assertTextContains(selected)
+        assertEquals(21 * 60 + 15, repository.load().darkStart)
+    }
+
+    @Test
     fun themeChoicePersistsAcrossActivityRecreation() {
         navigate("SETTINGS")
         compose.onNodeWithTag("theme_DARK").performScrollTo().performClick()
@@ -190,7 +212,7 @@ class DemoNavigationTest {
                 state.error != null || (state.metadata != null && !state.reading)
             }
             assertNull(vm.state.value.error)
-            compose.onNodeWithText("شروع رمزگشایی فریم‌ها").performScrollTo().performClick()
+            compose.onNodeWithTag("video_start").performScrollTo().performClick()
             compose.waitUntil(25_000) { vm.state.value.decodeStatus in setOf(DecodeStatus.COMPLETE, DecodeStatus.ERROR) }
             assertEquals(DecodeStatus.COMPLETE, vm.state.value.decodeStatus)
             compose.onNodeWithText("رمزگشایی فریم‌ها تمام شد.").performScrollTo().assertIsDisplayed()
