@@ -2,7 +2,12 @@
 
 ## Resume on integration/ET-final-completion
 
-**Engineering candidate. Final release blocked.** Continue on this branch. Before editing, fetch origin, inspect status and compare HEAD with origin/main. The last verified app implementation was `fbe694031528b4b6f2a0af2f8461950a92662fc8` against main `b1d1efa`. Check newer runs separately.
+**Engineering candidate. Final release blocked.** Continue on this branch. Before editing, fetch origin, inspect status and compare HEAD with origin/main. Check [PR 30](https://github.com/EbiThr30/iran-plate-reader/pull/30) for the current HEAD, human approval and matching CI. Follow [the merge gates](docs/REVIEW_BLOCKER.md). Historical results below apply to earlier commits.
+
+1. The custodian must [freeze approved vehicle-disjoint footage](data-collection/PELAK_DATA.md). Keep the test partition and lock under independent control.
+2. Run the [two-stage baseline before training](tools/plate_ml/README.md). Select only on validation. No trained replacement is installed.
+3. Collect [per-track counts and exposure](docs/MOVING_CAPTURE.md) without changing thresholds. Run [S21 acceptance](docs/S21_ACCEPTANCE_FA.md) and [score original proposals](benchmark/README.md#frozen-android-passage-scoring) with the fixed APK. Keep manual review on every card.
+4. Missing field data, device evidence, rights or independent approval keep the release blocked. A private integration build is for testing only.
 
 ### Selected offline pair
 

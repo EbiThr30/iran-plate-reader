@@ -47,8 +47,14 @@ def score(rows, run, pin):
         misses = sum(not outcomes[k][0] for k in ids)
         duplicate = sum(len(outcomes[k][0]) > 1 for k in ids)
         counts = [outcomes[k][1] for k in ids]
-        meets = 100 * exact >= 95 * n and 100 * misses <= 5 * n
-        groups[group] = dict(passages=n, distinct_vehicles=len({truth[k][0] for k in ids}),
+        vehicles = {truth[k][0] for k in ids}
+        seen = {truth[k][0] for k in ids if outcomes[k][0]}
+        missed_vehicles = len(vehicles - seen)
+        meets = (100 * exact >= 95 * n and 100 * misses <= 5 * n
+                 and 100 * missed_vehicles <= 5 * len(vehicles))
+        groups[group] = dict(passages=n, distinct_vehicles=len(vehicles),
+                             missed_vehicles=missed_vehicles,
+                             missed_vehicle_rate=missed_vehicles/len(vehicles) if vehicles else None,
                              exact=exact, missed=misses, duplicate_passages=duplicate,
                              single_inexact=n-exact-misses-duplicate,
                              exact_rate=exact/n if n else None, miss_rate=misses/n if n else None,

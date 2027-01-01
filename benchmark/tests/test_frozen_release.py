@@ -46,3 +46,14 @@ class FrozenReleaseTest(unittest.TestCase):
     def test_empty_condition_and_false_positives(self):
         self.assertEqual(score(self.rows, dict(self.run, unmatched_cards=1), PIN)["observed_targets"], "FAIL")
         self.assertEqual(score([dict(r, moving=False) for r in self.rows], self.run, PIN)["observed_targets"], "BLOCKED")
+
+    def test_returning_vehicle_cannot_mask_missed_vehicle(self):
+        self.rows[1]["vehicle_id"] = self.rows[0]["vehicle_id"]
+        self.records[3].update(cards=[], usable_frames=0)
+        day = score(self.rows, self.run, PIN)["groups"]["day"]
+        self.assertEqual((day["distinct_vehicles"], day["miss_rate"]), (19, 0.05))
+        self.assertEqual((day["missed_vehicle_rate"], day["status"]), (1 / 19, "FAIL"))
+        self.records[3].update(cards=["correct"], usable_frames=3)
+        self.records[1].update(cards=[], usable_frames=0)
+        day = score(self.rows, self.run, PIN)["groups"]["day"]
+        self.assertEqual((day["missed_vehicles"], day["missed"], day["status"]), (0, 1, "PASS"))
