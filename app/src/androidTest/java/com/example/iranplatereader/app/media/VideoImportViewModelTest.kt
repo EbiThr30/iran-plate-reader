@@ -1,7 +1,11 @@
 package com.example.iranplatereader.app.media
 
 import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.database.DatabaseErrorHandler
+import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -568,6 +573,32 @@ class VideoImportViewModelTest {
                 ledger.writableDatabase.delete("completed", "digest = ?", arrayOf(digest))
             }
         }
+    }
+
+    @Test
+    fun damagedLedgerIsPreservedAndReportsFailure() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "synthetic-corrupt-ledger-${UUID.randomUUID()}")
+        assertTrue(directory.mkdirs())
+        val isolated = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getDatabasePath(name: String): File = File(directory, name)
+            override fun openOrCreateDatabase(name: String, mode: Int, factory: SQLiteDatabase.CursorFactory?,
+                errorHandler: DatabaseErrorHandler?): SQLiteDatabase =
+                SQLiteDatabase.openOrCreateDatabase(getDatabasePath(name).path, factory, errorHandler)
+        }
+        val file = File(directory, "video_import_history.db")
+        try {
+            val damaged = ByteArray(4096) { 0x41 }
+            file.writeBytes(damaged)
+            VideoImportLedger(isolated).use { ledger ->
+                assertTrue(runCatching { ledger.previous("synthetic") }.isFailure)
+                assertTrue(runCatching {
+                    ledger.record("synthetic", CompletedVideoImport(null, 0, 1))
+                }.isFailure)
+            }
+            assertArrayEquals(damaged, file.readBytes())
+        } finally { directory.deleteRecursively() }
     }
 
     @Test

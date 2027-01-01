@@ -1,6 +1,9 @@
 package com.example.iranplatereader.app.ui.batch
 
 import com.example.iranplatereader.core.database.BatchEntity
+import com.example.iranplatereader.core.model.OcrResult
+import com.example.iranplatereader.core.ocr.ConfigurablePlateParser
+import com.example.iranplatereader.core.ocr.PlateValidation
 
 /** Candidate keys use immutable record IDs, never plate text as conveyance of identity. */
 internal data class DuplicateKey(val first: String, val second: String) {
@@ -145,11 +148,15 @@ internal class DuplicateSnapshot(
     }
 }
 
+private val candidatePlateParser = ConfigurablePlateParser()
+
 /** A conservative full-text plate match only, not recognition or proven vehicle identity. */
 internal fun candidatePlate(plate: String?): String? {
     val text = normalizePlateSearch(plate.orEmpty())
-    return text.takeIf { it.length in 7..10 && it.count { c -> c in '0'..'9' } >= 6 &&
-        it.all { c -> c in '0'..'9' || (c in '\u0600'..'\u06ff' && c.isLetter()) } }
+    // Incomplete or unsupported layouts could differ in unread characters, so never match them.
+    return text.takeIf {
+        candidatePlateParser.parse(OcrResult(it, null, confidence = 0f)).validation == PlateValidation.VALID
+    }
 }
 
 /** Logical links only. Original Room rows and evidence remain, no automatic link or delete. */

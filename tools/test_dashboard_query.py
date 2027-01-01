@@ -67,6 +67,18 @@ class DashboardQueryTest(unittest.TestCase):
             self.assertEqual(changes, db.total_changes)
 
 
+class DashboardLegacyLinkTest(unittest.TestCase):
+    def test_other_project_result_is_not_recognized(self):
+        with synthetic_db() as db:
+            db.executemany("INSERT INTO projects(id,name,created_at_seconds,created_at_nanos,source_kind,timebase_numerator,timebase_denominator) VALUES(?,'synthetic',1,0,'VIDEO_FILE',1,1000000)", [("p",), ("q",)])
+            db.execute("INSERT INTO batches(id,name,project_id,created_at_seconds,created_at_nanos) VALUES('b','synthetic','p',1,0)")
+            db.execute("INSERT INTO vehicle_tracks VALUES('foreign','q',0,1,1,1000000,0)")
+            db.execute("INSERT INTO vehicle_results(id,track_id,plate_text,status) VALUES('r','foreign','SYNTHETIC','needs_review')")
+            db.execute("INSERT INTO plate_entries(id,batch_id,track_id,vehicle_result_id,review_status) VALUES('e','b','foreign','r','needs_review')")
+            total, *_, recognized, unreadable, _, _ = db.execute(dashboard_query()).fetchone()
+            self.assertEqual((1, 0, 1), (total, recognized, unreadable))
+
+
 def review_batch_queries():
     text = DAO.read_text(encoding="utf-8")
     queries = {}

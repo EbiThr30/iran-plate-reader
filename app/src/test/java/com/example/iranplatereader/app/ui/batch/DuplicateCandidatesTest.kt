@@ -19,6 +19,13 @@ class DuplicateCandidatesTest {
         assertEquals(DuplicateKey.of("a", "b"), index.page(0).records.single().key)
     }
 
+    @Test fun incompleteOrUnsupportedLayoutsAreNeverCandidates() {
+        listOf(null, "", "1234567", "12ب3456", "12ب345678", "123ب4567", "ب1234567").forEach {
+            assertNull(candidatePlate(it))
+        }
+        assertEquals("12ب34567", candidatePlate("۱۲ ب ۳۴۵-۶۷"))
+    }
+
     @Test fun allPairsAccessibleEvenBeyondIntRangeWithoutPairExpansion() {
         val plates = (1..70000).associate { it.toString().padStart(5, '0') to "12ب34567" }
         val index = DuplicateIndex(plates, emptyMap())

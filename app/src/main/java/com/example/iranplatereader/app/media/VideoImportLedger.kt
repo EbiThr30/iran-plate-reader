@@ -1,7 +1,9 @@
 package com.example.iranplatereader.app.media
 
 import android.content.Context
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteOpenHelper
 
 /** A decode-only run never claims a results batch. The content hash, not the URI, identifies a file. */
@@ -9,7 +11,9 @@ data class CompletedVideoImport(val projectId: String?, val recognized: Int, val
 
 /** Private append-only history. Open only during selection and completion on the IO dispatcher. */
 internal class VideoImportLedger(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "video_import_history.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, "video_import_history.db", null, 1,
+        // The default handler deletes a damaged database; preserve the original and fail closed.
+        DatabaseErrorHandler { throw SQLiteDatabaseCorruptException("Video history damaged; original preserved") }) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE completed (
             id INTEGER PRIMARY KEY, digest TEXT NOT NULL, project TEXT,

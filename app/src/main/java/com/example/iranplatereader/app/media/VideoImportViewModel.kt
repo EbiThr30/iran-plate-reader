@@ -178,11 +178,18 @@ class VideoImportViewModel internal constructor(
         readJob = viewModelScope.launch {
             try {
                 val persisted = persistReadPermission(uri)
+                var historyError: String? = null
                 val (source, fingerprint, prior) = withContext(Dispatchers.IO) {
                     val metadata = reader.read(uri)
                     decoder.verifyFirstFrame(uri)
                     val digest = fingerprint(uri)
-                    val prior = VideoImportLedger(getApplication<Application>()).use { it.previous(digest) }
+                    // Damaged history is reported, but must not block importing a readable video.
+                    val prior = try {
+                        VideoImportLedger(getApplication<Application>()).use { it.previous(digest) }
+                    } catch (_: android.database.sqlite.SQLiteDatabaseCorruptException) {
+                        historyError = "سابقهٔ ویدئو آسیب دیده است و خوانده نشد؛ فایل اصلی آن حفظ شد."
+                        null
+                    }
                     Triple(metadata to displayName(uri), digest, prior)
                 }
                 val (metadata, name) = source
@@ -200,7 +207,7 @@ class VideoImportViewModel internal constructor(
                     selectedFingerprint = fingerprint
                     durableResume = persisted
                     mutableState.value = VideoImportState(metadata = metadata, durableResume = persisted,
-                        previousImport = prior, displayName = name)
+                        previousImport = prior, displayName = name, error = historyError)
                 }
             } catch (error: CancellationException) {
                 if (currentRequest == requestId) abandonPendingRead()
