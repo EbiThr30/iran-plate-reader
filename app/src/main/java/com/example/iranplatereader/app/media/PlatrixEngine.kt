@@ -55,6 +55,7 @@ internal fun platrixReading(box: Hit, rows: Array<FloatArray>, keepUnreadable: B
 }
 
 internal class PlatrixEngine(private val detector: OrtSession, private val reader: OrtSession) : PlateEngine {
+    private val timings = PlatrixTimings()
     private val paint by lazy { Paint(Paint.FILTER_BITMAP_FLAG) }
     private val rgb = FloatArray(3*640*640)
 
@@ -80,7 +81,10 @@ internal class PlatrixEngine(private val detector: OrtSession, private val reade
         decodeCtc(read(FloatArray(4096)))
     }
 
-    override fun predict(image: Bitmap, keepUnreadable: Boolean, detail: FrameDetail<Bitmap>?): List<Reading> {
+    override fun predict(image: Bitmap, keepUnreadable: Boolean, detail: FrameDetail<Bitmap>?): List<Reading> =
+        timings.measure(timings.prediction) { predictFrame(image, keepUnreadable, detail) }
+
+    private fun predictFrame(image: Bitmap, keepUnreadable: Boolean, detail: FrameDetail<Bitmap>?): List<Reading> {
         val width = image.width
         val height = image.height
         val lb = letterboxFor(width, height)
@@ -96,7 +100,7 @@ internal class PlatrixEngine(private val detector: OrtSession, private val reade
                 rgb[i+2*pixels.size] = Color.blue(pixels[i])/255f
             }
         } finally { canvas.recycle() }
-        val boxes = detect()
+        val boxes = timings.measure(timings.detector) { detect() }
         val kept = mutableListOf<Hit>()
         for (i in boxes[4].indices.filter { boxes[4][it] >= .35f }.sortedByDescending { boxes[4][it] }) {
             val box = originalBox(Hit(0, boxes[4][i], boxes[0][i], boxes[1][i], boxes[2][i], boxes[3][i]),
@@ -119,10 +123,11 @@ internal class PlatrixEngine(private val detector: OrtSession, private val reade
                 Canvas(crop).drawBitmap(original, source, Rect(0,0,128,32), paint)
                 crop.getPixels(pixels,0,128,0,0,128,32)
             } finally { crop.recycle() }
-            val rows = read(FloatArray(4096) {
+            val gray = FloatArray(4096) {
                 val p = pixels[it]
                 (.299f*Color.red(p)+.587f*Color.green(p)+.114f*Color.blue(p))/255f
-            })
+            }
+            val rows = timings.measure(timings.reader) { read(gray) }
             platrixReading(box, rows, keepUnreadable)
         }
     }

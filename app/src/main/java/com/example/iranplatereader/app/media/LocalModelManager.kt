@@ -37,6 +37,7 @@ internal fun LocalModelManager(busy: Boolean) {
         LocalModelStatusContent(busy, status)
         if (inventory.isNotEmpty()) {
             PlatrixInventory(inventory, !busy && status == LocalModelStatus.RUNTIME_VERIFIED && internalActive)
+            if (!busy && status != null) PlatrixTimings.latest?.let { PlatrixTimingPanel(it) }
         }
         if (!busy) when (status) {
             LocalModelStatus.RUNTIME_VERIFIED -> Text(when {
@@ -108,5 +109,19 @@ internal fun PlatrixInventory(names: Set<String>, verified: Boolean) {
             if (ready) Text("\u2066${asset.size} B · SHA-256 ${asset.digest.take(12)}…\u2069",
                 style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+@Composable
+private fun PlatrixTimingPanel(timings: PlatrixTimings) {
+    Text("زمان آخرین پردازش Platrix در این اجرا", style = MaterialTheme.typography.titleSmall)
+    Text("تا ۱۰۲۴ فراخوانی اخیر هر بخش • بدون آزمون فریم خالی • میلی‌ثانیه")
+    for ((name, window) in listOf("آشکارساز" to timings.detector,
+        "خواندن برش" to timings.reader, "پیش‌بینی فریم" to timings.prediction)) {
+        val value = window.summary()
+        val report = if (value == null) "بدون نمونه" else
+            String.format(java.util.Locale.ROOT, "%d نمونه • میانه %.1f • صدک ۹۵ %.1f",
+                value.samples, value.medianMs, value.p95Ms)
+        Text("$name • $report")
     }
 }
