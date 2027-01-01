@@ -1,5 +1,7 @@
 # Data collection (P3)
 
+For the Platrix vehicle-disjoint train/val/test workflow, follow the [private dataset guide](PELAK_DATA.md). The older recording manifest below is a separate format.
+
 Status: tooling in progress. No permissioned, labeled dataset or measured
 condition statistics have been provided, so P3 is not complete.
 
