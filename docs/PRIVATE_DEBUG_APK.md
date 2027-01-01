@@ -1,5 +1,7 @@
 # Owner-only private local APK with the pinned offline model
 
+> See [current release status](../README.md#release-status-after-prs-27-and-28-main-b1d1efa) and [Platrix](BUNDLED_PLATRIX.md). Historical results apply only to the revisions tested. Single-file private instructions are legacy only.
+
 This opt-in path is for installing the app on the owner's own device without separately
 selecting the model file in the app. It does **not** change the existing model-activation
 or rights decision, assert an upstream license, authorize distribution, or authorize a

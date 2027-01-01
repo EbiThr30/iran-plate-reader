@@ -1,20 +1,30 @@
 # Iranian Plate Reader (Android) — engineering candidate
 
-For the personal two-stage build see [local bundled Platrix](docs/BUNDLED_PLATRIX.md). Public checkout instructions below apply without private assets.
+## Release status after PRs #27 and #28 (main b1d1efa)
 
-The current product is an offline Android V1 for explicit local input/preview and existing manual local review, with owner-authorized on-device model inference enabled for personal use. **Host model execution is verified; independently labeled field OCR, physical-phone acceptance and production release are not.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Model execution is enabled under owner risk acceptance, including Release inference on the owner's own devices; public, commercial and redistribution use are not authorized. Ordinary debug/release APKs remain weight-free; the user installs the SHA-256-pinned model locally, with all guards intact. The owner can separately opt in to an [owner-only local private debug APK](docs/PRIVATE_DEBUG_APK.md), never for CI or distribution.
+**Engineering candidate. Physical S21 acceptance, independent day/night accuracy, recovery and private APK evidence are outstanding.** Historical blocked execution reports predate [personal owner activation](docs/LICENSE_DECISION.md). Activation permits a local attempt. It does not establish successful inference.
+
+| Build | Model behavior |
+|---|---|
+| Clean checkout, public/CI debug, Pelak Test and release | Weight-free. A compatible legacy model can be installed locally after pin and runtime checks. |
+| [Owner Platrix](docs/BUNDLED_PLATRIX.md) | Offline detector and CRNN pair preferred after validation. Failed or absent pair permits legacy fallback. A fallback result cannot pass two-stage acceptance. |
+| [Legacy private debug](docs/PRIVATE_DEBUG_APK.md) | One pinned legacy file, verified with `--legacy-model` only. |
+
+Owner personal, non-commercial use only. [NOTICE](NOTICE) records the MIT card and AGPL-3.0 detector declaration. Dataset and redistribution rights remain unverified. Public or commercial distribution of the models or private APK remains blocked. [Release checks and version policy](docs/BUNDLED_PLATRIX.md#release-policy) govern this branch. Older reports describe their named revisions only.
 
 ## Current maintainer entry points
 
 - [Pelak Test side-by-side installation](docs/PELAK_TEST_APK.md) — a distinct package/launcher, ordinary weight-free and owner-only local variants.
-- [Current engineering status](docs/CURRENT_ENGINEERING_STATUS.md) — latest verified baseline, CI, artifact digest and open gates.
+- [Current engineering status](docs/CURRENT_ENGINEERING_STATUS.md) — historical baseline and evidence by revision.
 - [Field readiness and architecture](docs/FIELD_READINESS.md) — real camera/video entry points, evidence limits, controlled Samsung S21 + second-device acceptance and measurement definitions.
 - [Feature audit](docs/FEATURE_AUDIT.md), [next actions](docs/NEXT_ACTION.md), [combined UI integration](docs/COMBINED_UI_INTEGRATION.md).
 - [Emulator-verified weight-free debug APK](https://github.com/EbiThr30/iran-plate-reader/actions/runs/53050916908/artifacts/18365397802) — exact verified integration source `3ca6947f54bed05e79034106308251fafe0d74d1`, Android 10+, synthetic emulator-tested; no real-weight Android or physical-phone result. Rebuild and recheck newer changes before using them.
 - [Controlled synthetic phone acceptance](docs/PHONE_TEST.md) — physical phone NOT MEASURED.
 - [Architecture and task disposition](https://github.com/EbiThr30/iran-plate-reader/blob/86878436d725339647fcfa231120b137da765763/docs/MAINTAINER_ARCHITECTURE.md) — historical Kilo handoff and current maintenance boundaries.
 
-## آزمایش روی گوشی
+## آزمایش مدل قدیمی روی گوشی
+
+برای ساخت خصوصی دومرحله‌ای از [راهنمای Platrix](docs/BUNDLED_PLATRIX.md) استفاده کنید. دستورهای زیر فقط برای مدل تک‌مرحله‌ای هستند.
 
 ۱. از شاخهٔ فعلی با `./gradlew :app:assembleDebug` بیلد بگیرید. خروجی در `app/build/outputs/apk/debug/` است. نسخهٔ `3ca6947` در [گزارش فعلی](docs/CURRENT_ENGINEERING_STATUS.md) با شبیه‌ساز تأیید شده است؛ تغییرات جدیدتر نیاز به بیلد و آزمون جداگانه دارند. بستهٔ قدیمی PR 15 برای فعال‌سازی مدل مناسب نیست. با خطای امضا، برنامه یا داده‌های قبلی را حذف نکنید.
 

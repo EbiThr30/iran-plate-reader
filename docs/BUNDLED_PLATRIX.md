@@ -2,14 +2,44 @@
 
 The public checkout, CI and PR artifacts contain no weights. The owner's local Android app prefers the bundled pair. If neither is present or verification fails, the existing single-stage owner installation remains available. Importing a legacy file does not replace a working internal pair. Never publish an APK containing these weights. The project license is unchanged. See NOTICE for the detector's AGPL metadata and the upstream card's MIT declaration.
 
-Use a separate private checkout for the build. On the build host only, place the following exact files from [Dibachain/Platrix](https://huggingface.co/Dibachain/Platrix/tree/7684c9c53e82d6a4a97e96798b8262d9b713ab37) under `app/src/main/assets/models/`. No phone-side download is needed.
+On the owner's computer, keep the two files from [Dibachain/Platrix](https://huggingface.co/Dibachain/Platrix/tree/7684c9c53e82d6a4a97e96798b8262d9b713ab37) in an external folder. Leave the source checkout weight-free.
 
 | Asset | Bytes | SHA-256 |
 |---|---:|---|
 | plate_yolo_fallback.onnx | 12265080 | a6974fcb0a79755c270d50f1ebefd4d96d765c879a29051a19aac00dfda8b5af |
 | ocr_crnn.onnx | 10452525 | 45f8c45f29eb1ee91f6274cb8d9c328da1a2050ea7d8596bae61f4a6b9f9fb1e |
 
-Run `./gradlew --no-build-cache --no-configuration-cache --no-scan :app:assemblePelakTest` for the sibling ID. Only use the existing signing identity for updates. Do not uninstall or clear data to resolve an incompatible signature. The private build supports the debug ID via the single task `:app:assembleDebug` too. Keep testing, lint, release and public builds in a separate clean checkout.
+Use a clean committed checkout, Python 3.10+, JDK 17 and ANDROID_HOME with platform 37.1 and build-tools 36.0.0. Choose a **new** output directory on private local storage. No hosted CI. The temporary clone receives the pair in `app/src/main/assets/models/`. The original checkout verifies the result.
+
+```sh
+python3 tools/build_platrix.py /private/models /private/run-001
+python3 tools/check_android_model.py --private-model --apk /private/run-001/owner-platrix.apk
+```
+
+Keep `verification.txt` beside the APK. It records revision, identity, path, bytes and SHA-256. This is a separate build using the Pelak Test ID. It shares its sandbox with an installed Pelak Test, not the main app. Check signing certificate and version before updating. Never clear data or uninstall to bypass incompatibility. The default checker rejects both this pair and legacy weights. Never use a CI APK for this test.
+
+## Release policy
+
+Keep versionCode **1** for the current 0.1.0 engineering baseline. Before a final signed update, inventory the highest issued code per application ID across all channels including owner builds. Record that evidence in the release commit and set the shared code to one plus the maximum across both IDs and the previous committed code. Freeze it for rebuilds of the same release. No clock or CI run numbers. Missing issuance records block promotion. Verify manifest code and signing lineage for each target.
+
+Android remains on CPU ORT **1.22.0** via the Gradle catalog. The old 1.32.0 catalog entry was unused by the app. Legacy JVM comparisons do not justify changing the Android runtime. Reproduce the pair probe using the [official 1.22.0 JVM jar](https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.22.0/onnxruntime-1.22.0.jar), SHA-256 `41bb3b51b6a2e489cd39f538d5a1c74e4333845ab1ccad63e752b6f19ebeee45`.
+
+```sh
+java -cp /private/ort.jar tools/PlatrixProbe.java /private/models
+```
+
+Host CPU blank probe passed on JDK 21 with both pins, finite detector [1,5,8400] below 0.35 and finite reader [1,31,33]. Reader custom metadata has no license key. See [NOTICE](../NOTICE). Neither a license declaration nor a blank probe clears release.
+
+## S21 acceptance record (pending)
+
+* No physical samples measured (day 0, night 0). Plan a frozen, permissioned holdout of 100 independent passages per condition, one vehicle per passage with no train/tuning overlap. Include motion, glare and distance strata in each group. Two reviewers label full plates before predictions and adjudicate disagreements. Keep source, labels and hashes private. Record unmatched cards, misses, duplicates and wrong reads separately. Count exactly one correct card per passage as success. Run both commands on opaque reviewed outcomes following the [benchmark schema](../benchmark/README.md). Report counts and empirical rates per condition, never extrapolate a population guarantee.
+* Record device/OS, APK receipt, cold/warm runs and both engine stages without fallback. Capture per-stage and end-to-end monotonic latency p50/p95, sample count, baseline and peak sampled PSS via `adb shell dumpsys meminfo com.example.iranplatereader.pelaktest`. Compare auto exposure with ShortExposure on matched runs. Record sensor ranges and actual Camera2 capture results for exposure, ISO and AE including restore. Requested settings alone do not pass.
+* With synthetic rows and images, export Excel/ZIP and reopen independently. Check row IDs, Persian text, image links, CRC and counts. Repeat after normal close, background process death and a forced stop during export on an isolated test installation. Verify PID changed, committed records survived, incomplete outputs are rejected and retry produces one complete archive. Retain sanitized logs and file hashes locally. No device result recorded yet.
+
+```sh
+python3 benchmark/scripts/evaluate_passages.py /private/outcomes.json
+python3 benchmark/scripts/field_acceptance.py /private/outcomes.json --minimum-per-condition 100
+```
 
 ## Evidence and limits
 
