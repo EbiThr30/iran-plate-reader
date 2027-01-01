@@ -27,6 +27,17 @@ class PackagedRuntimeTest(unittest.TestCase):
                 apk.writestr(path, data)
         return blob
 
+    def test_aliases_are_rejected_in_all_modes(self):
+        for alias in ("/assets/hidden", r"assets\hidden", "res/../assets/hidden", "assets//hidden"):
+            for mode in ({}, {"legacy_model": True}, {"private_model": True}):
+                with self.subTest(alias=alias, mode=mode), self.assertRaisesRegex(ValueError, "Noncanonical"):
+                    check_apk(self.apk(extra=alias), **mode)
+
+    def test_missing_stage_is_named(self):
+        for asset in PLATRIX:
+            with self.assertRaisesRegex(ValueError, Path(asset).name):
+                check_apk(self.apk(entries=[(p, b"x") for p in PLATRIX if p != asset]), private_model=True)
+
     def test_two_stage_contract(self):
         entries = list(zip(PLATRIX, [b"detector", b"reader"]))
         self.assertEqual(len(entries), 2)
@@ -83,9 +94,9 @@ class PackagedRuntimeTest(unittest.TestCase):
             for path in ("assets/renamed.data", "assets/nested/model", "assets/dexopt/extra.prof",
                          "assets//licenses/vazirmatn-ofl.txt"):
                 with self.subTest(path=path):
-                    with self.assertRaisesRegex(ValueError, "Unexpected APK asset"):
+                    with self.assertRaisesRegex(ValueError, "Noncanonical" if "//" in path else "Unexpected APK asset"):
                         check_apk(self.apk(entries=[(path, b"other model bytes")]))
-                    with self.assertRaisesRegex(ValueError, "Unexpected APK asset"):
+                    with self.assertRaisesRegex(ValueError, "Noncanonical" if "//" in path else "Unexpected APK asset"):
                         check_apk(self.apk(entries=[
                             (LEGACY_ASSET, fixture), (path, b"other model bytes"),
                         ]), legacy_model=True)
@@ -122,7 +133,7 @@ class PackagedRuntimeTest(unittest.TestCase):
                         [("assets/lpi-model//iran-640.onnx", fixture)],
                         [(LEGACY_ASSET, fixture), ("assets/extra.safetensors", fixture)],
                         [(LEGACY_ASSET, fixture), ("assets/extra.ONNX", fixture)]):
-            with self.subTest(paths=[key for key, _ in entries]), self.assertRaisesRegex(ValueError, "exact pinned model asset"):
+            with self.subTest(paths=[key for key, _ in entries]), self.assertRaisesRegex(ValueError, "Noncanonical" if any("//" in p for p, _ in entries) else "exact pinned model asset"):
                 check_apk(self.apk(entries=entries), legacy_model=True)
 
     def test_private_cli_rejects_hosted_environment_before_opening_apk(self):

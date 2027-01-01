@@ -55,7 +55,10 @@ def check_sources(root):
     model = (root / "app/src/main/java/com/example/iranplatereader/app/media/LocalModel.kt").read_text(encoding="utf-8")
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
     bundled = (root / "app/src/main/java/com/example/iranplatereader/app/media/BundledModels.kt").read_text(encoding="utf-8")
+    notice = (root / "NOTICE").read_text(encoding="utf-8").splitlines()
     for asset, (size, pin) in PLATRIX.items():
+        require([line for line in notice if line.endswith(" " + asset)] == [f"{pin} {size} {asset}"],
+                f"NOTICE contract mismatch: {asset}")
         name = PurePosixPath(asset).name
         require(f'"{name}" to "{pin}"' in gradle, f"Gradle pin mismatch: {asset}")
         require(f'PinnedAsset("{name}", {size}, "{pin}")' in " ".join(bundled.split()),
@@ -92,10 +95,17 @@ def check_apk(apk, *, private_model=False, legacy_model=False):
     with ZipFile(apk) as package:
         names = package.namelist()
         require(len(names) == len(set(names)), "Duplicate APK members")
+        for name in names:
+            parts = name.removesuffix("/").split("/")
+            require(not any(p in {"", ".", ".."} for p in parts) and "\\" not in name,
+                    f"Noncanonical APK member: {name!r}")
         files = [PurePosixPath(n) for n in names]
         weight_names = [name for name, path in zip(names, files) if path.suffix.lower() in WEIGHTS]
         if expected:
-            require(set(weight_names) == set(expected), "Private APK must contain only the exact pinned model asset")
+            missing = sorted(set(expected) - set(weight_names))
+            extra = sorted(set(weight_names) - set(expected))
+            require(not missing and not extra,
+                    f"Private APK must contain only the exact pinned model assets. Missing {missing}, extra {extra}")
         else:
             require(not weight_names, "Unexpected model weights in APK")
         allowed_assets = ALLOWED_APK_ASSETS | set(expected)
