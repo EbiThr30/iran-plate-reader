@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
+import com.example.iranplatereader.app.ui.batch.ReviewPlateParts
+import com.example.iranplatereader.app.ui.batch.reviewPlateParts
 import com.example.iranplatereader.app.ui.export.writeBatch
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.export.EvidenceImageSource
@@ -23,6 +25,50 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlateSessionTest {
+    @Test fun platrixLogitsFillOnlyTheMatchingCardWithoutConfirmation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = EvidenceStore(context)
+        val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+        val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+        // Synthetic logits. Class 11 is ب. Blank 32 separates repeated digits.
+        fun logits(vararg ids: Int) = Array(31) { i ->
+            FloatArray(33).apply { this[ids.getOrElse(i) { 32 }] = 20f }
+        }
+        try {
+            withContext(Dispatchers.IO) {
+                val session = PlateSession(SourceKind.VIDEO_FILE, "content://synthetic/cards")
+                val box = Hit(0, .9f, 160f, 50f, 160f, 36f)
+                val complete = logits(0, 1, 11, 3, 32, 3, 4, 0, 5)
+                val partial = logits(1, 2, 11, 3, 4)
+                val weak = logits(1, 2, 11, 3, 4, 5, 6, 7).apply { this[2][11] = .01f }
+                assertNull(platrixReading(box, weak, false))
+                session.recordFrame(db, store, bitmap, 0, listOf(
+                    requireNotNull(platrixReading(box, complete, false)),
+                    requireNotNull(platrixReading(box.copy(y = 100f), partial, true)),
+                    requireNotNull(platrixReading(box.copy(y = 150f), weak, true)),
+                ))
+                val repository = RoomBatchRepository(db, store)
+                val id = db.batchDao().getAll().single().id
+                val cards = repository.load(id).records
+                assertEquals(3, cards.size)
+                assertTrue(cards.all { it.entry.reviewStatus == "needs_review" && it.entry.manualPlateText == null })
+                val proposal = cards.single { it.plate != null }
+                assertEquals("01ب33405", proposal.result?.originalOcrText)
+                assertEquals(ReviewPlateParts("01", 'ب', "334", "05"), reviewPlateParts(proposal.plate))
+                assertEquals(setOf("12ب34", "12ب34567"),
+                    cards.filter { it.plate == null }.map { it.result?.originalOcrText }.toSet())
+                repository.savePlate(proposal.entry.id, "01ب33406")
+                val corrected = repository.load(id).records.single { it.plate != null }
+                assertEquals("01ب33406", corrected.plate)
+                assertEquals("01ب33405", corrected.result?.originalOcrText)
+                assertEquals("needs_review", corrected.entry.reviewStatus)
+            }
+        } finally {
+            bitmap.recycle()
+            db.close()
+        }
+    }
+
     @Test fun savesOnceAndExportsCorrectionsWithEvidence() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = EvidenceStore(context)

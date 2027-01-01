@@ -46,6 +46,14 @@ internal fun decodeCtc(rows: Array<FloatArray>): Pair<String, Float> {
     return text to if (text.isEmpty()) 0f else score
 }
 
+/** Only a complete, supported, confident reading may prefill a review card. */
+internal fun platrixReading(box: Hit, rows: Array<FloatArray>, keepUnreadable: Boolean): Reading? {
+    val (text, confidence) = decodeCtc(rows)
+    val score = min(confidence, box.score)
+    val valid = score >= .35f && passenger(text, score)
+    return if (!valid && !keepUnreadable) null else Reading(box, text, score, valid)
+}
+
 internal class PlatrixEngine(private val detector: OrtSession, private val reader: OrtSession) : PlateEngine {
     private val paint by lazy { Paint(Paint.FILTER_BITMAP_FLAG) }
     private val rgb = FloatArray(3*640*640)
@@ -65,11 +73,11 @@ internal class PlatrixEngine(private val detector: OrtSession, private val reade
     }
 
     private fun detect() = run(detector, rgb, longArrayOf(1,3,640,640), 5, 8400)
-    private fun read(gray: FloatArray) = decodeCtc(run(reader, gray, longArrayOf(1,1,32,128), 31, 33))
+    private fun read(gray: FloatArray) = run(reader, gray, longArrayOf(1,1,32,128), 31, 33)
 
     fun probe() {
         check(detect()[4].all { it in 0f..1f && it < .35f })
-        read(FloatArray(4096))
+        decodeCtc(read(FloatArray(4096)))
     }
 
     override fun predict(image: Bitmap, keepUnreadable: Boolean, detail: FrameDetail<Bitmap>?): List<Reading> {
@@ -111,13 +119,11 @@ internal class PlatrixEngine(private val detector: OrtSession, private val reade
                 Canvas(crop).drawBitmap(original, source, Rect(0,0,128,32), paint)
                 crop.getPixels(pixels,0,128,0,0,128,32)
             } finally { crop.recycle() }
-            val (text, confidence) = read(FloatArray(4096) {
+            val rows = read(FloatArray(4096) {
                 val p = pixels[it]
                 (.299f*Color.red(p)+.587f*Color.green(p)+.114f*Color.blue(p))/255f
             })
-            val score = min(confidence, box.score)
-            val valid = score >= .35f && passenger(text, score)
-            if (!valid && !keepUnreadable) null else Reading(box, text, score, valid)
+            platrixReading(box, rows, keepUnreadable)
         }
     }
 
