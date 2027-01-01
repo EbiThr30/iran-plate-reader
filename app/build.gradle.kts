@@ -37,6 +37,10 @@ val pinnedModelSha256 = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d4
 
 // Local model binaries are ignored by Git. Fail closed if a checkout with
 // private assets is accidentally used for publication, CI or a mixed build.
+val hostedEnvironmentMarkers = listOf(
+    "CI", "GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITLAB_CI", "JENKINS_URL",
+    "TF_BUILD", "BUILD_BUILDID", "TEAMCITY_VERSION", "CIRCLECI", "CODEX_CI",
+)
 val ownerAssets = file("src/main/assets/models")
 if (ownerAssets.list().orEmpty().isNotEmpty()) {
     val pins = mapOf(
@@ -44,7 +48,7 @@ if (ownerAssets.list().orEmpty().isNotEmpty()) {
         "ocr_crnn.onnx" to "45f8c45f29eb1ee91f6274cb8d9c328da1a2050ea7d8596bae61f4a6b9f9fb1e",
     )
     check(modelRightsReviewed && approvedModelFile == null && modelDistributionNotice == null)
-    check(listOf("GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI").none {
+    check(hostedEnvironmentMarkers.none {
         providers.environmentVariable(it).isPresent
     }) { "Private weights must stay out of hosted CI." }
     check(gradle.startParameter.taskNames in listOf(listOf(":app:assemblePelakTest"), listOf(":app:assembleDebug"))) {
@@ -73,10 +77,6 @@ val privateModelBuildType = privateModelPath?.let {
 }
 val privateModelFile = privateModelPath?.let { path ->
     // Fail closed on CI and when invoking any generic, release, bundle or publishing task.
-    val hostedEnvironmentMarkers = listOf(
-        "CI", "GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITLAB_CI", "JENKINS_URL",
-        "TF_BUILD", "BUILD_BUILDID", "TEAMCITY_VERSION", "CIRCLECI", "CODEX_CI",
-    )
     check(hostedEnvironmentMarkers.none { providers.environmentVariable(it).isPresent }) {
         "Private model packaging is permitted only on the owner's local computer."
     }
