@@ -1,5 +1,7 @@
 # Iranian Plate Reader (Android) — engineering candidate
 
+For the personal two-stage build see [local bundled Platrix](docs/BUNDLED_PLATRIX.md). Public checkout instructions below apply without private assets.
+
 The current product is an offline Android V1 for explicit local input/preview and existing manual local review, with owner-authorized on-device model inference enabled for personal use. **Host model execution is verified; independently labeled field OCR, physical-phone acceptance and production release are not.** [Owner risk acceptance](docs/LICENSE_DECISION.md) is SIGNED (personal only, documentary); upstream weight/data rights remain NOT VERIFIED. Model execution is enabled under owner risk acceptance, including Release inference on the owner's own devices; public, commercial and redistribution use are not authorized. Ordinary debug/release APKs remain weight-free; the user installs the SHA-256-pinned model locally, with all guards intact. The owner can separately opt in to an [owner-only local private debug APK](docs/PRIVATE_DEBUG_APK.md), never for CI or distribution.
 
 ## Current maintainer entry points

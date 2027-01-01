@@ -35,6 +35,30 @@ check(modelRightsReviewed || (approvedModelFile == null && modelDistributionNoti
 val validatedModelDir = layout.buildDirectory.dir("generated/lpi-model/validation")
 val pinnedModelSha256 = "548116b7b15a22574fba3598018b9547dd20af95bfb0a622d1843d462a3ba6bd"
 
+// Local model binaries are ignored by Git. Fail closed if a checkout with
+// private assets is accidentally used for publication, CI or a mixed build.
+val ownerAssets = file("src/main/assets/models")
+if (ownerAssets.list().orEmpty().isNotEmpty()) {
+    val pins = mapOf(
+        "plate_yolo_fallback.onnx" to "a6974fcb0a79755c270d50f1ebefd4d96d765c879a29051a19aac00dfda8b5af",
+        "ocr_crnn.onnx" to "45f8c45f29eb1ee91f6274cb8d9c328da1a2050ea7d8596bae61f4a6b9f9fb1e",
+    )
+    check(modelRightsReviewed && approvedModelFile == null && modelDistributionNotice == null)
+    check(listOf("GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI").none {
+        providers.environmentVariable(it).isPresent
+    }) { "Private weights must stay out of hosted CI." }
+    check(gradle.startParameter.taskNames in listOf(listOf(":app:assemblePelakTest"), listOf(":app:assembleDebug"))) {
+        "Build a single local Pelak Test or debug APK. Use a weight-free checkout for other tasks."
+    }
+    check(ownerAssets.list()?.toSet() == pins.keys) { "Expected exactly two local models." }
+    pins.forEach { (name, pin) ->
+        val asset = ownerAssets.resolve(name)
+        check(asset.isFile && !Files.isSymbolicLink(asset.toPath()) && asset.length() in 1L..16_000_000L)
+        val actual = MessageDigest.getInstance("SHA-256").digest(asset.readBytes()).joinToString("") { "%02x".format(it) }
+        check(actual == pin) { "Bundled asset digest mismatch." }
+    }
+}
+
 // Separate, explicitly opted-in owner-only debug variant. Ordinary debug and release never
 // see this generated directory, even if an earlier private build left local outputs behind.
 val privateModelPath = providers.gradleProperty("lpiPrivateModel").orNull

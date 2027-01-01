@@ -49,10 +49,14 @@ internal object LocalModel {
 
     internal fun ownerAssetPath(list: (String) -> List<String>): String? = ownerAssetPaths(list).firstOrNull()
 
-    fun bundled(context: Context): Boolean = bundledPaths(context).isNotEmpty()
+    fun bundled(context: Context): Boolean = BundledModels.present(context) || bundledPaths(context).isNotEmpty()
 
     /** Inspects presence and SHA pin; never opens ORT while activation is not allowed. */
-    fun inspectLocalArtifact(context: Context): LocalModelStatus {
+    fun inspectLocalArtifact(context: Context): LocalModelStatus =
+        if (activationAllowed && BundledModels.present(context)) LocalModelStatus.BUNDLED_UNVERIFIED
+        else legacyStatus(context)
+
+    private fun legacyStatus(context: Context): LocalModelStatus {
         val artifact = file(context)
         if (!activationAllowed) {
             // The owner is the only authority for activation; without it no model is exposed.
@@ -61,7 +65,7 @@ internal object LocalModel {
         val localPresent = artifact.isFile
         val localMatches = localPresent && runCatching { verifyModelDigest(artifact, DIGEST) }.getOrDefault(false)
         // A corrupt installed file must not mask a separate bundled candidate.
-        return modelArtifactStatus(localPresent, localMatches, !localMatches && bundled(context))
+        return modelArtifactStatus(localPresent, localMatches, !localMatches && bundledPaths(context).isNotEmpty())
     }
 
     fun installed(context: Context) = activationAllowed &&
@@ -69,14 +73,23 @@ internal object LocalModel {
 
     /** Called on Dispatchers.IO. A matching digest alone is never a successful probe. */
     fun checkRuntime(context: Context): LocalModelStatus = synchronized(installLock) {
-        val status = inspectLocalArtifact(context)
+        checkSource(context).first
+    }
+
+    fun checkSource(context: Context): Pair<LocalModelStatus, Boolean> = synchronized(installLock) {
+        val pair = if (activationAllowed && BundledModels.present(context)) {
+            probeStatus(LocalModelStatus.BUNDLED_UNVERIFIED) { BundledModels.verified(context).close() }
+        } else null
+        if (pair == LocalModelStatus.RUNTIME_VERIFIED) return@synchronized pair to true
+        val status = legacyStatus(context)
+        if (status == LocalModelStatus.ABSENT && pair != null) return@synchronized pair to false
         probeStatus(status) {
             if (status == LocalModelStatus.BUNDLED_UNVERIFIED) {
                 installBundled(context)
             } else {
                 blankFrameProbe(file(context))
             }
-        }
+        } to false
     }
 
     internal fun probeStatus(status: LocalModelStatus, run: () -> Unit): LocalModelStatus {
@@ -149,11 +162,20 @@ internal object LocalModel {
         }
     }
 
-    fun open(context: Context): Engine = synchronized(installLock) {
+    fun open(context: Context): PlateEngine = synchronized(installLock) {
         requireActivationAllowed()
         val artifact = file(context)
         try {
-            if (inspectLocalArtifact(context) != LocalModelStatus.LOCAL_HASH_MATCH) installBundled(context)
+            if (BundledModels.present(context)) {
+                try {
+                    return@synchronized BundledModels.verified(context)
+                } catch (cancelled: java.util.concurrent.CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (legacyStatus(context) == LocalModelStatus.ABSENT) throw failure
+                }
+            }
+            if (legacyStatus(context) != LocalModelStatus.LOCAL_HASH_MATCH) installBundled(context)
             Engine(artifact)
         } catch (error: LinkageError) {
             // Camera and video sessions both handle failed model initialization as an exception.
@@ -219,7 +241,7 @@ internal fun letterboxFor(imageWidth: Int, imageHeight: Int): Letterbox {
 internal fun modelToImage(modelX: Float, modelY: Float, lb: Letterbox): Pair<Float, Float> =
     Pair((modelX - lb.dx) / lb.scale, (modelY - lb.dy) / lb.scale)
 
-internal class Engine(file: File) : Closeable {
+internal class Engine(file: File) : PlateEngine {
     init { LocalModel.requireActivationAllowed() }
     private val env = OrtEnvironment.getEnvironment()
     private val session = OrtSession.SessionOptions().use {
@@ -247,7 +269,7 @@ internal class Engine(file: File) : Closeable {
     private val canvasImage = Bitmap.createBitmap(640,640,Bitmap.Config.ARGB_8888)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-    fun predict(image: Bitmap, keepUnreadable: Boolean = false, detail: FrameDetail<Bitmap>? = null): List<Reading> {
+    override fun predict(image: Bitmap, keepUnreadable: Boolean, detail: FrameDetail<Bitmap>?): List<Reading> {
         val lb = letterboxFor(image.width, image.height)
         val first = detections(image, lb)
         return IranianYolo.readWithRetry(first, keepUnreadable, detail?.scale ?: 1f) { view ->

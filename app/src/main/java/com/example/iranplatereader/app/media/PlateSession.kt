@@ -32,6 +32,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
         val id: String, val result: String, var last: Long, var best: Reading, var box: Hit,
         var bestQuality: Double,
     ) {
+        val votes = FrameVote().apply { add(best, bestQuality) }
         var previousBox: Hit? = null
         var previousTicks = 0L
 
@@ -262,6 +263,9 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
         // expensive high-resolution source if the observation may replace the selected result.
         val contender = previous == null || (reading.isPreferredEvidence(previous.best, quality, previous.bestQuality) &&
             db.plateEntryDao().getByVehicleResult(result).all { it.reviewStatus == "needs_review" && it.manualPlateText == null })
+        val votes = previous?.votes
+        votes?.add(reading, quality)
+        val combined = votes?.confidence(if (contender) text else requireNotNull(previous).best.text)
         val source = if (contender && kind == SourceKind.VIDEO_FILE) evidenceSource?.invoke() ?: bitmap else bitmap
         val bounds = scaledEvidenceBounds(b, bitmap.width, bitmap.height, source.width, source.height)
         val normalized = bounds.normalized(source.width, source.height)
@@ -286,6 +290,14 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                                             .any { it.reviewStatus != "needs_review" || it.manualPlateText != null } ||
                                             !incumbentHasIntactArchive())) {
                                         append()
+                                        if (!contender && combined != null &&
+                                            db.plateEntryDao().getByVehicleResult(result).all {
+                                                it.reviewStatus == "needs_review" && it.manualPlateText == null
+                                            }) {
+                                            val old = db.vehicleResultDao().getByTrack(track).single()
+                                            if (old.status == "needs_review" && old.plateText == previous?.best?.text)
+                                                db.vehicleResultDao().upsert(old.copy(confidence = combined))
+                                        }
                                         frozen = true
                                         return@withTransaction
                                     }
@@ -296,7 +308,7 @@ internal class PlateSession(private val kind: SourceKind, private val locator: S
                                     }
                                     append()
                                     db.vehicleResultDao().upsert(VehicleResultEntity(result,track,observation,
-                                        text,text.takeIf { reading.valid },text.takeIf { reading.valid },score,status,null,null,
+                                        text,text.takeIf { reading.valid },text.takeIf { reading.valid },combined ?: score,status,null,null,
                                         frameImageId=frameId.toString(),cropImageId=cropId.toString(),
                                         bboxX1=normalized.x1,bboxY1=normalized.y1,
                                         bboxX2=normalized.x2,bboxY2=normalized.y2))
