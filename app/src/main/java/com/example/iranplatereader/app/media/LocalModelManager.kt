@@ -17,22 +17,36 @@ import com.example.iranplatereader.app.ui.system.OperationalStatusTone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal enum class LocalModelStatus {
-    LOCAL_HASH_MATCH, LOCAL_INVALID, BUNDLED_UNVERIFIED, ABSENT, RUNTIME_VERIFIED, RUNTIME_FAILED,
-}
-
 @Composable
 internal fun LocalModelManager(busy: Boolean) {
     val context = LocalContext.current.applicationContext
     var reload by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf<LocalModelStatus?>(null) }
+    var internalActive by remember { mutableStateOf(false) }
     LaunchedEffect(context, reload, busy) {
         status = null
-        if (!busy) status = withContext(Dispatchers.IO) { LocalModel.checkRuntime(context) }
+        if (!busy) {
+            val checked = withContext(Dispatchers.IO) { LocalModel.checkSource(context) }
+            internalActive = checked.second
+            status = checked.first
+        }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("وضعیت مدل آفلاین", style = MaterialTheme.typography.titleMedium)
         LocalModelStatusContent(busy, status)
+        if (BundledModels.present(context)) {
+            Text("مدل داخلی Platrix · Dibachain")
+            listOf(BundledModels.detector, BundledModels.reader).forEach { asset ->
+                Text("\u2066${asset.name} · ${asset.size} B · SHA256 ${asset.digest.take(12)}\u2069")
+            }
+            Text("اولویت با مدل داخلی است. فایل نصب‌شده در صورت نبودن یا خرابی مدل داخلی استفاده می‌شود.")
+        }
+        if (!busy) when (status) {
+            LocalModelStatus.RUNTIME_VERIFIED -> Text(if (internalActive) "مدل داخلی فعال" else "مدل نصب‌شدهٔ مالک")
+            LocalModelStatus.LOCAL_INVALID -> Text("مدل نامعتبر")
+            LocalModelStatus.ABSENT -> Text("بدون مدل")
+            else -> Unit
+        }
         OutlinedButton(
             enabled = !busy && status != null,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("model_refresh"),
@@ -42,7 +56,8 @@ internal fun LocalModelManager(busy: Boolean) {
             busy = busy || status == null,
             localArtifactInvalid = status == LocalModelStatus.LOCAL_INVALID,
             runtimeFailed = status == LocalModelStatus.RUNTIME_FAILED,
-            onInstalled = { status = LocalModelStatus.RUNTIME_VERIFIED },
+            modelStatus = status,
+            onInstalled = { status = null; reload++ },
         )
         OperationalStatusPanel(
             title = "دقت: نامعلوم",
@@ -63,10 +78,10 @@ internal fun LocalModelStatusContent(busy: Boolean, status: LocalModelStatus?) {
     } else when (status) {
         null -> Triple("بررسی فایل", "در حال بررسی فایل محلی…", OperationalStatusTone.NEUTRAL)
         LocalModelStatus.LOCAL_HASH_MATCH -> Triple("تطابق هش فایل", "هش فایل محلی مطابق قرارداد است؛ سازگاری و دقت واقعی هنوز باید آزموده شود.", OperationalStatusTone.NEUTRAL)
-        LocalModelStatus.LOCAL_INVALID -> Triple("فایل نامعتبر", "فایل محلی با قرارداد مدل مطابقت ندارد؛ پیش از پردازش بررسی لازم است.", OperationalStatusTone.ERROR)
+        LocalModelStatus.LOCAL_INVALID -> Triple("فایل نامعتبر", "فایل مدل در دسترس با قرارداد مطابقت ندارد؛ پیش از پردازش بررسی لازم است.", OperationalStatusTone.ERROR)
         LocalModelStatus.BUNDLED_UNVERIFIED -> Triple("فایل بررسی‌نشده", "فایل همراه برنامه موجود است؛ اینجا بایت‌ها و استنتاج بررسی نشده‌اند.", OperationalStatusTone.ATTENTION)
         LocalModelStatus.ABSENT -> Triple("فقط پیش‌نمایش", "فایل مدل در دسترس نیست؛ فقط مشاهدهٔ فریم‌ها ممکن است.", OperationalStatusTone.ATTENTION)
-        LocalModelStatus.RUNTIME_VERIFIED -> Triple("اجرای مدل تأیید شد", "مدل روی یک فریم خالی اجرا شد. برای آزمون خواندن پلاک، دوربین را از نو شروع کنید یا یک ویدئوی آزمایشی انتخاب کنید.", OperationalStatusTone.NEUTRAL)
+        LocalModelStatus.RUNTIME_VERIFIED -> Triple("اجرای مدل تأیید شد", "مدل روی یک فریم خالی اجرا شد؛ ابعاد و مقادیر خروجی خام بررسی شدند و هیچ امتیازی به آستانهٔ تشخیص نرسید. این آزمون، دقت خواندن پلاک را تأیید نمی‌کند.", OperationalStatusTone.NEUTRAL)
         LocalModelStatus.RUNTIME_FAILED -> Triple("اجرای مدل ناموفق بود", "فایل پیدا شد ولی آزمون اجرا روی این دستگاه موفق نبود. فایل مدل و سازگاری دستگاه را بررسی کنید.", OperationalStatusTone.ERROR)
     }
     OperationalStatusPanel(title, detail, modifier = Modifier.testTag("model_status"),

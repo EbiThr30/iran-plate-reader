@@ -23,6 +23,18 @@ class VideoFrameDecoder(private val context: Context) {
         uri: Uri,
         resumeAfter: DecodeCheckpoint? = null,
         onFrame: suspend (Image, DecodeCheckpoint) -> Unit,
+    ): DecodeSummary = decodeFrames(uri, resumeAfter, false, onFrame)
+
+    /** Metadata alone can describe a broken or unsupported stream. Release codec and image before returning. */
+    internal suspend fun verifyFirstFrame(uri: Uri) {
+        if (decodeFrames(uri, null, true) { _, _ -> }.frameCount == 0L) throw IOException("Empty video")
+    }
+
+    private suspend fun decodeFrames(
+        uri: Uri,
+        resumeAfter: DecodeCheckpoint?,
+        firstOnly: Boolean,
+        onFrame: suspend (Image, DecodeCheckpoint) -> Unit,
     ): DecodeSummary {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
@@ -90,7 +102,7 @@ class VideoFrameDecoder(private val context: Context) {
                                     lastCheckpoint = checkpoint
                                 }
                             }
-                            outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                            outputEnded = (firstOnly && frameCount > 0) || info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                         } finally {
                             decoder.releaseOutputBuffer(outputIndex, false)
                         }

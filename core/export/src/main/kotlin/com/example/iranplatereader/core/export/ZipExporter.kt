@@ -1,5 +1,7 @@
 package com.example.iranplatereader.core.export
 
+import com.example.iranplatereader.core.model.ObservationId
+import com.example.iranplatereader.core.model.SourceTimestamp
 import com.example.iranplatereader.core.model.ExportSession
 import com.example.iranplatereader.core.model.Exporter
 import com.example.iranplatereader.core.model.ExportResult
@@ -11,12 +13,31 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 interface ZipDestination {
     fun openOutputStream(): OutputStream?
+}
+
+/** An observation of the owning record's track; the caller must scope these to the selection. */
+data class ZipObservationRow(
+    val id: ObservationId,
+    val timestamp: SourceTimestamp,
+    val rawOcr: String,
+    val normalizedOcr: String?,
+    val confidence: Double,
+    val status: String,
+)
+
+/** Pair numbers are local to the selected export; never carry an unselected partner's ID. */
+data class ZipDuplicateDecisionRow(val pairNumber: Int, val action: String, val decidedAtMillis: Long) {
+    init {
+        require(pairNumber > 0)
+        require(action in setOf("MERGE", "KEEP_SEPARATE", "UNDO"))
+    }
 }
 
 /**
@@ -31,6 +52,10 @@ data class ZipEvidenceAssociation(
     val firstSeenTimestamp: ExportTimestamp? = null,
     val lastSeenTimestamp: ExportTimestamp? = null,
     val observationCount: Int? = null,
+    val duplicateDecisions: String? = null,
+    val observationTimes: String? = null,
+    val observations: List<ZipObservationRow> = emptyList(),
+    val decisionHistory: List<ZipDuplicateDecisionRow> = emptyList(),
 )
 
 /** Limits bound the in-memory evidence retained while constructing the embedded workbook. */
@@ -40,6 +65,7 @@ object ZipExportLimits {
 }
 
 private const val MAX_WORKSHEET_RECORDS = 1_048_575 // Excel row count minus the header.
+private const val MAX_WORKSHEET_CELL_CHARS = 32_767
 
 private fun imageName(bestFrame: Boolean): String = if (bestFrame) "best_frame.jpg" else "plate_crop.jpg"
 
@@ -54,6 +80,8 @@ class ZipVerifier(private val entries: Set<String>) {
     fun verify(session: ExportSession, evidenceRecords: Int) {
         requireEntry("PlateReport/README.txt")
         requireEntry("PlateReport/report.csv")
+        requireEntry("PlateReport/Observations.csv")
+        requireEntry("PlateReport/DuplicateDecisions.csv")
         requireEntry("PlateReport/report.json")
         requireEntry("PlateReport/report.xlsx")
         requireEntry("PlateReport/session/session_metadata.json")
@@ -108,6 +136,7 @@ class ZipExporter(
 
     fun exportWorkbook(session: ExportSession): Long {
         val records = session.recordList
+        validateWorksheetCells(records)
         val evidence = prepareEvidence(records)
         checkCancelled()
         val output = destination.openOutputStream()
@@ -121,7 +150,31 @@ class ZipExporter(
         return counted.bytesWritten
     }
 
+    /**
+     * Standalone reviewed workbook with the same bounded, per-image streaming contract
+     * as the ZIP. Each evidence source must return a fresh stream on every open.
+     * The app stages the completed workbook before writing to the selected document.
+     */
+    fun exportWorkbookStreaming(session: ExportSession): Long {
+        val records = session.recordList
+        require(records.isNotEmpty()) { "XLSX requires an explicit selection" }
+        require(records.all { it.status == RecognitionStatus.HUMAN_CONFIRMED }) {
+            "XLSX requires manually approved records"
+        }
+        validateWorksheetCells(records)
+        val files = evidenceFiles(records)
+        val load = preflightStreamingEvidence(files)
+        checkCancelled()
+        val output = destination.openOutputStream()
+            ?: throw IllegalStateException("XLSX destination could not be opened")
+        val counted = CountingOutputStream(output)
+        writeWorkbook(counted, session, files, archiveLinks = false, load = load)
+        checkCancelled()
+        return counted.bytesWritten
+    }
+
     override fun export(session: ExportSession): ExportResult {
+        validateWorksheetCells(session.recordList)
         val evidence = prepareEvidence(session.recordList)
         return writeArchive(session, evidence.map { it.files }, streaming = false) { index, bestFrame ->
             if (bestFrame) evidence[index].bestFrame else evidence[index].plateCrop
@@ -141,16 +194,10 @@ class ZipExporter(
         require(records.all { it.status == RecognitionStatus.HUMAN_CONFIRMED }) {
             "ZIP requires manually approved records"
         }
-        require(records.size <= MAX_WORKSHEET_RECORDS) { "Selection exceeds the Excel row limit" }
+        validateWorksheetCells(records)
         val files = evidenceFiles(records)
-        fun load(index: Int, bestFrame: Boolean): ByteArray =
-            loadJpeg(index, files[index].imageId(bestFrame), imageName(bestFrame), ZipExportLimits.MAX_IMAGE_BYTES)
-
-        files.indices.forEach { index ->
-            load(index, true)
-            load(index, false)
-        }
-        return writeArchive(session, files, streaming = true, ::load)
+        val load = preflightStreamingEvidence(files)
+        return writeArchive(session, files, streaming = true, load)
     }
 
     private fun writeArchive(
@@ -175,6 +222,8 @@ class ZipExporter(
             }
             entry("PlateReport/README.txt") { zip.utf8(readme(streaming)) }
             entry("PlateReport/report.csv") { writeCsv(zip, session, files) }
+            entry("PlateReport/Observations.csv") { writeObservationHistory(zip, session, files) }
+            entry("PlateReport/DuplicateDecisions.csv") { writeDecisionHistory(zip, session, files) }
             entry("PlateReport/report.json") {
                 zip.utf8("[")
                 records.forEachIndexed { index, record ->
@@ -204,6 +253,19 @@ class ZipExporter(
         return ExportResult(entryNames.size, countingOutput.bytesWritten)
     }
 
+    /** Fixed text columns cannot exceed Excel's cell length; continue histories in
+     * dedicated columns instead. Reject oversized fixed cells before opening output. */
+    private fun validateWorksheetCells(records: List<VehicleResult>) {
+        require(records.size <= MAX_WORKSHEET_RECORDS) { "Selection exceeds the Excel row limit" }
+        records.forEach { record ->
+            checkCancelled()
+            require(listOf(record.plateText, record.originalOcrText, record.violation, record.address)
+                .all { it == null || it.length <= MAX_WORKSHEET_CELL_CHARS }) {
+                "A fixed report field exceeds the Excel cell length limit"
+            }
+        }
+    }
+
     private fun evidenceFiles(records: List<VehicleResult>): List<EvidenceFiles> {
         val recordIds = records.map { it.id }.toSet()
         require(recordIds.size == records.size) { "Duplicate record IDs cannot be exported" }
@@ -211,9 +273,26 @@ class ZipExporter(
             "Each exported record requires an explicit evidence association and no extra associations"
         }
         val imageIds = HashSet<EvidenceImageId>()
+        val observationIds = HashSet<ObservationId>()
         return records.mapIndexed { index, record ->
             checkCancelled()
             val association = evidenceAssociations.getValue(record.id)
+            if (association.observations.isNotEmpty()) {
+                require(association.observationCount == null || association.observationCount == association.observations.size) {
+                    "Observation history count does not match the record"
+                }
+                val selected = association.observations.singleOrNull { it.id == record.selectedObservationId }
+                require(selected != null) { "Selected observation is missing or duplicated in history" }
+                // Legacy callers may have no selected-frame timestamp, but a supplied one
+                // must match the exact selected observation ticks AND timebase.
+                require(association.frameTimestamp == null || association.frameTimestamp.sourceTimestamp == selected.timestamp) {
+                    "Selected frame timestamp does not match the selected observation"
+                }
+                association.observations.forEach {
+                    checkCancelled()
+                    require(observationIds.add(it.id)) { "Duplicate observation ID in export histories" }
+                }
+            }
             require(imageIds.add(association.bestFrame) && imageIds.add(association.plateCrop)) {
                 "Evidence IDs must be unique across records and image roles"
             }
@@ -221,6 +300,27 @@ class ZipExporter(
                 .filterNotNull().forEach(::xmlText)
             EvidenceFiles(evidencePrefix(index), association)
         }
+    }
+
+    /** Preflight the bounded images and retain only their SHA-256 fingerprints. If a
+     * source reopens a different decodable JPEG, fail instead of emitting two different
+     * images for the same observation (e.g. embedded workbook vs outer ZIP). */
+    private fun preflightStreamingEvidence(files: List<EvidenceFiles>): (Int, Boolean) -> ByteArray {
+        val fingerprints = arrayOfNulls<ByteArray>(files.size * 2)
+        fun load(index: Int, bestFrame: Boolean): ByteArray {
+            val bytes = loadJpeg(index, files[index].imageId(bestFrame), imageName(bestFrame), ZipExportLimits.MAX_IMAGE_BYTES)
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
+            val slot = index * 2 + if (bestFrame) 0 else 1
+            val prior = fingerprints[slot]
+            if (prior == null) fingerprints[slot] = hash
+            else check(MessageDigest.isEqual(prior, hash)) { "Evidence changed after export preflight" }
+            return bytes
+        }
+        files.indices.forEach { index ->
+            load(index, true)
+            load(index, false)
+        }
+        return ::load
     }
 
     /** Table-only preflight preserves the 8 MiB cumulative limit without retaining image bytes. */
@@ -301,7 +401,13 @@ class ZipExporter(
     private fun readme(streaming: Boolean): String =
         """PlateReport
 This archive contains a tabular report and per-record evidence images.
-The text reports use UTF-8; the CSV file includes a BOM for Excel compatibility.
+The text reports use UTF-8; all CSV files include a BOM for Excel compatibility.
+Observations.csv contains one row per supplied observation, with the original relative timebase.
+DuplicateDecisions.csv contains one row per supplied human decision per selected record, ordered
+by audit sequence within the record. Pair numbers are local to this export and identify the same
+comparison across selected records without revealing an unselected partner. Legacy callers with
+only compact history strings retain those strings in report.csv/report.json/report.xlsx; the new
+tables contain structured histories supplied by the app.
 Evidence links are relative to the PlateReport folder. Each record includes its source metadata.
 Evidence IDs and image roles are supplied by the caller; JPEG boundary markers are checked, not image decoding.
 Exports are limited to 2 MiB per image${if (streaming) "." else " and 8 MiB total image bytes."}
@@ -340,6 +446,8 @@ the JSON report retains the original values.
             "اولین زمان در منبع",
             "آخرین زمان در منبع",
             "تعداد مشاهده",
+            "تصمیم‌های تکراری",
+            "تاریخچه مشاهدات در منبع",
         )
     private fun writeCsv(output: OutputStream, session: ExportSession, files: List<EvidenceFiles>,
                          archiveLinks: Boolean = true) {
@@ -351,6 +459,41 @@ the JSON report retains the original values.
             output.utf8("\n")
             output.utf8(recordValues(session, record, files[index],
                     if (archiveLinks) files[index].archiveReference else null).joinToString(",") { csvField(it.orEmpty()) })
+        }
+    }
+
+    private fun writeHistoryHeader(output: OutputStream, columns: List<String>) {
+        output.write(CsvExportContract.utf8BomBytes)
+        output.utf8(columns.joinToString(",") { csvField(it) })
+    }
+
+    private fun writeHistoryRow(output: OutputStream, fields: List<String?>) {
+        checkCancelled()
+        output.utf8("\n")
+        output.utf8(fields.joinToString(",") { csvField(it.orEmpty()) })
+    }
+
+    private fun writeObservationHistory(output: OutputStream, session: ExportSession, files: List<EvidenceFiles>) {
+        writeHistoryHeader(output, listOf("recordId", "trackId", "observationId", "selected", "relativeTime",
+            "ticks", "timebaseNumerator", "timebaseDenominator", "rawOcr", "normalizedOcr", "confidence", "status"))
+        session.recordList.forEachIndexed { index, record ->
+            files[index].association.observations.forEach { row ->
+                writeHistoryRow(output, listOf(record.id.toString(), record.trackId.toString(), row.id.toString(),
+                    (row.id == record.selectedObservationId).toString(), row.timestamp.toIso8601Duration(),
+                    row.timestamp.ticks.toString(), row.timestamp.timebase.secondsPerTickNumerator.toString(),
+                    row.timestamp.timebase.secondsPerTickDenominator.toString(), row.rawOcr, row.normalizedOcr,
+                    row.confidence.toString(), row.status))
+            }
+        }
+    }
+
+    private fun writeDecisionHistory(output: OutputStream, session: ExportSession, files: List<EvidenceFiles>) {
+        writeHistoryHeader(output, listOf("recordId", "trackId", "pair", "action", "decidedAtEpochMillis"))
+        session.recordList.forEachIndexed { index, record ->
+            files[index].association.decisionHistory.forEach { row ->
+                writeHistoryRow(output, listOf(record.id.toString(), record.trackId.toString(),
+                    "pair-${row.pairNumber}", row.action, row.decidedAtMillis.toString()))
+            }
         }
     }
 
@@ -385,6 +528,8 @@ the JSON report retains the original values.
             evidence.association.firstSeenTimestamp?.sourceTimestamp?.toIso8601Duration(),
             evidence.association.lastSeenTimestamp?.sourceTimestamp?.toIso8601Duration(),
             evidence.association.observationCount?.toString(),
+            evidence.association.duplicateDecisions,
+            evidence.association.observationTimes,
         )
     }
 
@@ -426,6 +571,9 @@ the JSON report retains the original values.
             "frameImageId" to evidence.association.bestFrame.toString(),
             "cropImageId" to evidence.association.plateCrop.toString(),
             "observationId" to record.selectedObservationId?.toString(),
+            "duplicateDecisions" to evidence.association.duplicateDecisions,
+            "observationCount" to evidence.association.observationCount?.toString(),
+            "observationTimes" to evidence.association.observationTimes,
         )
         val values = fields.entries.joinToString(",") { (key, value) ->
             "${jsonString(key)}:${value?.let(::jsonString) ?: "null"}"
@@ -526,17 +674,37 @@ the JSON report retains the original values.
 
     private fun writeWorksheet(output: OutputStream, session: ExportSession, files: List<EvidenceFiles>,
                                archiveLinks: Boolean) {
-        output.utf8("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols><col min="14" max="15" width="16" customWidth="1"/></cols><sheetData>""")
-        output.utf8(buildString {
-            appendXlsxRow(1, tableHeader, false)
-        })
+        output.utf8("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><cols><col min="14" max="15" width="16" customWidth="1"/></cols><sheetData>""")
+        // Preserve the two fixed history columns and drawing anchors. Overflow
+        // continues to the right in numbered columns, never past Excel's cell limit.
+        val decisions = files.maxOfOrNull { it.association.duplicateDecisions?.length ?: 0 } ?: 0
+        val observations = files.maxOfOrNull { it.association.observationTimes?.length ?: 0 } ?: 0
+        val extraDecisions = (decisions - 1).coerceAtLeast(0) / 30000
+        val extraObservations = (observations - 1).coerceAtLeast(0) / 30000
+        require(tableHeader.size + extraDecisions + extraObservations <= 16384)
+        val titles = tableHeader + List(extraDecisions) { "تصمیم‌ها • ${it + 2}" } +
+            List(extraObservations) { "مشاهدات • ${it + 2}" }
+        output.utf8(buildString { appendXlsxRow(1, titles, false) })
         session.recordList.forEachIndexed { index, record ->
             checkCancelled()
             val item = files[index]
             output.utf8(buildString {
                 val reference = if (archiveLinks) item.archiveReference
                     else "xl/media/image${index * 2 + 1}.jpg;xl/media/image${index * 2 + 2}.jpg"
-                appendXlsxRow(index + 2, recordValues(session, record, item, reference), true)
+                val values = recordValues(session, record, item, reference).toMutableList()
+                for ((column, extra) in listOf(tableHeader.size - 2 to extraDecisions, tableHeader.size - 1 to extraObservations)) {
+                    val value = values[column]
+                    var start = 0
+                    repeat(extra + 1) { part ->
+                        var end = minOf(start + 30001, value?.length ?: 0)
+                        if (end > start && value != null && value[end - 1].isHighSurrogate()) end--
+                        val fragment = if (end == start) null else value?.substring(start, end)
+                        if (part == 0) values[column] = fragment else values.add(fragment)
+                        start = end
+                    }
+                    check(start == (value?.length ?: 0))
+                }
+                appendXlsxRow(index + 2, values, true)
             })
         }
         output.utf8("</sheetData><drawing r:id=\"rId1\"/></worksheet>")
@@ -614,6 +782,8 @@ the JSON report retains the original values.
                 codePoint == '>'.code -> result.append("&gt;")
                 codePoint == '"'.code -> result.append("&quot;")
                 codePoint == '\''.code -> result.append("&apos;")
+                // Literal carriage returns are normalized to LF by XML parsers.
+                codePoint == 0xD -> result.append("&#13;")
                 codePoint == 0x9 || codePoint == 0xA || codePoint == 0xD ||
                     codePoint in 0x20..0xD7FF ||
                     codePoint in 0xE000..0xFFFD || codePoint in 0x10000..0x10FFFF ->

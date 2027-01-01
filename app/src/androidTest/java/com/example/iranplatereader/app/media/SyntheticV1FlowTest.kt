@@ -1,13 +1,20 @@
 package com.example.iranplatereader.app.media
 
+import android.graphics.Bitmap
 import android.os.Debug
 import android.os.SystemClock
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.iranplatereader.app.ui.batch.RoomBatchRepository
+import com.example.iranplatereader.app.ui.batch.DuplicateAuditStore
+import com.example.iranplatereader.app.ui.batch.DuplicateDecision
+import com.example.iranplatereader.app.ui.batch.DuplicateKey
+import com.example.iranplatereader.app.ui.export.selectedExportHistory
 import com.example.iranplatereader.app.ui.export.writeBatch
 import com.example.iranplatereader.core.database.PlateReaderDatabase
 import com.example.iranplatereader.core.export.EvidenceImageId
+import com.example.iranplatereader.core.export.ExportHistoryBudget
+import com.example.iranplatereader.core.export.ExportHistoryTooLargeException
 import com.example.iranplatereader.core.model.SourceKind
 import java.io.File
 import java.util.UUID
@@ -74,27 +81,128 @@ class SyntheticV1FlowTest {
                         type.id, null, "synthetic manual address")
                     val ready = repository.load(batch.id).records.single()
                     repository.decideReviewed(ready, true)
+                    // Extend the same reviewed track beyond the old 256-observation limit.
+                    val track = requireNotNull(ready.track)
+                    val template = db.plateObservationDao().getByTrackInTimestampOrder(track.id).last()
+                    db.plateObservationDao().insertAll((1..300).map { n ->
+                        template.copy(id = UUID.randomUUID().toString(),
+                            timestampTicks = track.lastSeenTicks + n, rawOcrText = "synthetic-extra-$n")
+                    })
+                    db.vehicleTrackDao().upsert(track.copy(lastSeenTicks = track.lastSeenTicks + 300,
+                        observationCount = track.observationCount + 300))
                     val approved = repository.load(batch.id).records.single()
+                    val expectedRows = db.plateObservationDao().getByTrackInTimestampOrder(track.id)
+                    val footprint = db.plateObservationDao().exportFootprint(track.id)
+                    assertEquals(expectedRows.size.toLong(), footprint.rowCount)
+                    assertEquals(expectedRows.sumOf { row ->
+                        listOfNotNull(row.id, row.rawOcrText, row.normalizedOcrText, row.status)
+                            .sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() }
+                    }, footprint.textBytes)
                     assertEquals("human_confirmed", approved.entry.reviewStatus)
                     assertEquals("TEST-CORRECTED", approved.plate)
 
+                    // Another unselected track has private source text/evidence and is the other
+                    // endpoint of a human duplicate decision. Its identifiers must not leak.
+                    val otherFrame = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+                    try {
+                        session.record(db, store, otherFrame, track.lastSeenTicks + 2_000_000L,
+                            Reading(Hit(0, .8f, 30f, 30f, 30f, 15f), "UNSELECTED-MARKER", .4f, valid = false))
+                    } finally { otherFrame.recycle() }
+                    val unselected = repository.load(batch.id).records.single { it.entry.id !in ids }
+                    val duplicateHistory = DuplicateAuditStore(context, true).use { audit ->
+                        val pair = DuplicateKey.of(approved.entry.id, unselected.entry.id)
+                        val endpoints = setOf(approved.entry.id, unselected.entry.id)
+                        audit.decide(pair, null, DuplicateDecision.MERGE, endpoints)
+                        audit.decide(pair, audit.history().getValue(pair).last().sequence, DuplicateDecision.UNDO, endpoints)
+                        val rejected = runCatching { audit.selectedExportHistory(ids, ExportHistoryBudget(1)) }
+                        assertTrue(rejected.exceptionOrNull() is ExportHistoryTooLargeException)
+                        audit.selectedExportHistory(ids)
+                    }
+                    assertEquals(ids, duplicateHistory.keys)
+                    assertEquals(listOf("MERGE", "UNDO"), duplicateHistory.getValue(approved.entry.id).map { it.action })
+                    var historyDestinationOpened = false
+                    assertTrue(runCatching {
+                        writeBatch(db, batch.id, "zip", store, ids,
+                            decisionHistory = mapOf(unselected.entry.id to duplicateHistory.getValue(approved.entry.id))) {
+                            historyDestinationOpened = true
+                            error("unselected history must not open destination")
+                        }
+                    }.isFailure)
+                    assertFalse(historyDestinationOpened)
+                    // Audit fits exactly, but the selected observation aggregate does not.
+                    // All formats must refuse before staging or opening the destination.
+                    for (format in listOf("csv", "xlsx", "zip")) {
+                        val tooLarge = runCatching {
+                            writeBatch(db, batch.id, format, store, ids, listOf(approved),
+                                stagingDirectory = context.cacheDir, decisionHistory = duplicateHistory,
+                                historyBudget = ExportHistoryBudget(2 * ExportHistoryBudget.DECISION_ROW_COST)) {
+                                historyDestinationOpened = true
+                                error("oversized history must not open destination")
+                            }
+                        }
+                        assertTrue(tooLarge.exceptionOrNull() is ExportHistoryTooLargeException)
+                        assertFalse(historyDestinationOpened)
+                    }
+                    fun assertSelectedOnly(text: String) {
+                        assertFalse(text.contains("UNSELECTED-MARKER"))
+                        assertFalse(text.contains(unselected.entry.id))
+                        assertFalse(text.contains(requireNotNull(unselected.result).id))
+                        assertFalse(text.contains(unselected.entry.trackId))
+                    }
                     for (format in listOf("csv", "xlsx", "zip")) {
                         val file = File.createTempFile("lpi-synthetic-check-", ".$format", context.cacheDir)
                         files += file
-                        assertEquals(1, writeBatch(db, batch.id, format, store, ids, listOf(approved)) {
+                        assertEquals(1, writeBatch(db, batch.id, format, store, ids, listOf(approved), stagingDirectory = context.cacheDir,
+                            decisionHistory = duplicateHistory, readBack = { file.inputStream() }) {
                             file.outputStream()
                         })
                         assertTrue(file.length() > 0)
                         when (format) {
-                            "csv" -> assertTrue(file.readText().contains("TEST-CORRECTED"))
+                            "csv" -> {
+                                val csv = file.readText()
+                                assertTrue(csv.startsWith("\uFEFFشماره پلاک"))
+                                assertTrue(csv.contains("TEST-CORRECTED"))
+                                assertTrue(csv.contains("synthetic-extra-300"))
+                                assertTrue(csv.contains("pair-1:MERGE@"))
+                                assertTrue(csv.contains("pair-1:UNDO@"))
+                                assertSelectedOnly(csv)
+                                assertTrue(csv.contains("human_confirmed"))
+                            }
                             "xlsx" -> ZipFile(file).use { zip ->
                                 val names = zip.entries().asSequence().map { it.name }.toList()
                                 assertTrue("xl/worksheets/sheet1.xml" in names)
+                                val xml = zip.getInputStream(zip.getEntry("xl/worksheets/sheet1.xml")).bufferedReader().use { it.readText() }
+                                assertTrue(xml.contains("rightToLeft=\"1\""))
+                                assertTrue(xml.contains("TEST-CORRECTED"))
+                                assertTrue(xml.replace(Regex("<[^>]+>"), "").contains("synthetic-extra-300"))
+                                assertTrue(xml.contains("pair-1:MERGE@"))
+                                assertTrue(xml.contains("pair-1:UNDO@"))
+                                assertSelectedOnly(xml)
                                 assertEquals(2, names.count { it.startsWith("xl/media/") })
                             }
                             "zip" -> ZipFile(file).use { zip ->
                                 val names = zip.entries().asSequence().map { it.name }.toList()
                                 assertEquals(2, names.count { it.endsWith(".jpg") })
+                                val report = zip.getInputStream(checkNotNull(zip.getEntry("PlateReport/report.json")))
+                                    .bufferedReader().use { it.readText() }
+                                assertSelectedOnly(report)
+                                val observations = zip.getInputStream(checkNotNull(zip.getEntry("PlateReport/Observations.csv")))
+                                    .bufferedReader().use { it.readText() }
+                                val decisions = zip.getInputStream(checkNotNull(zip.getEntry("PlateReport/DuplicateDecisions.csv")))
+                                    .bufferedReader().use { it.readText() }
+                                assertTrue(observations.startsWith("\uFEFFrecordId,trackId,observationId"))
+                                assertEquals(track.observationCount + 301, observations.lines().size)
+                                assertTrue(observations.contains("synthetic-extra-300"))
+                                assertTrue(decisions.startsWith("\uFEFFrecordId,trackId,pair,action"))
+                                assertEquals(3, decisions.lines().size)
+                                assertTrue(decisions.contains(",pair-1,MERGE,"))
+                                assertTrue(decisions.contains(",pair-1,UNDO,"))
+                                assertSelectedOnly(observations)
+                                assertSelectedOnly(decisions)
+                                val json = org.json.JSONArray(report).getJSONObject(0)
+                                val history = org.json.JSONArray(json.getString("observationTimes"))
+                                assertEquals(track.observationCount + 300, history.length())
+                                assertEquals("synthetic-extra-300", history.getJSONObject(history.length() - 1).getString("raw"))
                                 val workbook = checkNotNull(zip.getEntry("PlateReport/report.xlsx"))
                                 ZipInputStream(zip.getInputStream(workbook)).use { xlsx ->
                                     val inner = generateSequence { xlsx.nextEntry?.name }.toList()

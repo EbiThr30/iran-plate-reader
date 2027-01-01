@@ -1,7 +1,11 @@
 # Manual phone acceptance — NOT MEASURED
 
 Do not replace an installed app with a different signature, uninstall or delete
-operator records. Install the explicitly delivered debug APK on an authorized
+operator records. For side-by-side testing use the weight-free `Pelak Test` identity
+([package and commands](PELAK_TEST_APK.md)); its model is independently installed via
+the local picker. An explicit [owner-local private Pelak Test alternative](PRIVATE_DEBUG_APK.md)
+can contain the exact pinned asset, but is not the normal weight-free CI fixture and
+must never be distributed. A prior main or differently signed app remains untouched. Install the explicitly delivered debug APK on an authorized
 test device only; keep it offline. No actual plate data, personal images,
 identifiers, GPS or unapproved model required for this procedure. Use the
 provided six abstract silent test clips (test source set), including the

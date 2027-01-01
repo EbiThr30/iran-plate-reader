@@ -1,6 +1,9 @@
 package com.example.iranplatereader.app.media
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelTensorContractTest {
@@ -40,6 +43,49 @@ class ModelTensorContractTest {
             listOf(1L, -1L, 8400L), // unresolved dynamic classes
             listOf(45L, 8400L),
         )) assertRejected(listOf(input), listOf(output.copy(shape = badShape)))
+    }
+
+    @Test fun runtimeOutputRequiresExactlyOneBatchOfFloatRowsAndAnchors() {
+        val blank = Array(MODEL_OUTPUT_ROWS) { FloatArray(MODEL_OUTPUT_ANCHORS) }
+        val rows = modelOutputRows(arrayOf(blank))
+        assertEquals(MODEL_OUTPUT_ROWS, rows.size)
+        assertSame(blank[0], rows[0]) // no copy of model values
+        validateRawModelOutput(rows)
+        for (bad in listOf(null, emptyArray<Any>(), arrayOf(blank, blank), arrayOf(arrayOf(FloatArray(8400))),
+            arrayOf(Array(45) { DoubleArray(8400) }))) {
+            assertThrows(IllegalStateException::class.java) { modelOutputRows(bad) }
+        }
+        val short = blank.copyOf()
+        short[44] = FloatArray(8399)
+        assertThrows(IllegalStateException::class.java) { validateRawModelOutput(short) }
+        assertThrows(IllegalStateException::class.java) { verifyBlankModelOutput(short) }
+    }
+
+    @Test fun blankProbeAcceptsFiniteEmptyTensorButRejectsAnyNonFiniteCell() {
+        val blank = Array(MODEL_OUTPUT_ROWS) { FloatArray(MODEL_OUTPUT_ANCHORS) }
+        blank[0][31] = 100f // finite box prediction, no active class score
+        blank[4][8399] = .449f
+        verifyBlankModelOutput(blank)
+        assertTrue(IranianYolo.decode(blank, keepUnreadable = true).isEmpty())
+        for (row in listOf(0, 1, 2, 3, 4, 17, 44)) {
+            for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+                val malformed = blank.copyOf()
+                malformed[row] = blank[row].clone().also { it[8398] = bad }
+                assertThrows(IllegalStateException::class.java) { verifyBlankModelOutput(malformed) }
+                assertThrows(IllegalStateException::class.java) { IranianYolo.decode(malformed, keepUnreadable = true) }
+            }
+        }
+    }
+
+    @Test fun blankProbeRejectsPlateOrGlyphScoreEvenWhenDecoderWouldIgnoreGeometry() {
+        for (row in listOf(4, 5, 44)) {
+            val blank = Array(MODEL_OUTPUT_ROWS) { FloatArray(MODEL_OUTPUT_ANCHORS) }
+            // No positive box width/height. Decoder drops it, but a blank probe
+            // must not certify this threshold-level raw model output.
+            blank[row][42] = MODEL_DETECTION_THRESHOLD
+            assertTrue(IranianYolo.decode(blank, keepUnreadable = true).isEmpty())
+            assertThrows(IllegalStateException::class.java) { verifyBlankModelOutput(blank) }
+        }
     }
 
     private fun assertRejected(inputs: List<ModelTensorSpec?>, outputs: List<ModelTensorSpec?>) {

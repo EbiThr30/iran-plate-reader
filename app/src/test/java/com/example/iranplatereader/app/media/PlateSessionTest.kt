@@ -205,6 +205,77 @@ class PlateSessionTest {
         assertEquals(3, db.vehicleTrackDao().getByProject(projectId).size)
     }
 
+    @Test fun sameFrameCompetitionNeverSelectsFirstDetectionByIterationOrder() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 100f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+        val concurrent = listOf(
+            Reading(box.copy(x = 135f), "12ب34567", .95f),
+            Reading(box.copy(x = 185f), "12ب34567", .9f),
+        )
+        // Both overlap the old group (IoU .6) but they are distinct detections.
+        session.recordFrame(db, store, bitmap, 100_000L, concurrent)
+        assertEquals(3, session.count)
+        val tracks = db.vehicleTrackDao().getByProject(session.groupId)
+        assertEquals(3, tracks.size)
+        assertTrue(tracks.all { it.observationCount == 1 })
+    }
+
+    @Test fun conflictingCompleteReadAtSameRegionIsASeparateReviewRecord() =
+        withSession { session, db, store, bitmap ->
+            val box = Hit(0, .9f, 160f, 100f, 100f, 36f)
+            session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+            session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34568", .95f))
+            assertEquals(2, session.count)
+            val tracks = db.vehicleTrackDao().getByProject(session.groupId)
+            assertTrue(tracks.all { it.observationCount == 1 })
+            assertEquals(2, db.plateEntryDao().getByBatch(session.groupId).size)
+        }
+
+    @Test fun conflictingReadingSplitsOnceAndThenStabilizes() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 100f, 36f)
+        session.record(db, store, bitmap, 0, Reading(box, "12ب34567", .83f))
+        val second = Reading(box, "12ب34568", .95f)
+        for (ticks in listOf(100_000L, 200_000L, 300_000L)) {
+            session.record(db, store, bitmap, ticks, second)
+        }
+        // The disagreement must create a separate review record, but it must
+        // not create a new record for every subsequently consistent frame.
+        val tracks = db.vehicleTrackDao().getByProject(session.groupId)
+        assertEquals(2, session.count)
+        assertEquals(listOf(1, 3), tracks.map { it.observationCount }.sorted())
+        assertEquals(4, tracks.sumOf { db.plateObservationDao().countByTrack(it.id) })
+    }
+
+    @Test fun sameFrameCompetitionRetiresOnlyStaleCompetingGroup() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 160f, 100f, 100f, 36f)
+        val original = Reading(box, "12ب34567", .83f)
+        val unseen = Reading(box.copy(y = 160f), "89ی12345", .9f)
+        session.recordFrame(db, store, bitmap, 0L, listOf(original, unseen))
+        val split = listOf(
+            Reading(box.copy(x = 135f), "12ب34567", .95f),
+            Reading(box.copy(x = 185f), "12ب34567", .90f),
+        )
+        session.recordFrame(db, store, bitmap, 100_000L, split)
+        session.recordFrame(db, store, bitmap, 200_000L, split + unseen)
+        val tracks = db.vehicleTrackDao().getByProject(session.groupId)
+        assertEquals(4, session.count)
+        assertEquals(listOf(1, 2, 2, 2), tracks.map { it.observationCount }.sorted())
+        assertEquals(7, tracks.sumOf { db.plateObservationDao().countByTrack(it.id) })
+    }
+
+    @Test fun geometricallyAmbiguousObservationCannotBeDisambiguatedByOcrAlone() =
+        withSession { session, db, store, bitmap ->
+            val box = Hit(0, .9f, 150f, 100f, 100f, 36f)
+            session.recordFrame(db, store, bitmap, 0, listOf(
+                Reading(box.copy(x = 120f), "12ب34567", .83f),
+                Reading(box.copy(x = 180f), "89ی12345", .83f),
+            ))
+            // Both old groups overlap the new region (IoU 70/130 > .45).
+            session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .95f))
+            assertEquals(3, session.count)
+            assertTrue(db.vehicleTrackDao().getByProject(session.groupId).all { it.observationCount == 1 })
+        }
+
     @Test fun equalTimestampsCreateSeparateTrack() = withSession { session, db, store, bitmap ->
         val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
         session.record(db, store, bitmap, 100_000L, Reading(box, "12ب34567", .83f))
@@ -222,6 +293,36 @@ class PlateSessionTest {
         val projectId = db.batchDao().getAll().single().projectId
         assertEquals(2, db.vehicleTrackDao().getByProject(projectId).size)
     }
+
+    @Test fun retainedPairsRemainBoundToTheirOwnTrackAndTimeAfterManualEdit() =
+        withSession { session, db, store, bitmap ->
+            val box = Hit(0, .9f, 160f, 100f, 160f, 36f)
+            val reading = Reading(box, "12ب34567", .65f)
+            session.record(db, store, bitmap, 0, reading)
+            val repo = RoomBatchRepository(db, store)
+            val batch = db.batchDao().getAll().single()
+            val original = repo.load(batch.id).records.single()
+            repo.savePlate(original.entry.id, "12ب34568")
+            session.record(db, store, bitmap, 100_000, Reading(box, reading.text, .99f))
+            session.record(db, store, bitmap, 200_000, Reading(box, reading.text, .5f))
+            val updated = repo.load(batch.id).records.single()
+            assertEquals(original.result, updated.result)
+            assertEquals("12ب34568", updated.plate)
+            val track = requireNotNull(updated.result).trackId
+            val observations = db.plateObservationDao().getByTrackInTimestampOrder(track)
+            assertEquals(3, observations.size)
+            val reopened = EvidenceStore(ApplicationProvider.getApplicationContext<Context>())
+            val pairs = observations.map { obs ->
+                assertNull(reopened.archivedPair(obs.id, track, obs.timestampTicks + 1))
+                assertNull(reopened.archivedPair(obs.id, "wrong", obs.timestampTicks))
+                val pair = requireNotNull(reopened.archivedPair(obs.id, track, obs.timestampTicks))
+                requireNotNull(reopened.openImage(pair.first)).inputStream.use { assertTrue(it.read() >= 0) }
+                requireNotNull(reopened.openImage(pair.second)).inputStream.use { assertTrue(it.read() >= 0) }
+                pair
+            }
+            assertEquals(6, pairs.flatMap { listOf(it.first, it.second) }.distinct().size)
+            assertEquals(original.result?.frameImageId, pairs.first().first.toString())
+        }
 
     @Test fun manualCorrectionSurvivesStrongerObservation() = withSession { session, db, store, bitmap ->
         val repo = RoomBatchRepository(db, store)
@@ -308,5 +409,54 @@ class PlateSessionTest {
         assertNull(result.normalizedOcrText)
         assertNull(result.plateText)
         assertEquals("needs_review", entry.reviewStatus)
+    }
+
+    @Test fun boundedMotionRecoversOneMissWithoutInventingAnObservation() = withSession { session, db, store, bitmap ->
+        val box = Hit(0, .9f, 90f, 100f, 80f, 36f)
+        fun read(x: Float) = Reading(box.copy(x = x), "12ب34567", .9f)
+        session.record(db, store, bitmap, 0L, read(90f))
+        session.record(db, store, bitmap, 100_000L, read(110f))
+        session.recordFrame(db, store, bitmap, 200_000L, emptyList())
+        session.record(db, store, bitmap, 300_000L, read(150f))
+        val track = db.vehicleTrackDao().getByProject(session.groupId).single()
+        assertEquals(3, track.observationCount)
+        assertEquals(0L, track.firstSeenTicks)
+        assertEquals(300_000L, track.lastSeenTicks)
+        session.record(db, store, bitmap, 700_001L, read(190f))
+        assertEquals(2, session.count)
+    }
+
+    @Test fun restoredModelSessionReplaysCommittedFramesOnlyOnce() = withSession { _, db, store, bitmap ->
+        val uri = "content://synthetic/checkpoint"
+        val initial = PlateSession(SourceKind.VIDEO_FILE, uri)
+        val options = VideoProcessingOptions(VideoSampling.DETAIL, EvidenceResolution.STANDARD)
+        val empty = initial.snapshot(options)
+        assertTrue(initial.detailRetryEnabled)
+        val legacy = org.json.JSONObject(empty).apply { remove("detailRetry") }.toString()
+        val legacySession = PlateSession.restoreVideo(db, uri, legacy).first
+        assertFalse(legacySession.detailRetryEnabled)
+        assertFalse(PlateSession.restoreVideo(db, uri, legacySession.snapshot(options)).first.detailRetryEnabled)
+        val readings = listOf(Reading(Hit(0, .92f, 85f, 70f, 90f, 25f), "12ب34567", .8f),
+            Reading(Hit(0, .89f, 220f, 110f, 90f, 25f), "12ب34568", .8f))
+        initial.recordFrame(db, store, bitmap, 0L, readings, frameIndex = 0)
+        val (replayed, restoredOptions) = PlateSession.restoreVideo(db, uri, empty)
+        assertEquals(options, restoredOptions)
+        assertTrue(replayed.detailRetryEnabled)
+        replayed.recordFrame(db, store, bitmap, 0L, readings, frameIndex = 0)
+        val saved = replayed.snapshot(options)
+        assertFalse(saved.contains(readings.first().text))
+        assertTrue(runCatching { PlateSession.restoreVideo(db, "content://other", saved) }.isFailure)
+        assertTrue(runCatching { PlateSession.restoreVideo(db, uri,
+            saved.replace(LocalModel.DIGEST, "wrong")) }.isFailure)
+        val session = PlateSession.restoreVideo(db, uri, saved).first
+        assertEquals(0L, requireNotNull(session.lastSampleUs))
+        session.recordFrame(db, store, bitmap, 100000L, readings, frameIndex = 3)
+        assertEquals(2, session.count)
+        val tracks = db.vehicleTrackDao().getByProject(initial.groupId)
+        assertEquals(2, tracks.size)
+        tracks.forEach { track ->
+            assertEquals(2, track.observationCount)
+            assertEquals(2, db.plateObservationDao().countByTrack(track.id))
+        }
     }
 }

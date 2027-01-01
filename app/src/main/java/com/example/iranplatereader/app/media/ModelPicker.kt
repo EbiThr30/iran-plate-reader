@@ -12,21 +12,32 @@ internal fun ModelPicker(
     busy: Boolean,
     localArtifactInvalid: Boolean = false,
     runtimeFailed: Boolean = false,
+    modelStatus: LocalModelStatus? = null,
     onInstalled: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var installed by remember { mutableStateOf(LocalModel.installed(context)) }
+    var installed by remember(context, busy) { mutableStateOf(LocalModel.installed(context)) }
     var installing by remember { mutableStateOf(false) }
+    var lastInstallVerified by remember(context) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val currentBusy by rememberUpdatedState(busy)
+    val present = modelPickerPresence(modelStatus, installed)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            // A processing job may start while the document activity is open.
+            if (currentBusy || installing) {
+                error = "در زمان پردازش فعال، مدل جایگزین نمی‌شود. پس از توقف دوباره انتخاب کنید."
+                return@rememberLauncherForActivityResult
+            }
             installing = true
+            lastInstallVerified = false
             error = null
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) { LocalModel.install(context.applicationContext, uri) }
                     installed = true
+                    lastInstallVerified = true // install includes the exact blank-frame probe
                     onInstalled()
                 } catch (e: CancellationException) {
                     throw e
@@ -44,12 +55,16 @@ internal fun ModelPicker(
         installing -> "بررسی مدل…"
         localArtifactInvalid -> "فایل قبلی معتبر نیست؛ می‌توانید فایل آفلاین مجاز و مطابق قرارداد را انتخاب کنید."
         runtimeFailed -> "برای تلاش دوباره می‌توانید فایل مدل را جایگزین کنید."
-        installed -> "فایل مدل موجود است. با شروع پردازش، تصویر فریم و پلاک روی دستگاه ذخیره می‌شود."
+        modelPickerVerified(modelStatus, lastInstallVerified) -> "آزمون اجرای فریم خالی موفق بود؛ برای خواندن پلاک، دوربین را از نو شروع کنید یا یک ویدئوی جدید پردازش کنید. این آزمون، دقت را تأیید نمی‌کند."
+        present -> "فایل مدل پیدا شده است؛ وجود فایل به معنی تأیید اجرا یا دقت نیست. وضعیت مدل آفلاین را بررسی کنید."
         else -> "بدون مدل فقط پیش‌نمایش فعال است. برای تشخیص، فایل iran_lpr_yolov8_640.onnx را انتخاب کنید."
     })
-    if (!installed || localArtifactInvalid || runtimeFailed) OutlinedButton(enabled = !busy && !installing,
+    // Presence alone cannot establish validity. In particular, the import
+    // screen has no runtime status parameters; allow recovery from a stale or
+    // invalid private file there too. The installer still enforces the pin.
+    OutlinedButton(enabled = LocalModel.activationAllowed && !busy && !installing,
         onClick = { picker.launch(arrayOf("*/*")) }) {
-        Text(if (localArtifactInvalid) "جایگزینی فایل مدل نامعتبر" else "انتخاب مدل آفلاین")
+        Text(modelPickerActionLabel(present, localArtifactInvalid))
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

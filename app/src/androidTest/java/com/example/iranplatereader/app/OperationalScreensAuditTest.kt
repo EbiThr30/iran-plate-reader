@@ -187,6 +187,7 @@ class OperationalScreensAuditTest {
         }
         selectDarkTheme()
         screen("DASHBOARD", "داشبورد")
+        compose.onNodeWithTag("app-brand-icon").assertIsDisplayed()
         expect("پیش‌نمایش و رمزگشایی محلی")
         expect("برای خواندن پلاک، مدل آفلاین را در «بیشتر ← مدیریت مدل» نصب و آزمایش کنید. نتیجه‌ها نیاز به بازبینی دارند.")
         compose.waitUntil(10_000) {
@@ -208,7 +209,14 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().performClick()
         compose.onNodeWithTag("sampling_ECONOMY").assertTextContains("✓", substring = true)
         expect("بدون مدل معتبر فقط پیش‌نمایش ممکن است")
-        compose.onNodeWithText("شروع دوربین موبایل").performScrollTo()
+        // Sampling choices are independent and require no camera permission to configure.
+        compose.onNodeWithTag("camera_sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("camera_sampling_DETAIL").performScrollTo().performClick()
+        compose.onNodeWithTag("camera_sampling_DETAIL").assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("sampling_ECONOMY").performScrollTo().assertTextContains("✓", substring = true)
+        compose.onNodeWithTag("camera_measured_rate").assertDoesNotExist()
+        compose.onNodeWithTag("camera_sampling_ECONOMY").performScrollTo().performClick()
+        compose.onNodeWithTag("camera_start").performScrollTo().assertIsDisplayed().assertIsEnabled()
         snap("03-import-camera")
         screen("RESULTS", "گروه‌ها و بازبینی")
         expect("هیچ گروه ذخیره‌شده‌ای وجود ندارد.")
@@ -312,6 +320,7 @@ class OperationalScreensAuditTest {
         compose.onNodeWithTag("theme_LIGHT").assertTextContains("✓ روشن")
         snap("21-light-settings", compose.onNodeWithTag("page-title"))
         screen("DASHBOARD", "داشبورد")
+        compose.onNodeWithTag("app-brand-icon").assertIsDisplayed()
         expect("پیش‌نمایش و رمزگشایی محلی")
         expect("برای خواندن پلاک، مدل آفلاین را در «بیشتر ← مدیریت مدل» نصب و آزمایش کنید. نتیجه‌ها نیاز به بازبینی دارند.")
         compose.waitUntil(10_000) {

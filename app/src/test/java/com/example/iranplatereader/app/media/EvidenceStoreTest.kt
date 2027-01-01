@@ -267,6 +267,55 @@ class EvidenceStoreTest {
     }
 
     @Test
+    fun lowSpaceBeforePairOrBetweenImagesPreservesExistingRowsAndAllowsRetry() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = EvidenceStore(context)
+        val db = Room.inMemoryDatabaseBuilder(context, PlateReaderDatabase::class.java).build()
+        val bitmap = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)
+        val total = 16L * 1024 * 1024 * 1024
+        val enough = EvidenceStorageSpace(total, EvidenceStoragePolicy.requiredBytes(total, 2))
+        val insufficient = EvidenceStorageSpace(total, EvidenceStoragePolicy.requiredBytes(total, 1) - 1)
+        try {
+            store.storageSpaceForTest = { enough }
+            val session = PlateSession(SourceKind.LIVE_CAMERA)
+            val first = Reading(Hit(0, .9f, 160f, 100f, 160f, 36f), "SYNTHETIC-A", .8f, valid = false)
+            val second = Reading(Hit(0, .9f, 40f, 100f, 60f, 36f), "SYNTHETIC-B", .8f, valid = false)
+            session.record(db, store, bitmap, 0, first)
+            val batchId = db.batchDao().getAll().single().id
+            val entry = db.plateEntryDao().getByBatch(batchId).single()
+            val result = requireNotNull(db.vehicleResultDao().findById(requireNotNull(entry.vehicleResultId)))
+            val ids = listOf(result.frameImageId, result.cropImageId).map { EvidenceImageId(UUID.fromString(requireNotNull(it))) }
+            val contents = ids.map { requireNotNull(store.openImage(it)).inputStream.use { input -> input.readBytes() } }
+            val directory = File(context.filesDir, "plate-evidence")
+            val before = directory.list()?.toSet().orEmpty()
+
+            // Pair budget is just below the required amount: no first JPEG should be published.
+            store.storageSpaceForTest = { EvidenceStorageSpace(total, enough.usableBytes - 1) }
+            assertThrows(EvidenceSpaceException::class.java) { runBlocking { session.record(db, store, bitmap, 2_000_000L, second) } }
+            assertEquals(before, directory.list()?.toSet().orEmpty())
+            assertEquals(1, db.plateEntryDao().countAll())
+
+            // The filesystem has sufficient space at preflight and first image, but another
+            // process uses space before crop. The capture transaction must roll back its own JPEG.
+            var checks = 0
+            store.storageSpaceForTest = { if (++checks <= 2) enough else insufficient }
+            assertThrows(EvidenceSpaceException::class.java) { runBlocking { session.record(db, store, bitmap, 2_100_000L, second) } }
+            assertEquals(3, checks)
+            assertEquals(before, directory.list()?.toSet().orEmpty())
+            assertEquals(1, db.plateEntryDao().countAll())
+            ids.forEachIndexed { index, id ->
+                assertArrayEquals(contents[index], requireNotNull(store.openImage(id)).inputStream.use { it.readBytes() })
+            }
+            store.storageSpaceForTest = { enough }
+            session.record(db, store, bitmap, 2_200_000L, second)
+            assertEquals(2, db.plateEntryDao().countAll())
+        } finally {
+            bitmap.recycle()
+            db.close()
+        }
+    }
+
+    @Test
     fun dbTransactionFailureLeavesNoDanglingReferencesAndRetryDoesNotDuplicate() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val store = EvidenceStore(context)
