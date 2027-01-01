@@ -48,7 +48,7 @@ object DraftPlateGrammars {
             PlateType.PASSENGER,
             listOf(
                 PlateSlot.Digits(2),
-                PlateSlot.Letter("بپتثجچدذرزسشصضطظعغفقکلمنوهی".toSet()),
+                PlateSlot.Letter("ابپتثجچدذرزسشصضطظعغفقکگلمنوهی".toSet()),
                 PlateSlot.Digits(3),
                 PlateSlot.Digits(2),
             ),

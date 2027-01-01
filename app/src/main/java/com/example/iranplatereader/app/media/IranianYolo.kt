@@ -133,8 +133,7 @@ internal object IranianYolo {
                 return@mapNotNull fallback
             }
             val local = glyphs.filter(plate::contains)
-            if (local.size > 8 || local.any { glyphForClass(it.label) == null } ||
-                (local.isNotEmpty() && original.text.isEmpty())) return@mapNotNull fallback
+            if (local.size > 12 || local.any { glyphForClass(it.label) == null }) return@mapNotNull fallback
 
             val neighbors = boxes.filter { it !== plate && it.intersects(plate) }
             val view = RetryView(plate.x, plate.y, (400f / plate.w).coerceAtMost(maximumZoom), plate, neighbors)

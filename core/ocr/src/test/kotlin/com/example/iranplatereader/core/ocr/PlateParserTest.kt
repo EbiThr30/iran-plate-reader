@@ -79,6 +79,16 @@ class PlateParserTest {
     }
 
     @Test
+    fun `government alef and temporary gaf plates are valid`() {
+        for (letter in listOf('ا', 'گ')) {
+            val result = parser.parse(ocr("12${letter}34567"))
+            assertEquals(PlateValidation.VALID, result.validation)
+            assertEquals(PlateType.PASSENGER, result.type)
+            assertTrue(result.needsReview)
+        }
+    }
+
+    @Test
     fun `separators are accepted only at slot boundaries`() {
         listOf("1-2ب34567", "12ب34-567", "-12ب34567", "12ب34567-",
             "12_ب34567", "12 345678", "12--ب34567", "12- -ب34567",
