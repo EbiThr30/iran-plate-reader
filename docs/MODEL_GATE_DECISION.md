@@ -1,7 +1,6 @@
 # P4 Model Gate Decision
 
-VERDICT (Release): GO — under owner risk acceptance, guards intact.
-VERDICT (Debug opt-in, personal non-commercial): GO — same code path as Release.
+The legacy installation gate is enabled for personal use in both debug and release builds. This decision covers only the candidate below. It does not approve a final release or clear the two [Platrix weights](BUNDLED_PLATRIX.md).
 
 ## Owner risk decision (signed 2026-12-31)
 

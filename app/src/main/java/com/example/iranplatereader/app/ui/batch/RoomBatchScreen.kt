@@ -3,6 +3,7 @@ package com.example.iranplatereader.app.ui.batch
 import androidx.compose.ui.graphics.asImageBitmap
 import android.database.sqlite.SQLiteException
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -28,6 +29,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -310,7 +314,9 @@ internal fun RoomBatchScreen(
                 OutlinedButton(onClick = { recordId = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("بازگشت به رکوردها") }
                 ReviewPanel("بازبینی رکورد", Modifier.testTag("review_detail_panel")) {
                     ReviewStateLabel(record.entry.reviewStatus, prefix = "وضعیت بازبینی این رکورد: ")
-                    Text(reviewCardPlateLabel(record.plate, record.result != null, record.result?.originalOcrText),
+                    val parts = reviewPlateParts(record.plate)
+                    if (parts != null) ReviewPlateStrip(parts)
+                    else Text(reviewCardPlateLabel(record.plate, record.result != null, record.result?.originalOcrText),
                         style = MaterialTheme.typography.titleLarge)
                     if (record.entry.reviewStatus == "needs_review" && record.entry.manualPlateText == null) {
                         record.result?.let { result ->
@@ -423,6 +429,15 @@ internal fun RoomBatchScreen(
                             }
                             if (agreement.hasManualValue) ReviewSupportingText("مقدار دستی یا بازبینی‌شده مستقل از این شمارش است و تغییر نمی‌کند.")
                             ReviewSupportingText("توافق بین فریم‌ها معیار دقت نیست و هرگز به تأیید خودکار منجر نمی‌شود.")
+                            val frames = remember(rows) { trackFrameCounts(rows) }
+                            if (frames == null) {
+                                ReviewNotice("زمان یا شناسهٔ مسیر ناسازگار است. شمار فریم‌ها قابل محاسبه نیست.", warning = true)
+                            } else {
+                                Text("فریم‌های متمایز این مسیر", style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.testTag("review_track_frames"))
+                                ReviewSupportingText("ثبت‌شده: ${frames.detected} | واجد شرایط ورود به رأی‌گیری: ${frames.eligible} | خوانش معتبر از نظر قالب و امتیاز: ${frames.usable}")
+                                ReviewSupportingText("این شمارش فقط برای همین مسیر است. ممکن است یک عبور چند مسیر داشته باشد یا اصلاً ثبت نشده باشد.")
+                            }
                             val observationsPage = reviewPage(rows, observationPage, pageSize = 10)
                             var expandedId by remember(recordId, observationsPage.index) { mutableStateOf<String?>(null) }
                             observationsPage.records.forEach { observation ->
@@ -519,6 +534,8 @@ internal fun RoomBatchScreen(
                             colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val parts = reviewPlateParts(record.plate)
+                                if (parts != null) ReviewPlateStrip(parts)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(checked = record.entry.id in selected, onCheckedChange = { checked ->
@@ -529,7 +546,8 @@ internal fun RoomBatchScreen(
                                         })
                                     OutlinedButton(onClick = { recordId = record.entry.id },
                                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("record_${record.entry.id}")) {
-                                        Text("بازبینی — ${reviewCardPlateLabel(record.plate, record.result != null, record.result?.originalOcrText)}")
+                                        if (parts != null) Text("بازبینی پلاک")
+                                        else Text("بازبینی — ${reviewCardPlateLabel(record.plate, record.result != null, record.result?.originalOcrText)}")
                                     }
                                 }
                                 ReviewStateLabel(record.entry.reviewStatus)
@@ -614,6 +632,31 @@ internal fun RoomBatchScreen(
             }
         }
         Text("", modifier = Modifier.padding(bottom = 16.dp))
+    }
+}
+
+/** Physical plate order stays left-to-right even in the Persian interface.
+ * Use separate text runs so a Persian letter cannot reorder adjacent ASCII digits. */
+@Composable
+private fun ReviewPlateStrip(parts: ReviewPlateParts) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val style = MaterialTheme.typography.titleLarge
+            Text(parts.prefix, Modifier.testTag("plate_prefix"), style = style)
+            Text(parts.letter.toString(), Modifier.testTag("plate_letter"), style = style)
+            Text(parts.serial, Modifier.testTag("plate_serial"), style = style)
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("ایران", style = MaterialTheme.typography.labelSmall)
+                    Text(parts.region, Modifier.testTag("plate_region"), style = style)
+                }
+            }
+        }
     }
 }
 

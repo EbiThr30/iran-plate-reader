@@ -3,6 +3,11 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'tools/build_platrix.py'
+      - 'tools/test_build_platrix.py'
+      - 'tools/check_repository_hygiene.py'
+      - 'tools/test_check_repository_hygiene.py'
+      - 'NOTICE'
       - 'tools/check_android_model.py'
       - 'tools/test_check_android_model.py'
       - 'app/src/**/assets/**'
@@ -30,3 +35,9 @@ jobs:
       - run: python3 tools/check_android_model.py
       - name: Test package checks against valid and broken fixtures
         run: python3 -m unittest discover -s tools -p 'test_check_android_model.py' -v
+
+      - name: Check Git tree and owner packaging with synthetic inputs only
+        run: |
+          python3 tools/check_repository_hygiene.py
+          python3 -m unittest discover -s tools -p 'test_check_repository_hygiene.py' -v
+          python3 -m unittest discover -s tools -p 'test_build_platrix.py' -v

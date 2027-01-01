@@ -1,6 +1,8 @@
 # Current engineering status — 2026-12-31
 
-**Scope:** offline Android V1 engineering candidate with owner-authorized on-device model inference enabled for personal, non-commercial use on owner's own devices. Not a production release or verified real recognizer. This page supersedes older status assertions, while preserving historical revisions.
+> See [current release status](../README.md#release-status-after-prs-27-and-28-main-b1d1efa) and [Platrix](BUNDLED_PLATRIX.md). Historical results apply only to the revisions tested. Single-file private instructions are legacy only.
+
+**Scope:** offline Android V1 engineering candidate with owner-authorized on-device model inference enabled for personal, non-commercial use on owner's own devices. Not a production release or verified real recognizer. The README supersedes this historical snapshot.
 
 ## Latest independently verified integration baseline
 

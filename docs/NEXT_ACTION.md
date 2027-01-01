@@ -1,5 +1,7 @@
 # NEXT_ACTION — owner-enabled personal V1
 
+> See [current release status](../README.md#release-status-after-prs-27-and-28-main-b1d1efa) and [Platrix](BUNDLED_PLATRIX.md). Historical results apply only to the revisions tested. Single-file private instructions are legacy only.
+
 Start with [current engineering status](CURRENT_ENGINEERING_STATUS.md) and [Field readiness](FIELD_READINESS.md). The exact verified integration baseline is `3ca6947f54bed05e79034106308251fafe0d74d1` (356 JVM, 63 synthetic app/JNI, 14 database instrumented tests; 24 screenshot captures). New code needs its own fresh CI; historical PR #15 and Kilo snapshots do not verify it.
 
 ## Remaining gates

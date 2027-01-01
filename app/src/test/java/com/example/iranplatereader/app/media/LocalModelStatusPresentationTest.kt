@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.iranplatereader.app.ui.system.UiSystemTokens
 import org.junit.Rule
@@ -48,4 +50,19 @@ class LocalModelStatusPresentationTest {
         compose.onNodeWithText("پردازش فعال").assertExists()
     }
 
+    @Test fun bothAssetsAndSuccessfulPairProbeRequiredForVerifiedLabels() {
+        val names = mutableStateOf(setOf(BundledModels.detector.name))
+        val verified = mutableStateOf(false)
+        compose.setContent { PlatrixInventory(names.value, verified.value) }
+        val success = "هش و اجرای آزمایشی تأیید شد"
+        compose.onNodeWithText("فایل موجود نیست").assertExists()
+        compose.onNodeWithText(success).assertDoesNotExist()
+        compose.runOnIdle { names.value += BundledModels.reader.name }
+        compose.onAllNodesWithText("فایل موجود است").assertCountEquals(2)
+        compose.onNodeWithText(success).assertDoesNotExist()
+        compose.runOnIdle { verified.value = true }
+        compose.onAllNodesWithText(success).assertCountEquals(2)
+        compose.runOnIdle { names.value -= BundledModels.detector.name }
+        compose.onNodeWithText(success).assertDoesNotExist()
+    }
 }

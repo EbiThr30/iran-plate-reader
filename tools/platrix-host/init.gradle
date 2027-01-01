@@ -1,0 +1,22 @@
+// Opt-in JVM-only smoke test. Never add ONNX weights to any Android source set.
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            def dir = new File(System.getenv('PLATRIX_PROBE_DIR') ?: '')
+            def jar = new File(dir, 'ort.jar')
+            if (!dir.isAbsolute() || !jar.isFile()) throw new GradleException('Provide an absolute PLATRIX_PROBE_DIR with ort.jar')
+            def sha = java.security.MessageDigest.getInstance('SHA-256')
+            jar.eachByte(65536) { bytes, n -> sha.update(bytes, 0, n) }
+            if (sha.digest().encodeHex().toString() != '41bb3b51b6a2e489cd39f538d5a1c74e4333845ab1ccad63e752b6f19ebeee45')
+                throw new GradleException('Wrong JVM ONNX Runtime jar')
+            project.android.sourceSets.test.java.srcDir(project.rootProject.file('tools/platrix-host'))
+            project.tasks.withType(Test).configureEach { t ->
+                if (t.name == 'testDebugUnitTest') {
+                    t.outputs.upToDateWhen { false }
+                    t.doFirst { t.classpath = project.files(jar) + t.classpath }
+                    t.testLogging.showStandardStreams = true
+                }
+            }
+        }
+    }
+}

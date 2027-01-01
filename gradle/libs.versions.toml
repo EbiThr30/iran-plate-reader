@@ -10,7 +10,7 @@ junit = "4.13.2"
 androidx-test-ext = "1.3.0"
 androidx-test-runner = "1.7.0"
 espresso = "3.7.0"
-onnxruntime = "1.32.0"
+onnxruntime = "1.22.0"
 roborazzi = "1.82.0"
 robolectric = "4.18.1"
 

@@ -1,5 +1,7 @@
 # Install the Pelak Test app alongside the main app
 
+> See [current release status](../README.md#release-status-after-prs-27-and-28-main-b1d1efa) and [Platrix](BUNDLED_PLATRIX.md). Historical results apply only to the revisions tested. Single-file private instructions are legacy only.
+
 The production application ID and its existing installed data are intentionally unchanged. **Do not merge the old PR #26 default-ID/manifest patch**: it changed both fields globally. The current build-type-specific alternative preserves the production ID and adds the same independent ID used by that old test build.
 
 | Variant | Android package ID | Launcher name | Model packaging |

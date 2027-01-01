@@ -19,6 +19,27 @@ class RepositoryHygieneTests(unittest.TestCase):
         data = entry('models/test.ONNX') + entry('test.safetensors')
         self.assertEqual(len(hygiene.violations(data)), 2)
 
+    def test_renamed_platrix_is_blocked_in_index_and_head(self):
+        for oid in (b'b4b0d11cf3a4b36d5e275a0f90aa8c9b93961ea2',
+                    b'fa2fd6e66cdd39ef0970390430fd5773fc9481ca'):
+            staged = b'100644 ' + oid + b' 0\timg.png\0'
+            tree = b'100644 blob ' + oid + b'\timg.png\0'
+            expected = [('restricted model binary', 'img.png')]
+            self.assertEqual(hygiene.violations(staged, staged=True), expected)
+            self.assertEqual(hygiene.violations(tree), expected)
+
+    def test_index_rejects_conflict_and_handles_spaced_paths(self):
+        header = b'100644 ' + b'1' * 40
+        with self.assertRaises(ValueError):
+            hygiene.violations(header + b' 2\tconflict.txt\0', staged=True)
+        data = header + b' 0\towner copy.APK\0'
+        self.assertEqual(hygiene.violations(data, staged=True), [('Android package', 'owner copy.APK')])
+
+    def test_android_packages_and_other_formats_are_blocked(self):
+        for ext in ('apk', 'apks', 'xapk', 'aab', 'ort', 'pb', 'h5'):
+            with self.subTest(ext=ext):
+                self.assertEqual(len(hygiene.violations(entry('copy.' + ext))), 1)
+
     def test_credentials_are_blocked_by_filename(self):
         data = entry('app/local.properties') + entry('secrets/.env') + entry('debug.jks')
         self.assertEqual(len(hygiene.violations(data)), 3)

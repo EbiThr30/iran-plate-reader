@@ -46,7 +46,16 @@ internal fun decodeCtc(rows: Array<FloatArray>): Pair<String, Float> {
     return text to if (text.isEmpty()) 0f else score
 }
 
+/** Only a complete, supported, confident reading may prefill a review card. */
+internal fun platrixReading(box: Hit, rows: Array<FloatArray>, keepUnreadable: Boolean): Reading? {
+    val (text, confidence) = decodeCtc(rows)
+    val score = min(confidence, box.score)
+    val valid = score >= .35f && passenger(text, score)
+    return if (!valid && !keepUnreadable) null else Reading(box, text, score, valid)
+}
+
 internal class PlatrixEngine(private val detector: OrtSession, private val reader: OrtSession) : PlateEngine {
+    private val timings = PlatrixTimings()
     private val paint by lazy { Paint(Paint.FILTER_BITMAP_FLAG) }
     private val rgb = FloatArray(3*640*640)
 
@@ -65,14 +74,17 @@ internal class PlatrixEngine(private val detector: OrtSession, private val reade
     }
 
     private fun detect() = run(detector, rgb, longArrayOf(1,3,640,640), 5, 8400)
-    private fun read(gray: FloatArray) = decodeCtc(run(reader, gray, longArrayOf(1,1,32,128), 31, 33))
+    private fun read(gray: FloatArray) = run(reader, gray, longArrayOf(1,1,32,128), 31, 33)
 
     fun probe() {
         check(detect()[4].all { it in 0f..1f && it < .35f })
-        read(FloatArray(4096))
+        decodeCtc(read(FloatArray(4096)))
     }
 
-    override fun predict(image: Bitmap, keepUnreadable: Boolean, detail: FrameDetail<Bitmap>?): List<Reading> {
+    override fun predict(image: Bitmap, keepUnreadable: Boolean, detail: FrameDetail<Bitmap>?): List<Reading> =
+        timings.measure(timings.prediction) { predictFrame(image, keepUnreadable, detail) }
+
+    private fun predictFrame(image: Bitmap, keepUnreadable: Boolean, detail: FrameDetail<Bitmap>?): List<Reading> {
         val width = image.width
         val height = image.height
         val lb = letterboxFor(width, height)
@@ -88,7 +100,7 @@ internal class PlatrixEngine(private val detector: OrtSession, private val reade
                 rgb[i+2*pixels.size] = Color.blue(pixels[i])/255f
             }
         } finally { canvas.recycle() }
-        val boxes = detect()
+        val boxes = timings.measure(timings.detector) { detect() }
         val kept = mutableListOf<Hit>()
         for (i in boxes[4].indices.filter { boxes[4][it] >= .35f }.sortedByDescending { boxes[4][it] }) {
             val box = originalBox(Hit(0, boxes[4][i], boxes[0][i], boxes[1][i], boxes[2][i], boxes[3][i]),
@@ -111,13 +123,12 @@ internal class PlatrixEngine(private val detector: OrtSession, private val reade
                 Canvas(crop).drawBitmap(original, source, Rect(0,0,128,32), paint)
                 crop.getPixels(pixels,0,128,0,0,128,32)
             } finally { crop.recycle() }
-            val (text, confidence) = read(FloatArray(4096) {
+            val gray = FloatArray(4096) {
                 val p = pixels[it]
                 (.299f*Color.red(p)+.587f*Color.green(p)+.114f*Color.blue(p))/255f
-            })
-            val score = min(confidence, box.score)
-            val valid = score >= .35f && passenger(text, score)
-            if (!valid && !keepUnreadable) null else Reading(box, text, score, valid)
+            }
+            val rows = timings.measure(timings.reader) { read(gray) }
+            platrixReading(box, rows, keepUnreadable)
         }
     }
 

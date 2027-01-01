@@ -3,10 +3,14 @@ package com.example.iranplatereader.app.media
 /** Lives inside one uniquely associated IoU group. A vote may corroborate an
  * observed string, never synthesize an identifier or realign missing glyphs. */
 internal class FrameVote {
+    companion object {
+        fun accepts(text: String, confidence: Float) = text.length == 8 && confidence in .35f..1f
+    }
+
     private val samples = ArrayDeque<Pair<Reading, Double>>()
 
     fun add(reading: Reading, quality: Double) {
-        if (reading.text.length != 8 || reading.confidence !in .35f..1f) return
+        if (!accepts(reading.text, reading.confidence)) return
         samples.addLast(reading to quality)
         if (samples.size > 15) samples.removeFirst()
     }

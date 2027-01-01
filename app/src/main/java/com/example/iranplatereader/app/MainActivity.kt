@@ -431,7 +431,11 @@ private fun Dashboard(navigate: (Screen) -> Unit, state: VideoImportState) = Pag
         Text("پردازش محلی • بدون ارسال خودکار", color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Direct the owner to the runtime check. This page does not load the model.
         Text(
-            "برای خواندن پلاک، مدل آفلاین را در «بیشتر ← مدیریت مدل» نصب و آزمایش کنید. نتیجه‌ها نیاز به بازبینی دارند.",
+            when (remember(context) { com.example.iranplatereader.app.media.BundledModels.inventory(context).size }) {
+                2 -> "مدل‌های داخلی Platrix • تشخیص پلاک با YOLO و خواندن با CRNN. برای آزمون اجرا به «بیشتر ← مدیریت مدل» بروید. نتیجه‌ها نیاز به بازبینی دارند."
+                1 -> "یکی از دو فایل Platrix موجود نیست. وضعیت مدل جایگزین را در «بیشتر ← مدیریت مدل» ببینید."
+                else -> "برای خواندن پلاک، مدل آفلاین را در «بیشتر ← مدیریت مدل» نصب و آزمایش کنید. نتیجه‌ها نیاز به بازبینی دارند."
+            },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -783,7 +787,7 @@ private fun GeneralSettings(settings: ThemeSettings, saving: Boolean, save: (The
     }
     OutlinedButton(onClick = { chooseTime(true) }, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("dark-start"), shape = RoundedCornerShape(12.dp)) { Text("شروع حالت تیره: ${formatTime(settings.darkStart)}") }
     OutlinedButton(onClick = { chooseTime(false) }, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("light-start"), shape = RoundedCornerShape(12.dp)) { Text("شروع حالت روشن: ${formatTime(settings.lightStart)}") }
-    InfoCard("اطلاعات مدل", "وضعیت مدل را در بخش ورودی ببینید.")
+    InfoCard("اطلاعات مدل", "برای مشاهده و بررسی مدل‌ها به «بیشتر ← مدیریت مدل» بروید.")
 }
 
 @Composable

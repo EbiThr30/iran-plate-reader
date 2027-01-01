@@ -179,6 +179,25 @@ jobs:
           .\tools\local-agent\test-create-models.ps1
 
 
+  synthetic-reader:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU-only training and runtime dependencies
+        run: |
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r tools/plate_ml/requirements.txt
+      - name: Check synthetic model contracts and temporary ONNX export
+        run: |
+          python -m unittest discover -s tools/plate_ml -v
+          sha256sum app/src/main/assets/licenses/vazirmatn-ofl.txt
+          python tools/plate_ml/smoke.py app/src/main/res/font/vazirmatn_regular.ttf
+
   synthetic-emulator:
     if: (github.event_name == 'push' && (github.ref == 'refs/heads/feat/bundled-models' || github.ref == 'refs/heads/integration/ET-final-completion' || github.ref == 'refs/heads/main')) || (github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'integration/ET-final-completion' && github.event.pull_request.head.repo.full_name == github.repository) || ((github.ref == 'refs/heads/integration/ET-final-completion' || github.ref == 'refs/heads/integration/final-offline-20261231' || github.ref == 'refs/heads/kilo/owner-activation-final' || github.ref == 'refs/heads/claude/complete' || github.ref == 'refs/heads/team/android-product' || github.ref == 'refs/heads/dot/combined-ui-product-20261230' || github.ref == 'refs/heads/dot/master-v2-theme-a11y' || github.ref == 'refs/heads/dot/v4-emulator-stability-20261230' || github.ref == 'refs/heads/dot/v5-dashboard-truthful-20261230' || github.ref == 'refs/heads/integration/v4-v5' || github.ref == 'refs/heads/audit/model-license-metadata-20261230' || github.ref == 'refs/heads/dot/phone-feedback-ui-20261231' || github.ref == 'refs/heads/dot/phone-accessibility-polish-20261231' || github.ref == 'refs/heads/dot/worktree-reference-inventory-20261231' || github.ref == 'refs/heads/main') && contains(github.event.head_commit.message, '[emulator-smoke]')) || (github.ref == 'refs/heads/main' && inputs.emulator_smoke == true)
     needs: [build-test-lint, dataset-tests, local-agent-tests]

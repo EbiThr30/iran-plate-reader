@@ -5,13 +5,21 @@ package com.example.iranplatereader.app.ui.batch
 internal fun isolateReviewTimeForRtl(value: String): String =
     if (value == "نامعلوم") value else "\u2066$value\u2069"
 
+/** Logical order in storage, visual order from the left edge of an Iranian passenger plate. */
+internal data class ReviewPlateParts(val prefix: String, val letter: Char, val serial: String, val region: String)
+
+internal fun reviewPlateParts(value: String?): ReviewPlateParts? {
+    if (value == null || value.length != 8 || value[2] !in '\u0600'..'\u06ff' || !value[2].isLetter() ||
+        value.indices.any { it != 2 && !value[it].isDigit() }) return null
+    return ReviewPlateParts(value.take(2), value[2], value.substring(3, 6), value.takeLast(2))
+}
+
 /** Keep the two digits, Persian letter, three digits and region in visual order.
  * Never write these display marks to the editable value, database or export. */
 internal fun reviewPlateLabel(value: String?): String {
     if (value.isNullOrBlank()) return "پلاک خوانده نشده"
-    if (value.length != 8 || value[2] !in '\u0600'..'\u06ff' || !value[2].isLetter() ||
-        value.indices.any { it != 2 && !value[it].isDigit() }) return value
-    return "\u2066${value.take(2)}\u200E${value[2]}\u200E${value.substring(3, 6)}\u200E ${value.takeLast(2)}\u2069"
+    val (prefix, letter, serial, region) = reviewPlateParts(value) ?: return value
+    return "\u2066$prefix\u200E$letter\u200E$serial\u200E $region\u2069"
 }
 
 /** Keep an unvalidated OCR candidate visible without presenting it as the plate.

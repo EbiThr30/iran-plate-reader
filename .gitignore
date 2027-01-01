@@ -40,3 +40,13 @@ __pycache__/
 *.torchscript
 *.p12
 *.pfx
+
+# Local Android packages and owner verification receipts never belong in Git.
+*.apk
+*.aab
+*.apks
+*.xapk
+*.ort
+*.h5
+*.pb
+verification.txt

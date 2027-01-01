@@ -1,5 +1,7 @@
 # Owner-only private local APK with the pinned offline model
 
+> See [current release status](../README.md#release-status-after-prs-27-and-28-main-b1d1efa) and [Platrix](BUNDLED_PLATRIX.md). Historical results apply only to the revisions tested. Single-file private instructions are legacy only.
+
 This opt-in path is for installing the app on the owner's own device without separately
 selecting the model file in the app. It does **not** change the existing model-activation
 or rights decision, assert an upstream license, authorize distribution, or authorize a
@@ -32,7 +34,7 @@ From the repository folder:
 ```powershell
 .\gradlew.bat --no-build-cache --no-configuration-cache --no-scan :app:assemblePrivateDebug "-PlpiPrivateModel=$model"
 if ($LASTEXITCODE -ne 0) { throw 'Private APK build failed; do not use an older output.' }
-python .\tools\check_android_model.py --private-model --apk .\app\build\outputs\apk\privateDebug\app-privateDebug.apk
+python .\tools\check_android_model.py --legacy-model --apk .\app\build\outputs\apk\privateDebug\app-privateDebug.apk
 if ($LASTEXITCODE -ne 0) { throw 'Private APK verification failed.' }
 Get-FileHash -Algorithm SHA256 .\app\build\outputs\apk\privateDebug\app-privateDebug.apk
 ```
@@ -88,7 +90,7 @@ $apk = '.\app\build\outputs\apk\privatePelakTest\app-privatePelakTest.apk'
 $aapt = "$env:ANDROID_HOME\build-tools\36.0.0\aapt.exe"
 python .\tools\check_apk_identity.py --aapt $aapt --identity pelak-test --apk $apk
 if ($LASTEXITCODE -ne 0) { throw 'Private Pelak Test identity invalid; do not install.' }
-python .\tools\check_android_model.py --private-model --apk $apk
+python .\tools\check_android_model.py --legacy-model --apk $apk
 if ($LASTEXITCODE -ne 0) { throw 'Private Pelak Test APK validation failed; do not install.' }
 Get-FileHash -Algorithm SHA256 $apk
 ```

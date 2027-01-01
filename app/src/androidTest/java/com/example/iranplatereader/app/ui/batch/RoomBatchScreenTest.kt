@@ -433,11 +433,22 @@ class RoomBatchScreenTest {
         runBlocking {
             db.projectDao().insert(ProjectEntity("p", "project", 1, 0, "LIVE_CAMERA", null, 1, 1))
             db.vehicleTrackDao().upsert(VehicleTrackEntity("t", "p", 0, 1, 1, 1, 1))
-            db.vehicleResultDao().upsert(VehicleResultEntity("r", "t", null, null, null, "original", 0.8, "needs_review", null, null))
+            db.vehicleResultDao().upsert(VehicleResultEntity("r", "t", null, "01ب33405", "01ب33405", "01ب33405", 0.8, "needs_review", null, null))
             db.batchDao().upsert(BatchEntity("b", "batch", "p", 1, 0))
             db.plateEntryDao().upsert(PlateEntryEntity("e", "b", "t", "r"))
         }
-        compose.setContent { MaterialTheme { RoomBatchScreen(db) } }
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MaterialTheme { RoomBatchScreen(db) }
+            }
+        }
+        fun assertSlotOrder() {
+            val fields = listOf("prefix" to "01", "letter" to "ب", "serial" to "334", "region" to "05")
+            val positions = fields.map { (slot, content) ->
+                compose.onNodeWithTag("plate_$slot").assertTextEquals(content).fetchSemanticsNode().positionInRoot.x
+            }
+            assertTrue(positions.zipWithNext().all { (left, right) -> left < right })
+        }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("batch_b").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("batch_b").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("record_e").fetchSemanticsNodes().isNotEmpty() }
@@ -445,12 +456,18 @@ class RoomBatchScreenTest {
         compose.onNodeWithTag("review_filters_panel").assertExists()
         compose.onNodeWithTag("review_selection_panel").assertExists()
         compose.onNodeWithTag("review_export_panel").assertExists()
+        compose.onNodeWithTag("plate_prefix").performScrollTo()
+        assertSlotOrder()
         compose.onNodeWithTag("record_e").performScrollTo().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("review_manual_panel").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("review_detail_panel").assertExists()
         compose.onNodeWithTag("review_evidence_panel").assertExists()
         compose.onNodeWithTag("review_observations_panel").assertExists()
-        compose.onNodeWithTag("manual_plate").performScrollTo().performTextClearance()
+        compose.onNodeWithTag("plate_prefix").performScrollTo()
+        assertSlotOrder()
+        val editor = compose.onNodeWithTag("manual_plate").performScrollTo()
+        assertEquals("01ب33405", editor.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        editor.performTextClearance()
         compose.onNodeWithTag("manual_plate").performTextInput("corrected")
         compose.onNodeWithText("ذخیره پلاک و نیازمند بازبینی").performScrollTo().performClick()
         compose.waitUntil(10_000) {
